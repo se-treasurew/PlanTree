@@ -51,6 +51,40 @@ class SelectedDateNotifier extends Notifier<DateTime> {
       state = parsed;
     }
   }
+
+  void shiftWeeks(int deltaWeeks) => shiftDays(deltaWeeks * 7);
+
+  void shiftMonths(int deltaMonths) {
+    final String nextMonthKey = PeriodKeyUtils.shiftMonthKey(
+      PeriodKeyUtils.formatMonthKey(state),
+      deltaMonths,
+    );
+    final LocalDateRange? range =
+        PeriodKeyUtils.tryParseMonthRange(nextMonthKey);
+    if (range != null) {
+      final int clampedDay = state.day.clamp(1, range.end.day);
+      state = DateTime(range.start.year, range.start.month, clampedDay);
+    }
+  }
+
+  void shiftYears(int deltaYears) {
+    final String nextYearKey = PeriodKeyUtils.shiftYearKey(
+      PeriodKeyUtils.formatYearKey(state),
+      deltaYears,
+    );
+    final LocalDateRange? range = PeriodKeyUtils.tryParseYearRange(nextYearKey);
+    if (range != null) {
+      final LocalDateRange? targetMonthRange = PeriodKeyUtils.tryParseMonthRange(
+        PeriodKeyUtils.formatMonthKey(DateTime(range.start.year, state.month)),
+      );
+      final int maxDay = targetMonthRange?.end.day ?? 28;
+      state = DateTime(
+        range.start.year,
+        state.month,
+        state.day.clamp(1, maxDay),
+      );
+    }
+  }
 }
 
 final selectedDateProvider = NotifierProvider<SelectedDateNotifier, DateTime>(

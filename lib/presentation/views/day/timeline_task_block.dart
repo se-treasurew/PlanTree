@@ -22,6 +22,7 @@ class TimelineTaskBlock extends StatefulWidget {
     required this.onToggleDone,
     required this.onResizePreview,
     required this.onResizeCommit,
+    this.onOpenTree,
   });
 
   final TaskItem task;
@@ -32,6 +33,7 @@ class TimelineTaskBlock extends StatefulWidget {
   final VoidCallback onToggleDone;
   final ValueChanged<TimelineSlotRange?> onResizePreview;
   final ValueChanged<TimelineSlotRange> onResizeCommit;
+  final VoidCallback? onOpenTree;
 
   @override
   State<TimelineTaskBlock> createState() => _TimelineTaskBlockState();
@@ -220,6 +222,19 @@ class _TimelineTaskBlockState extends State<TimelineTaskBlock> {
             ),
           ),
         ),
+        if (widget.onOpenTree != null) ...<Widget>[
+          SizedBox(width: tokens.space1),
+          GestureDetector(
+            key: ValueKey<String>('timeline_tree_${widget.task.id}'),
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onOpenTree,
+            child: Icon(
+              Icons.account_tree_outlined,
+              size: 11,
+              color: _hovered ? tokens.accentPrimary : tokens.textMuted,
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -234,16 +249,38 @@ class _TimelineTaskBlockState extends State<TimelineTaskBlock> {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        Text(
-          widget.task.title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: textTheme.bodySmall?.copyWith(
-            fontWeight: FontWeight.w600,
-            color: muted ? tokens.textMuted : tokens.textPrimary,
-            decoration:
-                muted ? TextDecoration.lineThrough : TextDecoration.none,
-          ),
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                widget.task.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.bodySmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: muted ? tokens.textMuted : tokens.textPrimary,
+                  decoration:
+                      muted ? TextDecoration.lineThrough : TextDecoration.none,
+                ),
+              ),
+            ),
+            if (widget.onOpenTree != null) ...<Widget>[
+              SizedBox(width: tokens.space1),
+              GestureDetector(
+                key: ValueKey<String>('timeline_tree_${widget.task.id}'),
+                behavior: HitTestBehavior.opaque,
+                onTap: widget.onOpenTree,
+                child: Tooltip(
+                  message: '查看关联树',
+                  child: Icon(
+                    Icons.account_tree_outlined,
+                    size: 12,
+                    color: _hovered ? tokens.accentPrimary : tokens.textMuted,
+                  ),
+                ),
+              ),
+            ],
+          ],
         ),
         Text(
           rangeText,

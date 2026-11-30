@@ -22,6 +22,7 @@ class TaskTile extends StatefulWidget {
     required this.onCopyPick,
     required this.onChangeStatus,
     required this.onDelete,
+    this.onOpenTree,
   });
 
   final TaskItem task;
@@ -36,6 +37,7 @@ class TaskTile extends StatefulWidget {
   final VoidCallback onCopyPick;
   final ValueChanged<TaskStatus> onChangeStatus;
   final VoidCallback onDelete;
+  final VoidCallback? onOpenTree;
 
   @override
   State<TaskTile> createState() => _TaskTileState();
@@ -169,7 +171,31 @@ class _TaskTileState extends State<TaskTile> {
                 ),
               ),
             ),
-            SizedBox(width: tokens.space2),
+            if (widget.onOpenTree != null) ...<Widget>[
+              SizedBox(width: tokens.space1),
+              Tooltip(
+                message: '查看关联树',
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: GestureDetector(
+                    key: ValueKey<String>('task_tree_${task.id}'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: widget.onOpenTree,
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Icon(
+                        Icons.account_tree_outlined,
+                        size: 14,
+                        color: _hovered
+                            ? tokens.accentPrimary
+                            : tokens.textMuted,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+            SizedBox(width: tokens.space1),
             TaskTileMenuButton(
               key: ValueKey<String>('task_menu_${task.id}'),
               task: task,

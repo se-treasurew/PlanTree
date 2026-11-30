@@ -1,26 +1,61 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_tokens.dart';
+import '../../domain/models/app_settings.dart';
 import '../providers/shell_navigation_provider.dart';
 import 'brand_mark.dart';
 import 'nav_rail_item.dart';
 
 /// Fixed 60px narrow left navigation rail following the Linear desktop shell.
+///
+/// Only renders time-scale entries currently enabled in [settings]; always
+/// keeps Tree Overview and Settings accessible.
 class NavRailBar extends StatelessWidget {
   const NavRailBar({
     super.key,
     required this.activeSection,
     required this.onSelect,
+    this.settings = AppSettings.defaults,
   });
 
   static const double railWidth = 60.0;
 
   final AppSection activeSection;
   final ValueChanged<AppSection> onSelect;
+  final AppSettings settings;
 
   @override
   Widget build(BuildContext context) {
     final AppTokens tokens = context.tokens;
+
+    final List<({AppSection section, String key, IconData icon, bool visible})>
+        timeItems =
+        <({AppSection section, String key, IconData icon, bool visible})>[
+      (
+        section: AppSection.day,
+        key: 'nav_day',
+        icon: Icons.today_outlined,
+        visible: settings.dayViewEnabled,
+      ),
+      (
+        section: AppSection.week,
+        key: 'nav_week',
+        icon: Icons.view_week_outlined,
+        visible: settings.weekViewEnabled,
+      ),
+      (
+        section: AppSection.month,
+        key: 'nav_month',
+        icon: Icons.calendar_month_outlined,
+        visible: settings.monthViewEnabled,
+      ),
+      (
+        section: AppSection.year,
+        key: 'nav_year',
+        icon: Icons.grid_view_outlined,
+        visible: settings.yearViewEnabled,
+      ),
+    ];
 
     return Container(
       width: railWidth,
@@ -41,45 +76,22 @@ class NavRailBar extends StatelessWidget {
             child: PlanTreeBrandMark(size: 28),
           ),
           SizedBox(height: tokens.space4),
-          NavRailItem(
-            key: const ValueKey<String>('nav_day'),
-            icon: Icons.today_outlined,
-            label: AppSection.day.shortLabel,
-            tooltip: AppSection.day.title,
-            selected: activeSection == AppSection.day,
-            onTap: () => onSelect(AppSection.day),
-          ),
-          SizedBox(height: tokens.space1),
-          NavRailItem(
-            key: const ValueKey<String>('nav_week'),
-            icon: Icons.view_week_outlined,
-            label: AppSection.week.shortLabel,
-            tooltip: AppSection.week.title,
-            selected: activeSection == AppSection.week,
-            onTap: () => onSelect(AppSection.week),
-          ),
-          SizedBox(height: tokens.space1),
-          NavRailItem(
-            key: const ValueKey<String>('nav_month'),
-            icon: Icons.calendar_month_outlined,
-            label: AppSection.month.shortLabel,
-            tooltip: AppSection.month.title,
-            selected: activeSection == AppSection.month,
-            onTap: () => onSelect(AppSection.month),
-          ),
-          SizedBox(height: tokens.space1),
-          NavRailItem(
-            key: const ValueKey<String>('nav_year'),
-            icon: Icons.grid_view_outlined,
-            label: AppSection.year.shortLabel,
-            tooltip: AppSection.year.title,
-            selected: activeSection == AppSection.year,
-            onTap: () => onSelect(AppSection.year),
-          ),
+          for (final item in timeItems)
+            if (item.visible) ...<Widget>[
+              NavRailItem(
+                key: ValueKey<String>(item.key),
+                icon: item.icon,
+                label: item.section.shortLabel,
+                tooltip: item.section.title,
+                selected: activeSection == item.section,
+                onTap: () => onSelect(item.section),
+              ),
+              SizedBox(height: tokens.space1),
+            ],
           Padding(
             padding: EdgeInsets.symmetric(
               horizontal: tokens.space3,
-              vertical: tokens.space3,
+              vertical: tokens.space2,
             ),
             child: Divider(
               height: tokens.borderWidth,

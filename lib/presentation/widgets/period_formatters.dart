@@ -1,4 +1,5 @@
 import '../../core/utils/minute_utils.dart';
+import '../../core/utils/period_key_utils.dart';
 import '../../domain/models/granularity.dart';
 
 /// Concise Chinese calendar & period display formatters for desktop UI headers.
@@ -27,6 +28,22 @@ abstract final class PeriodFormatters {
   static String formatYearMonth(int year, int month) {
     return '$year年${month.toString().padLeft(2, '0')}月';
   }
+
+  static String formatMonthDay(DateTime date) {
+    return '${date.month.toString().padLeft(2, '0')}/'
+        '${date.day.toString().padLeft(2, '0')}';
+  }
+
+  static String formatWeekHeader(DateTime date) {
+    final String weekKey = PeriodKeyUtils.formatIsoWeekKey(date);
+    final LocalDateRange? range = PeriodKeyUtils.tryParseIsoWeekRange(weekKey);
+    if (range == null) {
+      return weekKey;
+    }
+    return '$weekKey · ${formatMonthDay(range.start)}–${formatMonthDay(range.end)}';
+  }
+
+  static String formatYearHeader(DateTime date) => '${date.year}年';
 
   static String formatGranularitySectionTitle(
     Granularity granularity,

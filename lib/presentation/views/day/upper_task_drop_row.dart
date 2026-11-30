@@ -13,6 +13,7 @@ class UpperTaskDropRow extends StatefulWidget {
     required this.onToggleDone,
     required this.onDelete,
     required this.onAttachChild,
+    this.onOpenTree,
   });
 
   final TaskItem task;
@@ -20,6 +21,7 @@ class UpperTaskDropRow extends StatefulWidget {
   final VoidCallback onToggleDone;
   final VoidCallback onDelete;
   final ValueChanged<TaskItem> onAttachChild;
+  final VoidCallback? onOpenTree;
 
   @override
   State<UpperTaskDropRow> createState() => _UpperTaskDropRowState();
@@ -117,6 +119,25 @@ class _UpperTaskDropRowState extends State<UpperTaskDropRow> {
                     ),
                   ),
                 ),
+                if (widget.onOpenTree != null)
+                  GestureDetector(
+                    key: ValueKey<String>('upper_tree_${task.id}'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: widget.onOpenTree,
+                    child: Tooltip(
+                      message: '查看关联树',
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: 4),
+                        child: Icon(
+                          Icons.account_tree_outlined,
+                          size: 13,
+                          color: _hovered
+                              ? tokens.accentPrimary
+                              : tokens.textMuted,
+                        ),
+                      ),
+                    ),
+                  ),
                 if (_hovered || isDropActive)
                   GestureDetector(
                     key: ValueKey<String>('delete_upper_${task.id}'),

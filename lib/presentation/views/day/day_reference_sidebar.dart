@@ -22,6 +22,7 @@ class DayReferenceSidebar extends StatelessWidget {
     required this.onToggleDone,
     required this.onDeleteUpperTask,
     required this.onAttachChild,
+    this.onOpenTree,
   });
 
   static const double sidebarWidth = 240.0;
@@ -33,6 +34,7 @@ class DayReferenceSidebar extends StatelessWidget {
   final ValueChanged<TaskItem> onToggleDone;
   final ValueChanged<TaskItem> onDeleteUpperTask;
   final void Function(TaskItem childTask, TaskItem parentTask) onAttachChild;
+  final ValueChanged<TaskItem>? onOpenTree;
 
   @override
   Widget build(BuildContext context) {
@@ -107,6 +109,9 @@ class DayReferenceSidebar extends StatelessWidget {
                           onDelete: () => onDeleteUpperTask(task),
                           onAttachChild: (TaskItem child) =>
                               onAttachChild(child, task),
+                          onOpenTree: onOpenTree == null
+                              ? null
+                              : () => onOpenTree!(task),
                         ),
                       ),
                     SizedBox(height: tokens.space3),

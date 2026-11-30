@@ -1,0 +1,514 @@
+import 'dart:convert';
+
+import 'package:drift/drift.dart' show DatabaseConnection, driftRuntimeOptions;
+import 'package:drift/native.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:plantree/app.dart';
+import 'package:plantree/core/platform/backup_file_service.dart';
+import 'package:plantree/core/platform/noop_desktop_lifecycle_service.dart';
+import 'package:plantree/data/local/app_database.dart';
+import 'package:plantree/data/repositories/local_settings_repository.dart';
+import 'package:plantree/data/repositories/local_task_repository.dart';
+import 'package:plantree/domain/models/granularity.dart';
+import 'package:plantree/domain/models/task_item.dart';
+import 'package:plantree/domain/repositories/task_repository.dart';
+import 'package:plantree/presentation/providers/repository_providers.dart';
+import 'package:plantree/presentation/providers/shell_navigation_provider.dart';
+import 'package:plantree/presentation/providers/workspace_providers.dart';
+
+class _FakeBackupFileService implements BackupFileService {
+  String? nextSavePath;
+  String? nextOpenPath;
+  final Map<String, String> files = <String, String>{};
+
+  @override
+  Future<String?> pickSaveJsonPath({required String suggestedFileName}) async {
+    return nextSavePath;
+  }
+
+  @override
+  Future<String?> pickOpenJsonPath() async {
+    return nextOpenPath;
+  }
+
+  @override
+  Future<void> writeUtf8File(String path, String content) async {
+    files[path] = content;
+  }
+
+  @override
+  Future<String> readUtf8File(String path) async {
+    final String? content = files[path];
+    if (content == null) {
+      throw StateError('Missing fake file: $path');
+    }
+    return content;
+  }
+}
+
+void main() {
+  setUpAll(() {
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+  });
+
+  final DateTime fixedNow = DateTime(2026, 11, 30, 10, 0);
+
+  Future<({
+    AppDatabase db,
+    LocalTaskRepository taskRepo,
+    LocalSettingsRepository settingsRepo,
+    _FakeBackupFileService backupFiles,
+  })> pumpWorkspace(
+    WidgetTester tester, {
+    AppDatabase? existingDb,
+    _FakeBackupFileService? backupFiles,
+    Future<void> Function(
+      LocalTaskRepository taskRepo,
+      LocalSettingsRepository settingsRepo,
+    )? seed,
+  }) async {
+    tester.view.physicalSize = const Size(1360, 860);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final AppDatabase db = existingDb ??
+        AppDatabase(
+          DatabaseConnection(
+            NativeDatabase.memory(),
+            closeStreamsSynchronously: true,
+          ),
+        );
+    final LocalTaskRepository taskRepo = LocalTaskRepository(db);
+    final LocalSettingsRepository settingsRepo = LocalSettingsRepository(db);
+    final _FakeBackupFileService fakeFiles =
+        backupFiles ?? _FakeBackupFileService();
+
+    if (seed != null) {
+      await seed(taskRepo, settingsRepo);
+    }
+
+    if (existingDb == null) {
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await db.close();
+      });
+    }
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          desktopLifecycleServiceProvider.overrideWithValue(
+            NoopDesktopLifecycleService(),
+          ),
+          taskRepositoryProvider.overrideWithValue(taskRepo),
+          settingsRepositoryProvider.overrideWithValue(settingsRepo),
+          backupFileServiceProvider.overrideWithValue(fakeFiles),
+          localClockProvider.overrideWithValue(() => fixedNow),
+        ],
+        child: const PlanTreeApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    return (
+      db: db,
+      taskRepo: taskRepo,
+      settingsRepo: settingsRepo,
+      backupFiles: fakeFiles,
+    );
+  }
+
+  testWidgets('Week View shows weekly goals, 7-day board, and jumps to Day View',
+      (WidgetTester tester) async {
+    await pumpWorkspace(
+      tester,
+      seed: (LocalTaskRepository tasks, LocalSettingsRepository _) async {
+        await tasks.createTask(
+          const CreateTaskInput(
+            title: '完成 Slice 5 周目标',
+            granularity: Granularity.week,
+            periodKey: '2026-W49',
+          ),
+        );
+        await tasks.createTask(
+          const CreateTaskInput(
+            title: '周三评审',
+            granularity: Granularity.day,
+            periodKey: '2026-12-02',
+          ),
+        );
+      },
+    );
+
+    await tester.tap(find.byKey(const ValueKey<String>('nav_week')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('完成 Slice 5 周目标'), findsOneWidget);
+    expect(find.text('周三评审'), findsOneWidget);
+    expect(find.text('周一'), findsOneWidget);
+    expect(find.text('周日'), findsOneWidget);
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('week_day_header_2026-12-02')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('2026年12月02日 · 周三'), findsOneWidget);
+    expect(find.text('周三评审'), findsOneWidget);
+  });
+
+  testWidgets(
+      'Month View falls back to PeriodDetailDialog when Day View is hidden',
+      (WidgetTester tester) async {
+    await pumpWorkspace(
+      tester,
+      seed: (
+        LocalTaskRepository tasks,
+        LocalSettingsRepository settings,
+      ) async {
+        await settings.setViewEnabled(Granularity.day, false);
+        await tasks.createTask(
+          const CreateTaskInput(
+            title: '十一月里程碑',
+            granularity: Granularity.month,
+            periodKey: '2026-11',
+          ),
+        );
+        await tasks.createTask(
+          const CreateTaskInput(
+            title: '月底结项清单',
+            granularity: Granularity.day,
+            periodKey: '2026-11-30',
+          ),
+        );
+      },
+    );
+
+    // Cold-start with Day View hidden opens Week View automatically.
+    expect(find.text('2026-W49 · 11/30–12/06'), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('nav_day')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey<String>('nav_month')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('十一月里程碑'), findsOneWidget);
+    expect(find.text('月底结项清单'), findsOneWidget);
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('month_cell_2026-11-30')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey<String>('period_detail_dialog')),
+      findsOneWidget,
+    );
+    expect(find.text('（对应视图已隐藏）'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('period_detail_quick_add')),
+      '明细面板快捷新增任务',
+    );
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('period_detail_dialog')),
+        matching: find.text('明细面板快捷新增任务'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('month_cell_2026-11-30')),
+        matching: find.text('明细面板快捷新增任务'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets(
+      'Year View renders 12 month cards and opens detail dialog when Month hidden',
+      (WidgetTester tester) async {
+    await pumpWorkspace(
+      tester,
+      seed: (
+        LocalTaskRepository tasks,
+        LocalSettingsRepository settings,
+      ) async {
+        await settings.setViewEnabled(Granularity.month, false);
+        await tasks.createTask(
+          const CreateTaskInput(
+            title: '2026 年度核心目标',
+            granularity: Granularity.year,
+            periodKey: '2026',
+          ),
+        );
+        await tasks.createTask(
+          const CreateTaskInput(
+            title: '十一月月度目标',
+            granularity: Granularity.month,
+            periodKey: '2026-11',
+          ),
+        );
+      },
+    );
+
+    await tester.tap(find.byKey(const ValueKey<String>('nav_year')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('2026 年度核心目标'), findsOneWidget);
+    expect(find.text('十一月月度目标'), findsOneWidget);
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('year_month_card_2026-11')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey<String>('period_detail_dialog')),
+      findsOneWidget,
+    );
+    expect(find.text('月 · 2026-11 · 任务明细'), findsOneWidget);
+  });
+
+  testWidgets(
+      'RelationTreeDrawer shows hidden-view nodes, supports reparenting, and Tree Overview renders zero progress bars',
+      (WidgetTester tester) async {
+    late TaskItem yearTask;
+    late TaskItem monthTask;
+    late TaskItem weekTask;
+    late TaskItem dayTask;
+
+    final env = await pumpWorkspace(
+      tester,
+      seed: (
+        LocalTaskRepository tasks,
+        LocalSettingsRepository settings,
+      ) async {
+        await settings.setViewEnabled(Granularity.month, false);
+        yearTask = await tasks.createTask(
+          const CreateTaskInput(
+            title: '年度研发路线',
+            granularity: Granularity.year,
+            periodKey: '2026',
+          ),
+        );
+        monthTask = await tasks.createTask(
+          CreateTaskInput(
+            title: '十一月架构升级',
+            granularity: Granularity.month,
+            periodKey: '2026-11',
+            parentId: yearTask.id,
+          ),
+        );
+        weekTask = await tasks.createTask(
+          CreateTaskInput(
+            title: '本周交付 Sprint',
+            granularity: Granularity.week,
+            periodKey: '2026-W49',
+            parentId: yearTask.id,
+          ),
+        );
+        dayTask = await tasks.createTask(
+          CreateTaskInput(
+            title: '实现关联树抽屉',
+            granularity: Granularity.day,
+            periodKey: '2026-11-30',
+            parentId: monthTask.id,
+          ),
+        );
+      },
+    );
+
+    // Open relation tree drawer from Day task tree icon
+    await tester.tap(
+      find.byKey(ValueKey<String>('task_tree_${dayTask.id}')),
+    );
+    await tester.pumpAndSettle();
+
+    final Finder drawerFinder =
+        find.byKey(const ValueKey<String>('relation_tree_drawer'));
+    expect(drawerFinder, findsOneWidget);
+    expect(tester.getSize(drawerFinder).width, 380.0);
+    expect(find.text('关联复盘树'), findsOneWidget);
+    expect(find.text('视图已隐藏'), findsOneWidget);
+    expect(find.text('月 · 2026-11'), findsOneWidget);
+
+    // Reparent dayTask from hidden monthTask to weekTask
+    await tester.tap(
+      find.byKey(ValueKey<String>('tree_reparent_${dayTask.id}')),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(ValueKey<String>('reparent_option_${weekTask.id}')),
+    );
+    await tester.pumpAndSettle();
+
+    final TaskItem? updated = await env.taskRepo.getById(dayTask.id);
+    expect(updated?.parentId, weekTask.id);
+
+    // Esc closes the right-side drawer
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(drawerFinder, findsNothing);
+
+    // Tree Overview displays full forest without any progress bars
+    await tester.tap(find.byKey(const ValueKey<String>('nav_tree')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('年度研发路线'), findsOneWidget);
+    expect(find.text('十一月架构升级'), findsOneWidget);
+    expect(find.text('视图已隐藏'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+  });
+
+  testWidgets(
+      'Settings enforces minimum-1 enabled time view invariant and updates NavRailBar',
+      (WidgetTester tester) async {
+    await pumpWorkspace(tester);
+
+    await tester.tap(find.byKey(const ValueKey<String>('nav_settings')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey<String>('setting_toggle_day')));
+    await tester.pumpAndSettle();
+    await tester
+        .tap(find.byKey(const ValueKey<String>('setting_toggle_month')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey<String>('setting_toggle_year')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey<String>('nav_day')), findsNothing);
+    expect(find.byKey(const ValueKey<String>('nav_month')), findsNothing);
+    expect(find.byKey(const ValueKey<String>('nav_year')), findsNothing);
+    expect(find.byKey(const ValueKey<String>('nav_week')), findsOneWidget);
+    expect(find.text('至少保留一个时间尺度视图开启'), findsOneWidget);
+
+    // Attempting to turn off the final Week view is blocked
+    await tester.tap(find.byKey(const ValueKey<String>('setting_toggle_week')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey<String>('nav_week')), findsOneWidget);
+  });
+
+  testWidgets(
+      'Settings JSON backup exports tasks & restores cleanly into an empty database',
+      (WidgetTester tester) async {
+    final _FakeBackupFileService sharedFiles = _FakeBackupFileService()
+      ..nextSavePath = 'D:/backups/plantree_test.json'
+      ..nextOpenPath = 'D:/backups/plantree_test.json';
+
+    final env1 = await pumpWorkspace(
+      tester,
+      backupFiles: sharedFiles,
+      seed: (LocalTaskRepository tasks, LocalSettingsRepository _) async {
+        final TaskItem year = await tasks.createTask(
+          const CreateTaskInput(
+            title: '导出测试年目标',
+            granularity: Granularity.year,
+            periodKey: '2026',
+          ),
+        );
+        await tasks.createTask(
+          CreateTaskInput(
+            title: '导出测试日任务',
+            granularity: Granularity.day,
+            periodKey: '2026-11-30',
+            parentId: year.id,
+          ),
+        );
+        final TaskItem deleted = await tasks.createTask(
+          const CreateTaskInput(
+            title: '已删除历史任务',
+            granularity: Granularity.day,
+            periodKey: '2026-11-29',
+          ),
+        );
+        await tasks.softDeleteTask(deleted.id);
+      },
+    );
+
+    await tester.tap(find.byKey(const ValueKey<String>('nav_settings')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('settings_export_json_button')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(sharedFiles.files.containsKey('D:/backups/plantree_test.json'), isTrue);
+    final Map<String, dynamic> decoded = jsonDecode(
+      sharedFiles.files['D:/backups/plantree_test.json']!,
+    ) as Map<String, dynamic>;
+    expect(decoded['format_version'], 1);
+    final List<dynamic> exportedTasks = decoded['tasks'] as List<dynamic>;
+    expect(exportedTasks.length, 3);
+    for (final dynamic item in exportedTasks) {
+      expect((item as Map<String, dynamic>).containsKey('notified_at'), isFalse);
+    }
+
+    // Restoring into a non-empty DB fails cleanly
+    await tester.tap(
+      find.byKey(const ValueKey<String>('settings_restore_json_button')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('空'), findsWidgets);
+
+    // Tear down first app/db and mount a brand new empty DB to test restore
+    await tester.pumpWidget(const SizedBox.shrink());
+    await env1.db.close();
+
+    final AppDatabase emptyDb = AppDatabase(
+      DatabaseConnection(
+        NativeDatabase.memory(),
+        closeStreamsSynchronously: true,
+      ),
+    );
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await emptyDb.close();
+    });
+
+    final env2 = await pumpWorkspace(
+      tester,
+      existingDb: emptyDb,
+      backupFiles: sharedFiles,
+    );
+
+    await tester.tap(find.byKey(const ValueKey<String>('nav_settings')));
+    await tester.pumpAndSettle();
+
+    // First verify invalid JSON rollback leaves DB empty
+    sharedFiles.files['D:/backups/broken.json'] = '{not-valid-json';
+    sharedFiles.nextOpenPath = 'D:/backups/broken.json';
+    await tester.tap(
+      find.byKey(const ValueKey<String>('settings_restore_json_button')),
+    );
+    await tester.pumpAndSettle();
+    expect(await env2.taskRepo.getAllLive(), isEmpty);
+
+    // Now restore the valid exported backup
+    sharedFiles.nextOpenPath = 'D:/backups/plantree_test.json';
+    await tester.tap(
+      find.byKey(const ValueKey<String>('settings_restore_json_button')),
+    );
+    await tester.pumpAndSettle();
+
+    final List<TaskItem> restoredLive = await env2.taskRepo.getAllLive();
+    expect(restoredLive.length, 2);
+    final TaskItem restoredYear = restoredLive.firstWhere(
+      (TaskItem t) => t.granularity == Granularity.year,
+    );
+    final TaskItem restoredDay = restoredLive.firstWhere(
+      (TaskItem t) => t.granularity == Granularity.day,
+    );
+    expect(restoredDay.parentId, restoredYear.id);
+  });
+}

@@ -59,79 +59,92 @@ void main() {
     return db;
   }
 
+  String workspaceTitle(WidgetTester tester) {
+    return tester
+        .widget<Text>(find.byKey(const ValueKey<String>('workspace_title')))
+        .data!;
+  }
+
   testWidgets('launches on Day view by default with 60px narrow rail', (
     WidgetTester tester,
   ) async {
     await pumpShell(tester);
 
-    expect(find.text('2026年11月30日 · 周一'), findsOneWidget);
+    expect(workspaceTitle(tester), '2026年11月30日 · 周一');
     final Size railSize = tester.getSize(find.byType(NavRailBar));
     expect(railSize.width, 60.0);
   });
 
-  testWidgets('switches across all six workspace sections via left rail', (
+  testWidgets('switches across all six real workspace sections via left rail', (
     WidgetTester tester,
   ) async {
     await pumpShell(tester);
 
     await tester.tap(find.byKey(const ValueKey<String>('nav_week')));
     await tester.pumpAndSettle();
-    expect(find.text('周视图'), findsOneWidget);
+    expect(workspaceTitle(tester), '2026-W49 · 11/30–12/06');
 
     await tester.tap(find.byKey(const ValueKey<String>('nav_month')));
     await tester.pumpAndSettle();
-    expect(find.text('月视图'), findsOneWidget);
+    expect(workspaceTitle(tester), '2026年11月');
 
     await tester.tap(find.byKey(const ValueKey<String>('nav_year')));
     await tester.pumpAndSettle();
-    expect(find.text('年视图'), findsOneWidget);
+    expect(workspaceTitle(tester), '2026年');
 
     await tester.tap(find.byKey(const ValueKey<String>('nav_tree')));
     await tester.pumpAndSettle();
-    expect(find.text('目标树总览'), findsOneWidget);
+    expect(workspaceTitle(tester), '目标树总览');
 
     await tester.tap(find.byKey(const ValueKey<String>('nav_settings')));
     await tester.pumpAndSettle();
-    expect(
-      tester
-          .widget<Text>(find.byKey(const ValueKey<String>('workspace_title')))
-          .data,
-      '设置',
-    );
+    expect(workspaceTitle(tester), '设置');
 
     await tester.tap(find.byKey(const ValueKey<String>('nav_day')));
     await tester.pumpAndSettle();
-    expect(find.text('2026年11月30日 · 周一'), findsOneWidget);
+    expect(workspaceTitle(tester), '2026年11月30日 · 周一');
   });
 
-  testWidgets('handles in-window keyboard shortcuts cleanly', (
-    WidgetTester tester,
-  ) async {
+  testWidgets('handles Alt+Arrow and Ctrl+T shortcuts across multi-scale views',
+      (WidgetTester tester) async {
     await pumpShell(tester);
 
-    // Switch to Week placeholder to check shell shortcut banner recording
     await tester.tap(find.byKey(const ValueKey<String>('nav_week')));
     await tester.pumpAndSettle();
+    expect(workspaceTitle(tester), '2026-W49 · 11/30–12/06');
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowRight);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    await tester.pumpAndSettle();
+    expect(workspaceTitle(tester), '2026-W50 · 12/07–12/13');
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.keyN);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyN);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.keyT);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyT);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pumpAndSettle();
-
-    expect(find.text('快捷键：Ctrl+N 快速新增'), findsOneWidget);
-
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
-
-    expect(find.text('快捷键：Ctrl+N 快速新增'), findsNothing);
+    expect(workspaceTitle(tester), '2026-W49 · 11/30–12/06');
   });
 
-  testWidgets('renders without overflow at minimum 900x620 window size', (
+  testWidgets('renders all six sections without overflow at 900x620', (
     WidgetTester tester,
   ) async {
     await pumpShell(tester, viewportSize: const Size(900, 620));
     expect(tester.takeException(), isNull);
-    expect(find.text('2026年11月30日 · 周一'), findsOneWidget);
+
+    for (final String navKey in const <String>[
+      'nav_week',
+      'nav_month',
+      'nav_year',
+      'nav_tree',
+      'nav_settings',
+      'nav_day',
+    ]) {
+      await tester.tap(find.byKey(ValueKey<String>(navKey)));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'Overflow in $navKey');
+    }
   });
 }

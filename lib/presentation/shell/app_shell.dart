@@ -3,10 +3,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_tokens.dart';
+import '../../domain/models/app_settings.dart';
+import '../../domain/models/granularity.dart';
 import '../providers/day_view_providers.dart';
+import '../providers/repository_providers.dart';
 import '../providers/shell_navigation_provider.dart';
+import '../providers/workspace_providers.dart';
 import '../views/day/day_view.dart';
-import '../views/section_placeholder_view.dart';
+import '../views/month/month_view.dart';
+import '../views/settings/settings_view.dart';
+import '../views/tree_review/tree_review_view.dart';
+import '../views/week/week_view.dart';
+import '../views/year/year_view.dart';
+import '../widgets/relation_tree_drawer.dart';
 import 'nav_rail_bar.dart';
 
 class QuickAddTaskIntent extends Intent {
@@ -29,8 +38,8 @@ class DismissOverlayIntent extends Intent {
   const DismissOverlayIntent();
 }
 
-/// Top-level desktop shell wiring window-scoped shortcuts, narrow left
-/// navigation, and the active full-width workspace.
+/// Top-level desktop shell wiring window-scoped shortcuts, dynamic narrow left
+/// navigation, active workspace view, and the right-side attribution tree drawer.
 class AppShell extends ConsumerWidget {
   const AppShell({super.key});
 
@@ -47,10 +56,58 @@ class AppShell extends ConsumerWidget {
     SingleActivator(LogicalKeyboardKey.escape): DismissOverlayIntent(),
   };
 
+  void _shiftActivePeriod(WidgetRef ref, AppSection activeSection, int delta) {
+    final SelectedDateNotifier notifier =
+        ref.read(selectedDateProvider.notifier);
+    switch (activeSection.granularity) {
+      case Granularity.day:
+        notifier.shiftDays(delta);
+      case Granularity.week:
+        notifier.shiftWeeks(delta);
+      case Granularity.month:
+        notifier.shiftMonths(delta);
+      case Granularity.year:
+        notifier.shiftYears(delta);
+      case null:
+        break;
+    }
+  }
+
+  Widget _buildWorkspace(AppSection section) {
+    return switch (section) {
+      AppSection.day => const DayView(),
+      AppSection.week => const WeekView(),
+      AppSection.month => const MonthView(),
+      AppSection.year => const YearView(),
+      AppSection.treeReview => const TreeReviewView(),
+      AppSection.settings => const SettingsView(),
+    };
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final AppTokens tokens = context.tokens;
-    final AppSection activeSection = ref.watch(shellNavigationProvider);
+    final AppSettings settings =
+        ref.watch(appSettingsStreamProvider).value ?? AppSettings.defaults;
+    final AppSection rawSection = ref.watch(shellNavigationProvider);
+    final AppSection activeSection =
+        AppSection.resolveForSettings(rawSection, settings);
+
+    ref.listen<AsyncValue<AppSettings>>(
+      appSettingsStreamProvider,
+      (_, AsyncValue<AppSettings> next) {
+        final AppSettings? loaded = next.value;
+        if (loaded == null) {
+          return;
+        }
+        final AppSection current = ref.read(shellNavigationProvider);
+        final AppSection resolved =
+            AppSection.resolveForSettings(current, loaded);
+        if (resolved != current) {
+          ref.read(shellNavigationProvider.notifier).select(resolved);
+        }
+      },
+    );
 
     return Shortcuts(
       shortcuts: _shortcuts,
@@ -72,7 +129,7 @@ class AppShell extends ConsumerWidget {
               ref
                   .read(lastShortcutActionProvider.notifier)
                   .record('Ctrl+T 回到今天');
-              if (activeSection == AppSection.day) {
+              if (activeSection.granularity != null) {
                 ref.read(selectedDateProvider.notifier).goToToday();
               }
               return null;
@@ -83,9 +140,7 @@ class AppShell extends ConsumerWidget {
               ref
                   .read(lastShortcutActionProvider.notifier)
                   .record('Alt+← 上一周期');
-              if (activeSection == AppSection.day) {
-                ref.read(selectedDateProvider.notifier).shiftDays(-1);
-              }
+              _shiftActivePeriod(ref, activeSection, -1);
               return null;
             },
           ),
@@ -94,15 +149,17 @@ class AppShell extends ConsumerWidget {
               ref
                   .read(lastShortcutActionProvider.notifier)
                   .record('Alt+→ 下一周期');
-              if (activeSection == AppSection.day) {
-                ref.read(selectedDateProvider.notifier).shiftDays(1);
-              }
+              _shiftActivePeriod(ref, activeSection, 1);
               return null;
             },
           ),
           DismissOverlayIntent: CallbackAction<DismissOverlayIntent>(
             onInvoke: (_) {
               ref.read(lastShortcutActionProvider.notifier).clear();
+              if (ref.read(relationDrawerTaskIdProvider) != null) {
+                ref.read(relationDrawerTaskIdProvider.notifier).close();
+                return null;
+              }
               Navigator.of(context).maybePop();
               return null;
             },
@@ -117,15 +174,13 @@ class AppShell extends ConsumerWidget {
               children: <Widget>[
                 NavRailBar(
                   activeSection: activeSection,
+                  settings: settings,
                   onSelect: (AppSection section) {
                     ref.read(shellNavigationProvider.notifier).select(section);
                   },
                 ),
-                Expanded(
-                  child: activeSection == AppSection.day
-                      ? const DayView()
-                      : SectionPlaceholderView(section: activeSection),
-                ),
+                Expanded(child: _buildWorkspace(activeSection)),
+                const RelationTreeDrawer(),
               ],
             ),
           ),

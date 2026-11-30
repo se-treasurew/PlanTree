@@ -23,6 +23,7 @@ class DayTimelinePane extends StatefulWidget {
     required this.onCreateScheduledSlot,
     required this.onEditTask,
     required this.onToggleDone,
+    this.onOpenTree,
   });
 
   static const double pixelsPerMinute = 1.0;
@@ -39,6 +40,7 @@ class DayTimelinePane extends StatefulWidget {
   final void Function(int startMinute, int endMinute) onCreateScheduledSlot;
   final ValueChanged<TaskItem> onEditTask;
   final ValueChanged<TaskItem> onToggleDone;
+  final ValueChanged<TaskItem>? onOpenTree;
 
   @override
   State<DayTimelinePane> createState() => _DayTimelinePaneState();
@@ -324,6 +326,9 @@ class _DayTimelinePaneState extends State<DayTimelinePane> {
         layoutService: widget.layoutService,
         onTap: () => widget.onEditTask(block.task),
         onToggleDone: () => widget.onToggleDone(block.task),
+        onOpenTree: widget.onOpenTree == null
+            ? null
+            : () => widget.onOpenTree!(block.task),
         onResizePreview: (TimelineSlotRange? preview) {
           setState(() {
             _resizingTaskId = preview == null ? null : block.task.id;

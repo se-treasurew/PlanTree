@@ -36,6 +36,7 @@ class DayTaskPane extends StatefulWidget {
     required this.onOverdueCancel,
     required this.timelineEnabled,
     required this.onUnscheduleTask,
+    this.onOpenTree,
   });
 
   final List<TaskItem> dayTasks;
@@ -61,6 +62,7 @@ class DayTaskPane extends StatefulWidget {
   final ValueChanged<TaskItem> onOverdueCancel;
   final bool timelineEnabled;
   final ValueChanged<TaskItem> onUnscheduleTask;
+  final ValueChanged<TaskItem>? onOpenTree;
 
   @override
   State<DayTaskPane> createState() => _DayTaskPaneState();
@@ -253,6 +255,9 @@ class _DayTaskPaneState extends State<DayTaskPane> {
         onCopyPick: () => widget.onCopyPick(task),
         onChangeStatus: (TaskStatus s) => widget.onChangeStatus(task, s),
         onDelete: () => widget.onDeleteTask(task),
+        onOpenTree: widget.onOpenTree == null
+            ? null
+            : () => widget.onOpenTree!(task),
       ),
     );
   }

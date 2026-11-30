@@ -9,6 +9,7 @@ import '../../../domain/models/task_status.dart';
 import '../../../domain/services/timeline_layout_service.dart';
 import '../../providers/day_view_providers.dart';
 import '../../providers/repository_providers.dart';
+import '../../providers/workspace_providers.dart';
 import '../../widgets/linear_surface_button.dart';
 import '../../widgets/mini_calendar_popover.dart';
 import '../../widgets/period_formatters.dart';
@@ -55,6 +56,8 @@ class DayView extends ConsumerWidget {
     );
     final String todayKey = PeriodKeyUtils.formatDayKey(today);
     final String selectedDayKey = PeriodKeyUtils.formatDayKey(selectedDate);
+    void openTree(TaskItem task) =>
+        ref.read(relationDrawerTaskIdProvider.notifier).open(task.id);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -118,6 +121,7 @@ class DayView extends ConsumerWidget {
                     () => actions.reparentTask(child.id, parent.id),
                     successMessage: '已关联至「${parent.title}」',
                   ),
+                  onOpenTree: openTree,
                 ),
               Expanded(
                 flex: 5,
@@ -154,6 +158,7 @@ class DayView extends ConsumerWidget {
                   onChangeStatus: (TaskItem t, TaskStatus status) =>
                       workflow.runAction(() => actions.setStatus(t.id, status)),
                   onDeleteTask: workflow.handleSafeDelete,
+                  onOpenTree: openTree,
                   onUnscheduleTask: (TaskItem t) => workflow.runAction(
                     () => actions.unscheduleTask(t.id),
                     successMessage: '已取消排期',
@@ -203,6 +208,7 @@ class DayView extends ConsumerWidget {
                     onEditTask: workflow.openEditDialog,
                     onToggleDone: (TaskItem t) =>
                         workflow.runAction(() => actions.toggleDone(t)),
+                    onOpenTree: openTree,
                   ),
                 ),
             ],

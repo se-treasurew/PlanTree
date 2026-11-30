@@ -1,0 +1,171 @@
+import 'dart:convert';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/platform/backup_file_service.dart';
+import '../../core/utils/period_key_utils.dart';
+import '../../domain/models/app_settings.dart';
+import '../../domain/models/domain_exception.dart';
+import '../../domain/models/granularity.dart';
+import '../../domain/models/task_item.dart';
+import '../../domain/models/task_tree_node.dart';
+import 'day_view_providers.dart';
+import 'repository_providers.dart';
+
+enum TreeOverviewFilter {
+  all('全部节点'),
+  todoOnly('仅待办'),
+  linkedOnly('仅关联树');
+
+  const TreeOverviewFilter(this.label);
+  final String label;
+}
+
+class BackupOperationResult {
+  const BackupOperationResult({
+    required this.cancelled,
+    required this.taskCount,
+    this.filePath,
+  });
+
+  final bool cancelled;
+  final int taskCount;
+  final String? filePath;
+}
+
+class RelationDrawerTaskIdNotifier extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  void open(String taskId) => state = taskId;
+
+  void close() => state = null;
+}
+
+final relationDrawerTaskIdProvider =
+    NotifierProvider<RelationDrawerTaskIdNotifier, String?>(
+  RelationDrawerTaskIdNotifier.new,
+);
+
+class TreeOverviewFilterNotifier extends Notifier<TreeOverviewFilter> {
+  @override
+  TreeOverviewFilter build() => TreeOverviewFilter.all;
+
+  void select(TreeOverviewFilter filter) => state = filter;
+}
+
+final treeOverviewFilterProvider =
+    NotifierProvider<TreeOverviewFilterNotifier, TreeOverviewFilter>(
+  TreeOverviewFilterNotifier.new,
+);
+
+final backupFileServiceProvider = Provider<BackupFileService>(
+  (Ref ref) => const FileSelectorBackupFileService(),
+);
+
+final taskForestProvider = Provider<List<TaskTreeNode>>((Ref ref) {
+  final List<TaskItem> liveTasks =
+      ref.watch(allLiveTasksProvider).value ?? const <TaskItem>[];
+  final AppSettings settings =
+      ref.watch(appSettingsStreamProvider).value ?? AppSettings.defaults;
+  return ref.watch(taskRelationServiceProvider).buildForest(
+        liveTasks: liveTasks,
+        settings: settings,
+      );
+});
+
+final focusedRelationTreeProvider = Provider<TaskRelationTree?>((Ref ref) {
+  final String? focusId = ref.watch(relationDrawerTaskIdProvider);
+  if (focusId == null) {
+    return null;
+  }
+  final List<TaskItem> liveTasks =
+      ref.watch(allLiveTasksProvider).value ?? const <TaskItem>[];
+  final AppSettings settings =
+      ref.watch(appSettingsStreamProvider).value ?? AppSettings.defaults;
+  try {
+    return ref.watch(taskRelationServiceProvider).buildRelationTree(
+          focusTaskId: focusId,
+          liveTasks: liveTasks,
+          settings: settings,
+        );
+  } on TaskNotFoundException {
+    return null;
+  }
+});
+
+/// Controller for view visibility toggles and `file_selector`-backed JSON
+/// export / empty-DB restore.
+class SettingsActionsController {
+  const SettingsActionsController(this._ref);
+
+  final Ref _ref;
+
+  Future<AppSettings> setViewEnabled(Granularity granularity, bool enabled) {
+    return _ref
+        .read(settingsRepositoryProvider)
+        .setViewEnabled(granularity, enabled);
+  }
+
+  Future<AppSettings> setDayTimelineEnabled(bool enabled) {
+    return _ref
+        .read(settingsRepositoryProvider)
+        .setDayTimelineEnabled(enabled);
+  }
+
+  Future<BackupOperationResult> exportJsonBackup() async {
+    final DateTime now = _ref.read(localClockProvider)();
+    final String stamp = PeriodKeyUtils.formatDayKey(now).replaceAll('-', '');
+    final BackupFileService fileService = _ref.read(backupFileServiceProvider);
+
+    final String? savePath = await fileService.pickSaveJsonPath(
+      suggestedFileName: 'plantree_backup_$stamp.json',
+    );
+    if (savePath == null || savePath.trim().isEmpty) {
+      return const BackupOperationResult(cancelled: true, taskCount: 0);
+    }
+
+    final Map<String, dynamic> payload =
+        await _ref.read(taskRepositoryProvider).exportBackupPayload();
+    final List<dynamic> tasks = payload['tasks'] as List<dynamic>;
+    final String prettyJson = const JsonEncoder.withIndent('  ').convert(payload);
+    await fileService.writeUtf8File(savePath, prettyJson);
+
+    return BackupOperationResult(
+      cancelled: false,
+      taskCount: tasks.length,
+      filePath: savePath,
+    );
+  }
+
+  Future<BackupOperationResult> restoreJsonBackup() async {
+    final BackupFileService fileService = _ref.read(backupFileServiceProvider);
+    final String? openPath = await fileService.pickOpenJsonPath();
+    if (openPath == null || openPath.trim().isEmpty) {
+      return const BackupOperationResult(cancelled: true, taskCount: 0);
+    }
+
+    final String rawText = await fileService.readUtf8File(openPath);
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(rawText);
+    } on FormatException catch (e) {
+      throw BackupValidationException('JSON 语法无效：${e.message}');
+    }
+    if (decoded is! Map<String, dynamic>) {
+      throw const BackupValidationException('备份顶层必须是 JSON 对象。');
+    }
+
+    final int count =
+        await _ref.read(taskRepositoryProvider).restoreFromBackupPayload(decoded);
+    return BackupOperationResult(
+      cancelled: false,
+      taskCount: count,
+      filePath: openPath,
+    );
+  }
+}
+
+final settingsActionsProvider = Provider<SettingsActionsController>(
+  (Ref ref) => SettingsActionsController(ref),
+);
