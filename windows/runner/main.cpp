@@ -4,26 +4,59 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdint>
+#include <string>
 
+#include "desktop_note_window.h"
 #include "flutter_window.h"
 #include "utils.h"
 
 namespace {
 
+std::string NormalizeArg(const std::string& raw) {
+  std::string lower;
+  lower.reserve(raw.size());
+  for (unsigned char ch : raw) {
+    if (!std::isspace(ch)) {
+      lower.push_back(static_cast<char>(std::tolower(ch)));
+    }
+  }
+  return lower;
+}
+
 bool HasMinimizedArgument(const std::vector<std::string>& args) {
   for (const std::string& raw : args) {
-    std::string lower;
-    lower.reserve(raw.size());
-    for (unsigned char ch : raw) {
-      if (!std::isspace(ch)) {
-        lower.push_back(static_cast<char>(std::tolower(ch)));
-      }
-    }
-    if (lower == "--minimized") {
+    if (NormalizeArg(raw) == "--minimized") {
       return true;
     }
   }
   return false;
+}
+
+bool HasDesktopNoteArgument(const std::vector<std::string>& args) {
+  for (const std::string& raw : args) {
+    if (NormalizeArg(raw) == "--desktop-note") {
+      return true;
+    }
+  }
+  return false;
+}
+
+HWND ParseHostHwndArgument(const std::vector<std::string>& args) {
+  constexpr const char* kPrefix = "--host-hwnd=";
+  constexpr size_t kPrefixLen = 12;
+  for (const std::string& raw : args) {
+    const std::string lower = NormalizeArg(raw);
+    if (lower.rfind(kPrefix, 0) == 0 && lower.size() > kPrefixLen) {
+      try {
+        const long long value = std::stoll(lower.substr(kPrefixLen));
+        return reinterpret_cast<HWND>(static_cast<intptr_t>(value));
+      } catch (...) {
+        return nullptr;
+      }
+    }
+  }
+  return nullptr;
 }
 
 BOOL CALLBACK FindPlanTreeWindowProc(HWND hwnd, LPARAM lparam) {
@@ -59,6 +92,33 @@ HWND WaitForExistingPlanTreeWindow() {
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
+  std::vector<std::string> command_line_arguments = GetCommandLineArguments();
+
+  // Isolated child-process mode for the Desktop Today Note companion window:
+  // runs `desktopNoteMain` as the sole FlutterEngine in this OS process so
+  // ANGLE D3D11 contexts are never shared with the main panel. Must bypass the
+  // single-instance mutex owned by the primary process.
+  if (HasDesktopNoteArgument(command_line_arguments)) {
+    HWND host_hwnd = ParseHostHwndArgument(command_line_arguments);
+    if (host_hwnd == nullptr || !::IsWindow(host_hwnd)) {
+      return EXIT_SUCCESS;
+    }
+    ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    DesktopNoteWindow note_window(host_hwnd);
+    if (!note_window.Start()) {
+      ::CoUninitialize();
+      return EXIT_FAILURE;
+    }
+    ::MSG msg;
+    while (::GetMessage(&msg, nullptr, 0, 0)) {
+      ::TranslateMessage(&msg);
+      ::DispatchMessage(&msg);
+    }
+    note_window.Destroy();
+    ::CoUninitialize();
+    return EXIT_SUCCESS;
+  }
+
   // Single-instance guard: activate existing window (including tray-hidden
   // state) and exit immediately if another instance is already running.
   HANDLE single_instance_mutex =
@@ -92,8 +152,6 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   flutter::DartProject project(L"data");
 
-  std::vector<std::string> command_line_arguments =
-      GetCommandLineArguments();
   const bool start_minimized = HasMinimizedArgument(command_line_arguments);
 
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,8 +8,8 @@ import '../../core/theme/app_theme.dart';
 import '../../domain/models/desktop_note_snapshot.dart';
 import 'desktop_note_view.dart';
 
-/// Root Flutter application hosted inside the secondary Win32
-/// `DesktopNoteWindow` (`desktopNoteMain` Dart entrypoint).
+/// Root Flutter application hosted inside the isolated `--desktop-note` Win32
+/// child process (`desktopNoteMain` Dart entrypoint).
 class DesktopNoteApp extends StatefulWidget {
   const DesktopNoteApp({super.key});
 
@@ -49,13 +50,17 @@ class _DesktopNoteAppState extends State<DesktopNoteApp> {
   }
 
   Future<Object?> _handleHostCall(MethodCall call) async {
-    if (call.method == 'onSnapshotUpdated' &&
-        call.arguments is Map<Object?, Object?>) {
-      final DesktopNoteSnapshot next = DesktopNoteSnapshot.fromMap(
-        call.arguments as Map<Object?, Object?>,
-      );
-      if (mounted) {
-        setState(() => _snapshot = next);
+    if (call.method == 'onSnapshotJson' && call.arguments is String) {
+      try {
+        final Object? decoded = jsonDecode(call.arguments as String);
+        if (decoded is Map<Object?, Object?>) {
+          final DesktopNoteSnapshot next = DesktopNoteSnapshot.fromMap(decoded);
+          if (mounted) {
+            setState(() => _snapshot = next);
+          }
+        }
+      } catch (_) {
+        // Ignore malformed IPC payloads safely.
       }
     }
     return null;
@@ -70,7 +75,7 @@ class _DesktopNoteAppState extends State<DesktopNoteApp> {
   void _dispatchAction(Map<String, Object?> payload) {
     unawaited(
       _clientChannel
-          .invokeMethod<bool>('dispatchAction', payload)
+          .invokeMethod<bool>('dispatchActionJson', jsonEncode(payload))
           .catchError((_) => false),
     );
   }

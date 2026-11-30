@@ -4,13 +4,16 @@
 #include <flutter_windows.h>
 
 #include <cstdint>
+#include <cstring>
 #include <optional>
+#include <vector>
 
 #include "flutter/generated_plugin_registrant.h"
 
 namespace {
 constexpr int kMinWindowWidth = 900;
 constexpr int kMinWindowHeight = 620;
+constexpr UINT kMsgFlushPendingNoteState = WM_APP + 0x54;
 
 int ReadMapInt(const flutter::EncodableMap& map,
                const char* key,
@@ -46,6 +49,7 @@ FlutterWindow::FlutterWindow(const flutter::DartProject& project,
     : project_(project), start_minimized_(start_minimized) {}
 
 FlutterWindow::~FlutterWindow() {
+  TerminateDesktopNoteChild();
   ReleaseSingleInstanceMutex();
 }
 
@@ -90,6 +94,186 @@ void FlutterWindow::BringToFront() {
 
   if (flutter_controller_) {
     flutter_controller_->ForceRedraw();
+  }
+}
+
+bool FlutterWindow::EnsureDesktopNoteProcess() {
+  if (is_quitting_ || GetHandle() == nullptr) {
+    return false;
+  }
+
+  if (note_process_handle_ != nullptr) {
+    if (::WaitForSingleObject(note_process_handle_, 0) == WAIT_TIMEOUT) {
+      return true;
+    }
+    ::CloseHandle(note_process_handle_);
+    note_process_handle_ = nullptr;
+    note_hwnd_ = nullptr;
+    note_open_delivered_ = false;
+  }
+
+  if (note_job_handle_ == nullptr) {
+    note_job_handle_ = ::CreateJobObjectW(nullptr, nullptr);
+    if (note_job_handle_ != nullptr) {
+      JOBOBJECT_EXTENDED_LIMIT_INFORMATION jeli = {};
+      jeli.BasicLimitInformation.LimitFlags =
+          JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+      ::SetInformationJobObject(note_job_handle_,
+                                JobObjectExtendedLimitInformation, &jeli,
+                                sizeof(jeli));
+    }
+  }
+
+  std::wstring exe_path(MAX_PATH, L'\0');
+  DWORD len = ::GetModuleFileNameW(nullptr, exe_path.data(),
+                                   static_cast<DWORD>(exe_path.size()));
+  while (len == exe_path.size() && exe_path.size() < 32768) {
+    exe_path.resize(exe_path.size() * 2);
+    len = ::GetModuleFileNameW(nullptr, exe_path.data(),
+                               static_cast<DWORD>(exe_path.size()));
+  }
+  if (len == 0) {
+    return false;
+  }
+  exe_path.resize(len);
+
+  std::wstring exe_dir;
+  const size_t slash = exe_path.find_last_of(L"\\/");
+  if (slash != std::wstring::npos) {
+    exe_dir = exe_path.substr(0, slash);
+  }
+
+  const int64_t host_hwnd_val =
+      static_cast<int64_t>(reinterpret_cast<intptr_t>(GetHandle()));
+  std::wstring cmd_line = L"\"" + exe_path +
+                          L"\" --desktop-note --host-hwnd=" +
+                          std::to_wstring(host_hwnd_val);
+  std::vector<wchar_t> cmd_buf(cmd_line.begin(), cmd_line.end());
+  cmd_buf.push_back(L'\0');
+
+  STARTUPINFOW si = {};
+  si.cb = sizeof(si);
+  PROCESS_INFORMATION pi = {};
+  const BOOL created = ::CreateProcessW(
+      exe_path.c_str(), cmd_buf.data(), nullptr, nullptr, FALSE,
+      CREATE_SUSPENDED, nullptr, exe_dir.empty() ? nullptr : exe_dir.c_str(),
+      &si, &pi);
+  if (!created) {
+    return false;
+  }
+
+  if (note_job_handle_ != nullptr) {
+    ::AssignProcessToJobObject(note_job_handle_, pi.hProcess);
+  }
+  ::ResumeThread(pi.hThread);
+  ::CloseHandle(pi.hThread);
+
+  note_process_handle_ = pi.hProcess;
+  note_hwnd_ = nullptr;
+  note_open_delivered_ = false;
+  return true;
+}
+
+void FlutterWindow::SendPendingNoteState() {
+  if (is_quitting_ || note_hwnd_ == nullptr || !::IsWindow(note_hwnd_)) {
+    return;
+  }
+  if (!pending_note_snapshot_json_.empty()) {
+    SendCopyDataString(note_hwnd_, GetHandle(), kCopyDataPushSnapshot,
+                       pending_note_snapshot_json_, 500);
+  }
+  if (note_open_pending_ && !note_open_delivered_) {
+    if (SendCopyDataTimeout(note_hwnd_, GetHandle(), kCopyDataOpenNote,
+                            &pending_note_config_, sizeof(pending_note_config_),
+                            500)) {
+      note_open_delivered_ = true;
+    }
+  }
+}
+
+void FlutterWindow::HideDesktopNoteChild() {
+  if (note_hwnd_ != nullptr && ::IsWindow(note_hwnd_)) {
+    SendCopyDataTimeout(note_hwnd_, GetHandle(), kCopyDataHideNote, nullptr, 0,
+                        150);
+  }
+}
+
+void FlutterWindow::TerminateDesktopNoteChild() {
+  note_open_pending_ = false;
+  note_open_delivered_ = false;
+  if (note_hwnd_ != nullptr && ::IsWindow(note_hwnd_)) {
+    SendCopyDataTimeout(note_hwnd_, GetHandle(), kCopyDataQuitNote, nullptr, 0,
+                        100);
+  }
+  note_hwnd_ = nullptr;
+
+  if (note_process_handle_ != nullptr) {
+    // Allow brief graceful shutdown for WinEvent/D3D release, then let Job
+    // Object close guarantee zero orphan child processes.
+    ::WaitForSingleObject(note_process_handle_, 80);
+  }
+  if (note_job_handle_ != nullptr) {
+    ::CloseHandle(note_job_handle_);
+    note_job_handle_ = nullptr;
+  }
+  if (note_process_handle_ != nullptr) {
+    ::CloseHandle(note_process_handle_);
+    note_process_handle_ = nullptr;
+  }
+}
+
+LRESULT FlutterWindow::HandleNoteCopyData(HWND sender,
+                                          const COPYDATASTRUCT* cds) {
+  if (cds == nullptr || is_quitting_) {
+    return FALSE;
+  }
+  switch (cds->dwData) {
+    case kCopyDataNoteReady: {
+      if (sender != nullptr && ::IsWindow(sender)) {
+        note_hwnd_ = sender;
+        if (GetHandle() != nullptr) {
+          ::PostMessageW(GetHandle(), kMsgFlushPendingNoteState, 0, 0);
+        }
+      }
+      return TRUE;
+    }
+    case kCopyDataNoteAction: {
+      if (window_host_channel_ && cds->lpData != nullptr && cds->cbData > 0) {
+        std::string json(static_cast<const char*>(cds->lpData), cds->cbData);
+        window_host_channel_->InvokeMethod(
+            "onDesktopNoteActionJson",
+            std::make_unique<flutter::EncodableValue>(std::move(json)));
+      }
+      return TRUE;
+    }
+    case kCopyDataNoteBounds: {
+      if (cds->cbData == sizeof(DesktopNoteBoundsMsg) &&
+          cds->lpData != nullptr) {
+        DesktopNoteBoundsMsg msg;
+        std::memcpy(&msg, cds->lpData, sizeof(msg));
+        pending_note_config_.has_position = 1;
+        pending_note_config_.x = msg.x;
+        pending_note_config_.y = msg.y;
+        pending_note_config_.width_dp = msg.width_dp;
+        pending_note_config_.height_dp = msg.height_dp;
+        if (window_host_channel_) {
+          flutter::EncodableMap bounds;
+          bounds[flutter::EncodableValue("x")] = flutter::EncodableValue(msg.x);
+          bounds[flutter::EncodableValue("y")] = flutter::EncodableValue(msg.y);
+          bounds[flutter::EncodableValue("width")] =
+              flutter::EncodableValue(msg.width_dp);
+          bounds[flutter::EncodableValue("height")] =
+              flutter::EncodableValue(msg.height_dp);
+          window_host_channel_->InvokeMethod(
+              "onDesktopNoteBoundsChanged",
+              std::make_unique<flutter::EncodableValue>(bounds));
+        }
+        return TRUE;
+      }
+      return FALSE;
+    }
+    default:
+      return FALSE;
   }
 }
 
@@ -191,83 +375,75 @@ bool FlutterWindow::OnCreate() {
           }
           const auto& args =
               std::get<flutter::EncodableMap>(*call.arguments());
-          DesktopNoteConfig config;
-          config.has_position = ReadMapBool(args, "hasPosition", false);
+          DesktopNoteConfig config = {};
+          config.has_position = ReadMapBool(args, "hasPosition", false) ? 1 : 0;
           config.x = ReadMapInt(args, "x", 0);
           config.y = ReadMapInt(args, "y", 0);
           config.width_dp = ReadMapInt(args, "width", 320);
           config.height_dp = ReadMapInt(args, "height", 440);
-          config.always_on_top = ReadMapBool(args, "alwaysOnTop", false);
-          config.locked = ReadMapBool(args, "locked", false);
+          config.always_on_top =
+              ReadMapBool(args, "alwaysOnTop", false) ? 1 : 0;
+          config.locked = ReadMapBool(args, "locked", false) ? 1 : 0;
           config.opacity_percent = ReadMapInt(args, "opacityPercent", 96);
 
-          const flutter::EncodableValue* snapshot_ptr = nullptr;
-          auto snap_it = args.find(flutter::EncodableValue("snapshot"));
-          if (snap_it != args.end() && !snap_it->second.IsNull()) {
-            snapshot_ptr = &snap_it->second;
+          auto snap_it = args.find(flutter::EncodableValue("snapshotJson"));
+          if (snap_it != args.end() &&
+              std::holds_alternative<std::string>(snap_it->second)) {
+            pending_note_snapshot_json_ =
+                std::get<std::string>(snap_it->second);
           }
 
-          if (!desktop_note_window_) {
-            desktop_note_window_ = std::make_unique<DesktopNoteWindow>(
-                [this](const flutter::EncodableMap& payload) {
-                  if (!is_quitting_ && window_host_channel_) {
-                    window_host_channel_->InvokeMethod(
-                        "onDesktopNoteAction",
-                        std::make_unique<flutter::EncodableValue>(payload));
-                  }
-                },
-                [this](int x, int y, int width_dp, int height_dp) {
-                  if (!is_quitting_ && window_host_channel_) {
-                    flutter::EncodableMap bounds;
-                    bounds[flutter::EncodableValue("x")] =
-                        flutter::EncodableValue(x);
-                    bounds[flutter::EncodableValue("y")] =
-                        flutter::EncodableValue(y);
-                    bounds[flutter::EncodableValue("width")] =
-                        flutter::EncodableValue(width_dp);
-                    bounds[flutter::EncodableValue("height")] =
-                        flutter::EncodableValue(height_dp);
-                    window_host_channel_->InvokeMethod(
-                        "onDesktopNoteBoundsChanged",
-                        std::make_unique<flutter::EncodableValue>(bounds));
-                  }
-                },
-                [this]() {
-                  if (!is_quitting_ && window_host_channel_) {
-                    window_host_channel_->InvokeMethod("onDesktopNoteReady",
-                                                       nullptr);
-                  }
-                });
-          }
+          pending_note_config_ = config;
+          note_open_pending_ = true;
+          note_open_delivered_ = false;
 
-          const bool ok = desktop_note_window_->OpenOrShow(config, snapshot_ptr);
+          const bool ok = EnsureDesktopNoteProcess();
+          if (ok && note_hwnd_ != nullptr && ::IsWindow(note_hwnd_)) {
+            SendPendingNoteState();
+          }
           result->Success(flutter::EncodableValue(ok));
           return;
         }
         if (method == "hideDesktopNote") {
-          if (desktop_note_window_) {
-            desktop_note_window_->Hide();
-          }
+          note_open_pending_ = false;
+          note_open_delivered_ = false;
+          HideDesktopNoteChild();
           result->Success(flutter::EncodableValue(true));
           return;
         }
         if (method == "updateDesktopNoteWindow") {
-          if (desktop_note_window_ && call.arguments() != nullptr &&
+          if (call.arguments() != nullptr &&
               std::holds_alternative<flutter::EncodableMap>(
                   *call.arguments())) {
             const auto& args =
                 std::get<flutter::EncodableMap>(*call.arguments());
-            desktop_note_window_->UpdateWindowStyle(
-                ReadMapBool(args, "alwaysOnTop", false),
-                ReadMapBool(args, "locked", false),
-                ReadMapInt(args, "opacityPercent", 96));
+            DesktopNoteStyle style = {};
+            style.always_on_top =
+                ReadMapBool(args, "alwaysOnTop", false) ? 1 : 0;
+            style.locked = ReadMapBool(args, "locked", false) ? 1 : 0;
+            style.opacity_percent = ReadMapInt(args, "opacityPercent", 96);
+
+            pending_note_config_.always_on_top = style.always_on_top;
+            pending_note_config_.locked = style.locked;
+            pending_note_config_.opacity_percent = style.opacity_percent;
+
+            if (note_hwnd_ != nullptr && ::IsWindow(note_hwnd_)) {
+              SendCopyDataTimeout(note_hwnd_, GetHandle(), kCopyDataUpdateStyle,
+                                  &style, sizeof(style), 500);
+            }
           }
           result->Success(flutter::EncodableValue(true));
           return;
         }
         if (method == "pushDesktopNoteSnapshot") {
-          if (desktop_note_window_ && call.arguments() != nullptr) {
-            desktop_note_window_->PushSnapshot(*call.arguments());
+          if (call.arguments() != nullptr &&
+              std::holds_alternative<std::string>(*call.arguments())) {
+            pending_note_snapshot_json_ =
+                std::get<std::string>(*call.arguments());
+            if (note_hwnd_ != nullptr && ::IsWindow(note_hwnd_)) {
+              SendCopyDataString(note_hwnd_, GetHandle(), kCopyDataPushSnapshot,
+                                 pending_note_snapshot_json_, 500);
+            }
           }
           result->Success(flutter::EncodableValue(true));
           return;
@@ -276,9 +452,8 @@ bool FlutterWindow::OnCreate() {
           is_quitting_ = true;
           intercept_close_requests_ = false;
           close_request_pending_ = false;
-          if (desktop_note_window_) {
-            desktop_note_window_->Hide();
-          }
+          note_open_pending_ = false;
+          HideDesktopNoteChild();
           HWND hwnd = GetHandle();
           if (hwnd != nullptr) {
             ::RemovePropW(hwnd, kPlanTreeWindowPropName);
@@ -291,10 +466,7 @@ bool FlutterWindow::OnCreate() {
           is_quitting_ = true;
           intercept_close_requests_ = false;
           close_request_pending_ = false;
-          if (desktop_note_window_) {
-            desktop_note_window_->Destroy();
-            desktop_note_window_.reset();
-          }
+          TerminateDesktopNoteChild();
           HWND hwnd = GetHandle();
           if (hwnd != nullptr) {
             ::RemovePropW(hwnd, kPlanTreeWindowPropName);
@@ -330,10 +502,7 @@ bool FlutterWindow::OnCreate() {
 
 void FlutterWindow::OnDestroy() {
   is_quitting_ = true;
-  if (desktop_note_window_) {
-    desktop_note_window_->Destroy();
-    desktop_note_window_.reset();
-  }
+  TerminateDesktopNoteChild();
   window_host_channel_.reset();
   if (GetHandle() != nullptr) {
     ::RemovePropW(GetHandle(), kPlanTreeWindowPropName);
@@ -350,6 +519,20 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (message == WM_COPYDATA) {
+    return HandleNoteCopyData(
+        reinterpret_cast<HWND>(wparam),
+        reinterpret_cast<const COPYDATASTRUCT*>(lparam));
+  }
+
+  if (message == kMsgFlushPendingNoteState) {
+    SendPendingNoteState();
+    if (!is_quitting_ && window_host_channel_) {
+      window_host_channel_->InvokeMethod("onDesktopNoteReady", nullptr);
+    }
+    return 0;
+  }
+
   if (activate_window_message_ != 0 && message == activate_window_message_) {
     if (!is_quitting_) {
       BringToFront();

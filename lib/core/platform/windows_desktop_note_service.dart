@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -7,7 +8,9 @@ import 'desktop_note_bounds_store.dart';
 import 'desktop_note_service.dart';
 
 /// Windows implementation of [DesktopNoteService] communicating over the
-/// native `com.plantree.app/window_host` channel managed by `FlutterWindow`.
+/// native `com.plantree.app/window_host` channel managed by `FlutterWindow`,
+/// which bridges snapshots and actions to the isolated `--desktop-note` child
+/// process over `WM_COPYDATA`.
 class WindowsDesktopNoteService implements DesktopNoteService {
   static const MethodChannel _windowHostChannel = MethodChannel(
     'com.plantree.app/window_host',
@@ -35,6 +38,19 @@ class WindowsDesktopNoteService implements DesktopNoteService {
   /// `WindowsDesktopLifecycleService`'s shared `window_host` channel handler.
   Future<bool> handleHostMethodCall(MethodCall call) async {
     switch (call.method) {
+      case 'onDesktopNoteActionJson':
+        final Object? args = call.arguments;
+        if (args is String && args.isNotEmpty) {
+          try {
+            final Object? decoded = jsonDecode(args);
+            if (decoded is Map<Object?, Object?>) {
+              await _onAction?.call(decoded);
+            }
+          } catch (_) {
+            // Ignore malformed IPC payloads safely.
+          }
+        }
+        return true;
       case 'onDesktopNoteAction':
         final Object? args = call.arguments;
         if (args is Map<Object?, Object?>) {
@@ -81,7 +97,7 @@ class WindowsDesktopNoteService implements DesktopNoteService {
           'alwaysOnTop': alwaysOnTop,
           'locked': locked,
           'opacityPercent': windowState.opacityPercent,
-          'snapshot': snapshot.toMap(),
+          'snapshotJson': jsonEncode(snapshot.toMap()),
         },
       );
       return ok ?? false;
@@ -133,7 +149,7 @@ class WindowsDesktopNoteService implements DesktopNoteService {
     try {
       await _windowHostChannel.invokeMethod<bool>(
         'pushDesktopNoteSnapshot',
-        snapshot.toMap(),
+        jsonEncode(snapshot.toMap()),
       );
     } catch (_) {
       // Ignore if note window is not active.

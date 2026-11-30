@@ -8,13 +8,15 @@
 
 #include <algorithm>
 #include <cmath>
-#include <string>
+#include <cstring>
 
 namespace {
 
 constexpr wchar_t kDesktopNoteClassName[] = L"PLANTREE_DESKTOP_NOTE_WINDOW";
 constexpr wchar_t kDesktopNoteTitle[] = L"PlanTree 今日便笺";
 constexpr UINT_PTR kChildHitTestSubclassId = 0x5054;
+constexpr UINT_PTR kHostWatchTimerId = 0x5055;
+constexpr UINT kHostWatchIntervalMs = 2000;
 constexpr int kMinNoteWidth = 260;
 constexpr int kMinNoteHeight = 280;
 constexpr int kMaxNoteWidth = 560;
@@ -66,12 +68,7 @@ bool IsDesktopShellWindow(HWND hwnd) {
 
 }  // namespace
 
-DesktopNoteWindow::DesktopNoteWindow(ClientActionCallback on_client_action,
-                                     BoundsChangedCallback on_bounds_changed,
-                                     ClientReadyCallback on_client_ready)
-    : on_client_action_(std::move(on_client_action)),
-      on_bounds_changed_(std::move(on_bounds_changed)),
-      on_client_ready_(std::move(on_client_ready)) {
+DesktopNoteWindow::DesktopNoteWindow(HWND host_hwnd) : host_hwnd_(host_hwnd) {
   g_active_note_instance = this;
 }
 
@@ -82,36 +79,189 @@ DesktopNoteWindow::~DesktopNoteWindow() {
   }
 }
 
-bool DesktopNoteWindow::OpenOrShow(
-    const DesktopNoteConfig& config,
-    const flutter::EncodableValue* initial_snapshot) {
-  always_on_top_ = config.always_on_top;
-  locked_ = config.locked;
-  opacity_percent_ = std::clamp(config.opacity_percent, 70, 100);
-  if (initial_snapshot != nullptr) {
-    last_snapshot_ = std::make_unique<flutter::EncodableValue>(*initial_snapshot);
+bool DesktopNoteWindow::Start() {
+  HINSTANCE instance = ::GetModuleHandleW(nullptr);
+  if (!g_note_class_registered) {
+    g_note_bg_brush = ::CreateSolidBrush(RGB(0xF9, 0xFA, 0xFB));
+    WNDCLASSW wc = {};
+    wc.style = CS_HREDRAW | CS_VREDRAW;
+    wc.lpfnWndProc = DesktopNoteWindow::WndProc;
+    wc.hInstance = instance;
+    wc.hCursor = ::LoadCursorW(nullptr, IDC_ARROW);
+    wc.hbrBackground = g_note_bg_brush;
+    wc.lpszClassName = kDesktopNoteClassName;
+    ::RegisterClassW(&wc);
+    g_note_class_registered = true;
   }
 
-  if (!IsCreated()) {
-    if (!Create(config)) {
-      return false;
-    }
-  } else {
-    ApplyPlacement(config);
-    ApplyOpacity();
-    ApplyZOrder(true);
-    ::ShowWindow(hwnd_, SW_SHOWNOACTIVATE);
-    if (flutter_controller_) {
-      flutter_controller_->ForceRedraw();
-    }
-    FlushPendingSnapshot();
+  HMONITOR monitor =
+      ::MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
+  const double scale = GetScaleForMonitor(monitor);
+  const int init_w = ScalePx(320, scale);
+  const int init_h = ScalePx(440, scale);
+
+  const DWORD style = WS_POPUP | WS_THICKFRAME | WS_CLIPCHILDREN;
+  const DWORD ex_style = WS_EX_TOOLWINDOW;
+  hwnd_ = ::CreateWindowExW(ex_style, kDesktopNoteClassName, kDesktopNoteTitle,
+                            style, 0, 0, init_w, init_h, nullptr, nullptr,
+                            instance, this);
+  if (hwnd_ == nullptr) {
+    return false;
   }
 
-  InstallForegroundHook();
+  ApplyDwmStyling();
+  ApplyOpacity();
+
+  RECT client = {};
+  ::GetClientRect(hwnd_, &client);
+
+  flutter::DartProject note_project(L"data");
+  note_project.set_dart_entrypoint("desktopNoteMain");
+
+  flutter_controller_ = std::make_unique<flutter::FlutterViewController>(
+      client.right - client.left, client.bottom - client.top, note_project);
+  if (!flutter_controller_->engine() || !flutter_controller_->view()) {
+    Destroy();
+    return false;
+  }
+
+  child_hwnd_ = flutter_controller_->view()->GetNativeWindow();
+  ::SetParent(child_hwnd_, hwnd_);
+  ::MoveWindow(child_hwnd_, client.left, client.top,
+               client.right - client.left, client.bottom - client.top, TRUE);
+  ::SetWindowSubclass(child_hwnd_, ChildSubclassProc, kChildHitTestSubclassId,
+                      reinterpret_cast<DWORD_PTR>(this));
+
+  client_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(),
+          "com.plantree.app/desktop_note_client",
+          &flutter::StandardMethodCodec::GetInstance());
+  client_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+                 result) {
+        const std::string& method = call.method_name();
+        if (method == "ready") {
+          client_ready_ = true;
+          first_frame_rendered_ = true;
+          FlushPendingSnapshot();
+          NotifyHostReady();
+          RevealIfReady();
+          result->Success(flutter::EncodableValue(true));
+          return;
+        }
+        if (method == "startDrag") {
+          if (!locked_ && IsCreated()) {
+            ::ReleaseCapture();
+            ::SendMessageW(hwnd_, WM_NCLBUTTONDOWN, HTCAPTION, 0);
+          }
+          result->Success(flutter::EncodableValue(true));
+          return;
+        }
+        if (method == "dispatchActionJson") {
+          if (call.arguments() != nullptr &&
+              std::holds_alternative<std::string>(*call.arguments())) {
+            SendActionToHost(std::get<std::string>(*call.arguments()));
+          }
+          result->Success(flutter::EncodableValue(true));
+          return;
+        }
+        result->NotImplemented();
+      });
+
+  flutter_controller_->engine()->SetNextFrameCallback([this]() {
+    first_frame_rendered_ = true;
+    RevealIfReady();
+  });
+  flutter_controller_->ForceRedraw();
+
+  ::SetTimer(hwnd_, kHostWatchTimerId, kHostWatchIntervalMs, nullptr);
+  // Immediately announce our HWND to the host process so pending open/snapshot
+  // messages can be delivered without waiting for any extra delay.
+  NotifyHostReady();
   return true;
 }
 
+void DesktopNoteWindow::NotifyHostReady() {
+  if (!IsCreated() || host_hwnd_ == nullptr) {
+    return;
+  }
+  SendCopyDataTimeout(host_hwnd_, hwnd_, kCopyDataNoteReady, nullptr, 0, 500);
+}
+
+void DesktopNoteWindow::SendActionToHost(const std::string& action_json) {
+  if (host_hwnd_ == nullptr || !::IsWindow(host_hwnd_)) {
+    return;
+  }
+  // Grant foreground activation rights to the main panel process before
+  // requesting it to come to the front.
+  if (action_json.find("openMainPanel") != std::string::npos) {
+    DWORD host_pid = 0;
+    ::GetWindowThreadProcessId(host_hwnd_, &host_pid);
+    if (host_pid != 0) {
+      ::AllowSetForegroundWindow(host_pid);
+    }
+  }
+  SendCopyDataString(host_hwnd_, hwnd_, kCopyDataNoteAction, action_json, 500);
+}
+
+void DesktopNoteWindow::HandleOpenNote(const DesktopNoteConfig& config) {
+  always_on_top_ = config.always_on_top != 0;
+  locked_ = config.locked != 0;
+  opacity_percent_ = std::clamp<int>(config.opacity_percent, 70, 100);
+  want_visible_ = true;
+
+  ApplyPlacement(config);
+  ApplyOpacity();
+  RevealIfReady();
+}
+
+void DesktopNoteWindow::RevealIfReady() {
+  if (is_destroying_ || !IsCreated() || !want_visible_) {
+    return;
+  }
+  if (!first_frame_rendered_ && !client_ready_) {
+    return;
+  }
+  ::ShowWindow(hwnd_, SW_SHOWNOACTIVATE);
+  ApplyZOrder(true);
+  InstallForegroundHook();
+  if (flutter_controller_) {
+    flutter_controller_->ForceRedraw();
+  }
+}
+
+void DesktopNoteWindow::HandleUpdateStyle(const DesktopNoteStyle& style) {
+  const bool z_changed = always_on_top_ != (style.always_on_top != 0);
+  always_on_top_ = style.always_on_top != 0;
+  locked_ = style.locked != 0;
+  opacity_percent_ = std::clamp<int>(style.opacity_percent, 70, 100);
+  if (!IsCreated()) {
+    return;
+  }
+  ApplyOpacity();
+  if (z_changed && IsVisible()) {
+    ApplyZOrder(false);
+  }
+}
+
+void DesktopNoteWindow::HandlePushSnapshot(const std::string& snapshot_json) {
+  last_snapshot_json_ = snapshot_json;
+  FlushPendingSnapshot();
+}
+
+void DesktopNoteWindow::FlushPendingSnapshot() {
+  if (!client_ready_ || !client_channel_ || last_snapshot_json_.empty()) {
+    return;
+  }
+  client_channel_->InvokeMethod(
+      "onSnapshotJson",
+      std::make_unique<flutter::EncodableValue>(last_snapshot_json_));
+}
+
 void DesktopNoteWindow::Hide() {
+  want_visible_ = false;
   UninstallForegroundHook();
   if (IsCreated()) {
     ::ShowWindow(hwnd_, SW_HIDE);
@@ -123,9 +273,14 @@ void DesktopNoteWindow::Destroy() {
     return;
   }
   is_destroying_ = true;
+  want_visible_ = false;
   UninstallForegroundHook();
   client_ready_ = false;
   client_channel_.reset();
+
+  if (hwnd_ != nullptr && ::IsWindow(hwnd_)) {
+    ::KillTimer(hwnd_, kHostWatchTimerId);
+  }
 
   if (child_hwnd_ != nullptr && ::IsWindow(child_hwnd_)) {
     ::RemoveWindowSubclass(child_hwnd_, ChildSubclassProc,
@@ -148,200 +303,19 @@ void DesktopNoteWindow::Destroy() {
   is_destroying_ = false;
 }
 
-void DesktopNoteWindow::UpdateWindowStyle(bool always_on_top,
-                                          bool locked,
-                                          int opacity_percent) {
-  const bool z_changed = always_on_top_ != always_on_top;
-  always_on_top_ = always_on_top;
-  locked_ = locked;
-  opacity_percent_ = std::clamp(opacity_percent, 70, 100);
-  if (!IsCreated()) {
-    return;
-  }
-  ApplyOpacity();
-  if (z_changed) {
-    ApplyZOrder(false);
-  }
-}
-
-void DesktopNoteWindow::PushSnapshot(const flutter::EncodableValue& snapshot) {
-  last_snapshot_ = std::make_unique<flutter::EncodableValue>(snapshot);
-  FlushPendingSnapshot();
-}
-
-void DesktopNoteWindow::FlushPendingSnapshot() {
-  if (!client_ready_ || !client_channel_ || !last_snapshot_) {
-    return;
-  }
-  client_channel_->InvokeMethod(
-      "onSnapshotUpdated",
-      std::make_unique<flutter::EncodableValue>(*last_snapshot_));
-}
-
-bool DesktopNoteWindow::Create(const DesktopNoteConfig& config) {
-  HINSTANCE instance = ::GetModuleHandleW(nullptr);
-  if (!g_note_class_registered) {
-    g_note_bg_brush = ::CreateSolidBrush(RGB(0xF9, 0xFA, 0xFB));
-    WNDCLASSW wc = {};
-    wc.style = CS_HREDRAW | CS_VREDRAW;
-    wc.lpfnWndProc = DesktopNoteWindow::WndProc;
-    wc.hInstance = instance;
-    wc.hCursor = ::LoadCursorW(nullptr, IDC_ARROW);
-    wc.hbrBackground = g_note_bg_brush;
-    wc.lpszClassName = kDesktopNoteClassName;
-    ::RegisterClassW(&wc);
-    g_note_class_registered = true;
-  }
-
-  POINT anchor_pt = {config.x, config.y};
-  HMONITOR monitor = config.has_position
-                         ? ::MonitorFromPoint(anchor_pt, MONITOR_DEFAULTTONEAREST)
-                         : ::MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
-  const double scale = GetScaleForMonitor(monitor);
-
-  const int clamped_w =
-      std::clamp(config.width_dp, kMinNoteWidth, kMaxNoteWidth);
-  const int clamped_h =
-      std::clamp(config.height_dp, kMinNoteHeight, kMaxNoteHeight);
-  int phys_w = ScalePx(clamped_w, scale);
-  int phys_h = ScalePx(clamped_h, scale);
-  int phys_x = config.x;
-  int phys_y = config.y;
-
-  MONITORINFO mi = {};
-  mi.cbSize = sizeof(mi);
-  if (::GetMonitorInfoW(monitor, &mi)) {
-    const RECT& work = mi.rcWork;
-    const int work_w = work.right - work.left;
-    const int work_h = work.bottom - work.top;
-    phys_w = std::min(phys_w, std::max(work_w, 200));
-    phys_h = std::min(phys_h, std::max(work_h, 200));
-    if (!config.has_position) {
-      const int margin = ScalePx(kDefaultEdgeMarginLogicalPx, scale);
-      phys_x = work.right - phys_w - margin;
-      phys_y = work.top + margin;
-    } else {
-      phys_x = std::clamp(phys_x, static_cast<int>(work.left),
-                          static_cast<int>(work.right - phys_w));
-      phys_y = std::clamp(phys_y, static_cast<int>(work.top),
-                          static_cast<int>(work.bottom - phys_h));
-    }
-  }
-
-  has_shown_initially_ = false;
-  client_ready_ = false;
-
-  const DWORD style = WS_POPUP | WS_THICKFRAME | WS_CLIPCHILDREN;
-  const DWORD ex_style = WS_EX_TOOLWINDOW;
-  hwnd_ = ::CreateWindowExW(ex_style, kDesktopNoteClassName, kDesktopNoteTitle,
-                            style, phys_x, phys_y, phys_w, phys_h, nullptr,
-                            nullptr, instance, this);
-  if (hwnd_ == nullptr) {
-    return false;
-  }
-
-  ApplyDwmStyling();
-  ApplyOpacity();
-
-  RECT client = {};
-  ::GetClientRect(hwnd_, &client);
-
-  flutter::DartProject note_project(L"data");
-  note_project.set_dart_entrypoint("desktopNoteMain");
-
-  flutter_controller_ = std::make_unique<flutter::FlutterViewController>(
-      client.right - client.left, client.bottom - client.top, note_project);
-  if (!flutter_controller_->engine() || !flutter_controller_->view()) {
-    Destroy();
-    return false;
-  }
-
-  // Intentionally do NOT call RegisterPlugins() here: the desktop note engine
-  // communicates exclusively via com.plantree.app/desktop_note_client so
-  // global plugin channels (e.g. local_notifier) remain bound to main engine.
-  child_hwnd_ = flutter_controller_->view()->GetNativeWindow();
-  ::SetParent(child_hwnd_, hwnd_);
-  ::MoveWindow(child_hwnd_, client.left, client.top,
-               client.right - client.left, client.bottom - client.top, TRUE);
-  ::SetWindowSubclass(child_hwnd_, ChildSubclassProc, kChildHitTestSubclassId,
-                      reinterpret_cast<DWORD_PTR>(this));
-
-  client_channel_ =
-      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
-          flutter_controller_->engine()->messenger(),
-          "com.plantree.app/desktop_note_client",
-          &flutter::StandardMethodCodec::GetInstance());
-  client_channel_->SetMethodCallHandler(
-      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
-             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
-                 result) {
-        const std::string& method = call.method_name();
-        if (method == "ready") {
-          client_ready_ = true;
-          FlushPendingSnapshot();
-          if (on_client_ready_) {
-            on_client_ready_();
-          }
-          if (!is_destroying_ && IsCreated() && !has_shown_initially_) {
-            has_shown_initially_ = true;
-            ::ShowWindow(hwnd_, SW_SHOWNOACTIVATE);
-            ApplyZOrder(true);
-            if (flutter_controller_) {
-              flutter_controller_->ForceRedraw();
-            }
-          }
-          result->Success(flutter::EncodableValue(true));
-          return;
-        }
-        if (method == "startDrag") {
-          if (!locked_ && IsCreated()) {
-            ::ReleaseCapture();
-            ::SendMessageW(hwnd_, WM_NCLBUTTONDOWN, HTCAPTION, 0);
-          }
-          result->Success(flutter::EncodableValue(true));
-          return;
-        }
-        if (method == "dispatchAction") {
-          if (call.arguments() != nullptr &&
-              std::holds_alternative<flutter::EncodableMap>(
-                  *call.arguments())) {
-            const auto& map =
-                std::get<flutter::EncodableMap>(*call.arguments());
-            if (on_client_action_) {
-              on_client_action_(map);
-            }
-          }
-          result->Success(flutter::EncodableValue(true));
-          return;
-        }
-        result->NotImplemented();
-      });
-
-  flutter_controller_->engine()->SetNextFrameCallback([this]() {
-    if (!is_destroying_ && IsCreated() && !has_shown_initially_) {
-      has_shown_initially_ = true;
-      ::ShowWindow(hwnd_, SW_SHOWNOACTIVATE);
-      ApplyZOrder(true);
-    }
-  });
-  flutter_controller_->ForceRedraw();
-
-  return true;
-}
-
 void DesktopNoteWindow::ApplyPlacement(const DesktopNoteConfig& config) {
   if (!IsCreated()) {
     return;
   }
   POINT anchor_pt = {config.x, config.y};
-  HMONITOR monitor = config.has_position
+  HMONITOR monitor = config.has_position != 0
                          ? ::MonitorFromPoint(anchor_pt, MONITOR_DEFAULTTONEAREST)
-                         : ::MonitorFromWindow(hwnd_, MONITOR_DEFAULTTOPRIMARY);
+                         : ::MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
   const double scale = GetScaleForMonitor(monitor);
   int phys_w = ScalePx(
-      std::clamp(config.width_dp, kMinNoteWidth, kMaxNoteWidth), scale);
+      std::clamp<int>(config.width_dp, kMinNoteWidth, kMaxNoteWidth), scale);
   int phys_h = ScalePx(
-      std::clamp(config.height_dp, kMinNoteHeight, kMaxNoteHeight), scale);
+      std::clamp<int>(config.height_dp, kMinNoteHeight, kMaxNoteHeight), scale);
   int phys_x = config.x;
   int phys_y = config.y;
 
@@ -351,7 +325,7 @@ void DesktopNoteWindow::ApplyPlacement(const DesktopNoteConfig& config) {
     const RECT& work = mi.rcWork;
     phys_w = std::min(phys_w, std::max<int>(work.right - work.left, 200));
     phys_h = std::min(phys_h, std::max<int>(work.bottom - work.top, 200));
-    if (!config.has_position) {
+    if (config.has_position == 0) {
       const int margin = ScalePx(kDefaultEdgeMarginLogicalPx, scale);
       phys_x = work.right - phys_w - margin;
       phys_y = work.top + margin;
@@ -444,7 +418,7 @@ void DesktopNoteWindow::UninstallForegroundHook() {
 }
 
 void DesktopNoteWindow::NotifyBoundsChanged() {
-  if (!IsCreated() || !on_bounds_changed_) {
+  if (!IsCreated() || host_hwnd_ == nullptr) {
     return;
   }
   RECT rect = {};
@@ -454,11 +428,54 @@ void DesktopNoteWindow::NotifyBoundsChanged() {
   HMONITOR monitor = ::MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST);
   const double scale = GetScaleForMonitor(monitor);
 
-  const int width_dp = std::clamp(UnscalePx(rect.right - rect.left, scale),
-                                  kMinNoteWidth, kMaxNoteWidth);
-  const int height_dp = std::clamp(UnscalePx(rect.bottom - rect.top, scale),
-                                   kMinNoteHeight, kMaxNoteHeight);
-  on_bounds_changed_(rect.left, rect.top, width_dp, height_dp);
+  DesktopNoteBoundsMsg msg;
+  msg.x = rect.left;
+  msg.y = rect.top;
+  msg.width_dp = std::clamp(UnscalePx(rect.right - rect.left, scale),
+                            kMinNoteWidth, kMaxNoteWidth);
+  msg.height_dp = std::clamp(UnscalePx(rect.bottom - rect.top, scale),
+                             kMinNoteHeight, kMaxNoteHeight);
+  SendCopyDataTimeout(host_hwnd_, hwnd_, kCopyDataNoteBounds, &msg,
+                      sizeof(msg), 500);
+}
+
+LRESULT DesktopNoteWindow::HandleCopyData(const COPYDATASTRUCT* cds) {
+  if (cds == nullptr || is_destroying_) {
+    return FALSE;
+  }
+  switch (cds->dwData) {
+    case kCopyDataOpenNote:
+      if (cds->cbData == sizeof(DesktopNoteConfig) && cds->lpData != nullptr) {
+        DesktopNoteConfig cfg;
+        std::memcpy(&cfg, cds->lpData, sizeof(cfg));
+        HandleOpenNote(cfg);
+        return TRUE;
+      }
+      return FALSE;
+    case kCopyDataHideNote:
+      Hide();
+      return TRUE;
+    case kCopyDataUpdateStyle:
+      if (cds->cbData == sizeof(DesktopNoteStyle) && cds->lpData != nullptr) {
+        DesktopNoteStyle style;
+        std::memcpy(&style, cds->lpData, sizeof(style));
+        HandleUpdateStyle(style);
+        return TRUE;
+      }
+      return FALSE;
+    case kCopyDataPushSnapshot:
+      if (cds->lpData != nullptr && cds->cbData > 0) {
+        std::string json(static_cast<const char*>(cds->lpData), cds->cbData);
+        HandlePushSnapshot(json);
+      }
+      return TRUE;
+    case kCopyDataQuitNote:
+      Hide();
+      ::PostQuitMessage(0);
+      return TRUE;
+    default:
+      return FALSE;
+  }
 }
 
 LRESULT DesktopNoteWindow::HandleNcHitTest(HWND hwnd,
@@ -495,14 +512,20 @@ LRESULT DesktopNoteWindow::HandleMessage(HWND hwnd,
                                          UINT message,
                                          WPARAM wparam,
                                          LPARAM lparam) noexcept {
+  if (message == WM_COPYDATA) {
+    return HandleCopyData(reinterpret_cast<const COPYDATASTRUCT*>(lparam));
+  }
+
+  if (message == WM_TIMER && wparam == kHostWatchTimerId) {
+    if (host_hwnd_ != nullptr && !::IsWindow(host_hwnd_)) {
+      ::PostQuitMessage(0);
+    }
+    return 0;
+  }
+
   if (message == WM_CLOSE) {
     Hide();
-    if (on_client_action_) {
-      flutter::EncodableMap payload;
-      payload[flutter::EncodableValue("action")] =
-          flutter::EncodableValue("closeNote");
-      on_client_action_(payload);
-    }
+    SendActionToHost("{\"action\":\"closeNote\"}");
     return 0;
   }
 

@@ -8,8 +8,9 @@
 #include <windows.h>
 
 #include <memory>
+#include <string>
 
-#include "desktop_note_window.h"
+#include "desktop_note_ipc.h"
 #include "win32_window.h"
 
 inline constexpr wchar_t kPlanTreeMutexName[] =
@@ -44,6 +45,11 @@ class FlutterWindow : public Win32Window {
 
  private:
   void BringToFront();
+  bool EnsureDesktopNoteProcess();
+  void SendPendingNoteState();
+  void HideDesktopNoteChild();
+  void TerminateDesktopNoteChild();
+  LRESULT HandleNoteCopyData(HWND sender, const COPYDATASTRUCT* cds);
 
   // The project to run.
   flutter::DartProject project_;
@@ -66,8 +72,15 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       window_host_channel_;
 
-  // Optional secondary frameless Desktop Today Note window (lazy-created).
-  std::unique_ptr<DesktopNoteWindow> desktop_note_window_;
+  // Isolated `--desktop-note` child process managed via a Win32 Job Object and
+  // deadlock-free WM_COPYDATA IPC.
+  HANDLE note_job_handle_ = nullptr;
+  HANDLE note_process_handle_ = nullptr;
+  HWND note_hwnd_ = nullptr;
+  bool note_open_pending_ = false;
+  bool note_open_delivered_ = false;
+  DesktopNoteConfig pending_note_config_ = {};
+  std::string pending_note_snapshot_json_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

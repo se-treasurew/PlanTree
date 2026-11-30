@@ -1,11 +1,14 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart' show DatabaseConnection, driftRuntimeOptions;
 import 'package:drift/native.dart';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plantree/core/platform/desktop_note_bounds_store.dart';
 import 'package:plantree/core/platform/desktop_note_coordinator.dart';
 import 'package:plantree/core/platform/desktop_note_service.dart';
 import 'package:plantree/core/platform/noop_desktop_lifecycle_service.dart';
+import 'package:plantree/core/platform/windows_desktop_note_service.dart';
 import 'package:plantree/data/local/app_database.dart';
 import 'package:plantree/data/repositories/local_settings_repository.dart';
 import 'package:plantree/data/repositories/local_task_repository.dart';
@@ -293,6 +296,63 @@ void main() {
       });
       await Future<void>.delayed(const Duration(milliseconds: 20));
       expect((await settings.getSettings()).desktopNoteEnabled, isFalse);
+    },
+  );
+
+  test(
+    'WindowsDesktopNoteService decodes UTF-8 JSON IPC actions and ignores malformed payloads',
+    () async {
+      final WindowsDesktopNoteService service = WindowsDesktopNoteService();
+      final List<Map<Object?, Object?>> receivedActions =
+          <Map<Object?, Object?>>[];
+      int readyCount = 0;
+      (int, int, int, int)? lastBounds;
+
+      service.setCallbacks(
+        onAction: (Map<Object?, Object?> payload) async {
+          receivedActions.add(payload);
+        },
+        onBoundsChanged: (int x, int y, int width, int height) {
+          lastBounds = (x, y, width, height);
+        },
+        onClientReady: () => readyCount++,
+      );
+
+      final bool handledValid = await service.handleHostMethodCall(
+        MethodCall(
+          'onDesktopNoteActionJson',
+          jsonEncode(const <String, Object?>{
+            'action': 'quickAdd',
+            'title': '便笺跨进程新增',
+          }),
+        ),
+      );
+      expect(handledValid, isTrue);
+      expect(receivedActions.length, 1);
+      expect(receivedActions.first['action'], 'quickAdd');
+      expect(receivedActions.first['title'], '便笺跨进程新增');
+
+      // Malformed JSON must not throw or dispatch garbage.
+      final bool handledBroken = await service.handleHostMethodCall(
+        const MethodCall('onDesktopNoteActionJson', '{not-valid-json'),
+      );
+      expect(handledBroken, isTrue);
+      expect(receivedActions.length, 1);
+
+      await service.handleHostMethodCall(
+        const MethodCall('onDesktopNoteBoundsChanged', <String, Object?>{
+          'x': 1280,
+          'y': 40,
+          'width': 330,
+          'height': 460,
+        }),
+      );
+      expect(lastBounds, (1280, 40, 330, 460));
+
+      await service.handleHostMethodCall(
+        const MethodCall('onDesktopNoteReady'),
+      );
+      expect(readyCount, 1);
     },
   );
 }
