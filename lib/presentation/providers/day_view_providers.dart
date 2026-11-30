@@ -1,0 +1,252 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/utils/period_key_utils.dart';
+import '../../domain/models/app_settings.dart';
+import '../../domain/models/granularity.dart';
+import '../../domain/models/overdue_day_page.dart';
+import '../../domain/models/task_item.dart';
+import '../../domain/models/task_status.dart';
+import '../../domain/repositories/task_repository.dart';
+import 'repository_providers.dart';
+
+/// Grouped upper-level reference tasks displayed in Day View's left sidebar.
+class UpperReferenceSection {
+  const UpperReferenceSection({
+    required this.granularity,
+    required this.periodKey,
+    required this.tasks,
+  });
+
+  final Granularity granularity;
+  final String periodKey;
+  final List<TaskItem> tasks;
+}
+
+class SelectedDateNotifier extends Notifier<DateTime> {
+  @override
+  DateTime build() {
+    final DateTime now = ref.read(localClockProvider)();
+    return PeriodKeyUtils.dateOnly(now);
+  }
+
+  void selectDate(DateTime date) {
+    final DateTime normalized = PeriodKeyUtils.dateOnly(date);
+    if (state == normalized) {
+      return;
+    }
+    state = normalized;
+  }
+
+  void goToToday() {
+    selectDate(ref.read(localClockProvider)());
+  }
+
+  void shiftDays(int deltaDays) {
+    final String nextKey = PeriodKeyUtils.shiftDayKey(
+      PeriodKeyUtils.formatDayKey(state),
+      deltaDays,
+    );
+    final DateTime? parsed = PeriodKeyUtils.tryParseDayKey(nextKey);
+    if (parsed != null) {
+      state = parsed;
+    }
+  }
+}
+
+final selectedDateProvider = NotifierProvider<SelectedDateNotifier, DateTime>(
+  SelectedDateNotifier.new,
+);
+
+class DayReferenceCollapsedNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void toggle() => state = !state;
+}
+
+final dayReferenceCollapsedProvider =
+    NotifierProvider<DayReferenceCollapsedNotifier, bool>(
+  DayReferenceCollapsedNotifier.new,
+);
+
+class OverdueExpandedNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void toggle() => state = !state;
+
+  void collapse() => state = false;
+}
+
+final overdueExpandedProvider = NotifierProvider<OverdueExpandedNotifier, bool>(
+  OverdueExpandedNotifier.new,
+);
+
+class OverdueExpansionStepsNotifier extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void loadMore() => state = state + 1;
+
+  void reset() => state = 0;
+}
+
+final overdueExpansionStepsProvider =
+    NotifierProvider<OverdueExpansionStepsNotifier, int>(
+  OverdueExpansionStepsNotifier.new,
+);
+
+class QuickAddFocusSignalNotifier extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void requestFocus() => state = state + 1;
+}
+
+final quickAddFocusSignalProvider =
+    NotifierProvider<QuickAddFocusSignalNotifier, int>(
+  QuickAddFocusSignalNotifier.new,
+);
+
+final allLiveTasksProvider = StreamProvider<List<TaskItem>>((Ref ref) {
+  return ref.watch(taskRepositoryProvider).watchAllLive();
+});
+
+final selectedDayTasksProvider = StreamProvider<List<TaskItem>>((Ref ref) {
+  final DateTime selectedDate = ref.watch(selectedDateProvider);
+  final String dayKey = PeriodKeyUtils.formatDayKey(selectedDate);
+  return ref.watch(taskRepositoryProvider).watchByPeriod(
+        Granularity.day,
+        dayKey,
+      );
+});
+
+final liveTasksByIdProvider = Provider<Map<String, TaskItem>>((Ref ref) {
+  final List<TaskItem> tasks =
+      ref.watch(allLiveTasksProvider).value ?? const <TaskItem>[];
+  return <String, TaskItem>{
+    for (final TaskItem task in tasks) task.id: task,
+  };
+});
+
+final dayUpperReferenceSectionsProvider = Provider<List<UpperReferenceSection>>(
+  (Ref ref) {
+    final DateTime selectedDate = ref.watch(selectedDateProvider);
+    final AppSettings settings =
+        ref.watch(appSettingsStreamProvider).value ?? AppSettings.defaults;
+    final List<TaskItem> allTasks =
+        ref.watch(allLiveTasksProvider).value ?? const <TaskItem>[];
+
+    const List<Granularity> upperOrder = <Granularity>[
+      Granularity.week,
+      Granularity.month,
+      Granularity.year,
+    ];
+
+    final List<UpperReferenceSection> sections = <UpperReferenceSection>[];
+    for (final Granularity granularity in upperOrder) {
+      if (!settings.isGranularityVisible(granularity)) {
+        continue;
+      }
+      final String periodKey = granularity.periodKeyForDate(selectedDate);
+      final List<TaskItem> matches = allTasks
+          .where(
+            (TaskItem t) =>
+                t.granularity == granularity && t.periodKey == periodKey,
+          )
+          .toList()
+        ..sort((TaskItem a, TaskItem b) {
+          final int sortCmp = a.sortOrder.compareTo(b.sortOrder);
+          if (sortCmp != 0) {
+            return sortCmp;
+          }
+          return a.createdAtUtcMs.compareTo(b.createdAtUtcMs);
+        });
+      sections.add(
+        UpperReferenceSection(
+          granularity: granularity,
+          periodKey: periodKey,
+          tasks: List<TaskItem>.unmodifiable(matches),
+        ),
+      );
+    }
+    return List<UpperReferenceSection>.unmodifiable(sections);
+  },
+);
+
+final overdueDayTasksStreamProvider = StreamProvider<List<TaskItem>>((Ref ref) {
+  final DateTime today = PeriodKeyUtils.dateOnly(ref.watch(localClockProvider)());
+  return ref.watch(taskRepositoryProvider).watchOverdueDayTasks(today);
+});
+
+final overdueDayPageProvider = Provider<OverdueDayPage>((Ref ref) {
+  final DateTime today = PeriodKeyUtils.dateOnly(ref.watch(localClockProvider)());
+  final int steps = ref.watch(overdueExpansionStepsProvider);
+  final List<TaskItem> overdueTasks =
+      ref.watch(overdueDayTasksStreamProvider).value ?? const <TaskItem>[];
+  return ref.watch(taskLifecycleServiceProvider).buildOverdueDayPage(
+        overdueTasks,
+        localToday: today,
+        expansionSteps: steps,
+      );
+});
+
+/// Thin action coordinator wrapping [TaskRepository] mutations for UI widgets.
+class TaskActionsController {
+  const TaskActionsController(this._ref);
+
+  final Ref _ref;
+
+  TaskRepository get _repo => _ref.read(taskRepositoryProvider);
+
+  Future<TaskItem> quickCreateDayTask(String title, DateTime date) {
+    return _repo.createTask(
+      CreateTaskInput(
+        title: title,
+        granularity: Granularity.day,
+        periodKey: PeriodKeyUtils.formatDayKey(date),
+      ),
+    );
+  }
+
+  Future<TaskItem> createTask(CreateTaskInput input) => _repo.createTask(input);
+
+  Future<TaskItem> updateTask(UpdateTaskInput input) => _repo.updateTask(input);
+
+  Future<TaskItem> toggleDone(TaskItem task) {
+    final TaskStatus next =
+        task.isDone ? TaskStatus.todo : TaskStatus.done;
+    return _repo.setTaskStatus(taskId: task.id, status: next);
+  }
+
+  Future<TaskItem> setStatus(String taskId, TaskStatus status) {
+    return _repo.setTaskStatus(taskId: taskId, status: status);
+  }
+
+  Future<TaskItem> deferTask(String taskId, String targetPeriodKey) {
+    return _repo.deferTask(taskId: taskId, targetPeriodKey: targetPeriodKey);
+  }
+
+  Future<TaskItem> reparentTask(String taskId, String? newParentId) {
+    return _repo.reparentTask(taskId: taskId, newParentId: newParentId);
+  }
+
+  Future<TaskItem> copyTaskToPeriod(String sourceTaskId, String targetPeriodKey) {
+    return _repo.copyTaskToPeriod(
+      sourceTaskId: sourceTaskId,
+      targetPeriodKey: targetPeriodKey,
+    );
+  }
+
+  Future<int> countDirectLiveChildren(String parentId) {
+    return _repo.countDirectLiveChildren(parentId);
+  }
+
+  Future<int> softDeleteTask(String taskId) {
+    return _repo.softDeleteTask(taskId);
+  }
+}
+
+final taskActionsProvider = Provider<TaskActionsController>(
+  (Ref ref) => TaskActionsController(ref),
+);

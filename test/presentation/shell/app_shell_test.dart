@@ -1,14 +1,24 @@
+import 'package:drift/drift.dart' show DatabaseConnection, driftRuntimeOptions;
+import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plantree/app.dart';
 import 'package:plantree/core/platform/noop_desktop_lifecycle_service.dart';
+import 'package:plantree/data/local/app_database.dart';
+import 'package:plantree/data/repositories/local_settings_repository.dart';
+import 'package:plantree/data/repositories/local_task_repository.dart';
+import 'package:plantree/presentation/providers/repository_providers.dart';
 import 'package:plantree/presentation/providers/shell_navigation_provider.dart';
 import 'package:plantree/presentation/shell/nav_rail_bar.dart';
 
 void main() {
-  Future<void> pumpShell(
+  setUpAll(() {
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+  });
+
+  Future<AppDatabase> pumpShell(
     WidgetTester tester, {
     Size viewportSize = const Size(1200, 780),
   }) async {
@@ -17,17 +27,36 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
+    final AppDatabase db = AppDatabase(
+      DatabaseConnection(
+        NativeDatabase.memory(),
+        closeStreamsSynchronously: true,
+      ),
+    );
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await db.close();
+    });
+
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           desktopLifecycleServiceProvider.overrideWithValue(
             NoopDesktopLifecycleService(),
           ),
+          taskRepositoryProvider.overrideWithValue(LocalTaskRepository(db)),
+          settingsRepositoryProvider.overrideWithValue(
+            LocalSettingsRepository(db),
+          ),
+          localClockProvider.overrideWithValue(
+            () => DateTime(2026, 11, 30, 9, 0),
+          ),
         ],
         child: const PlanTreeApp(),
       ),
     );
     await tester.pumpAndSettle();
+    return db;
   }
 
   testWidgets('launches on Day view by default with 60px narrow rail', (
@@ -35,7 +64,7 @@ void main() {
   ) async {
     await pumpShell(tester);
 
-    expect(find.text('日视图'), findsOneWidget);
+    expect(find.text('2026年11月30日 · 周一'), findsOneWidget);
     final Size railSize = tester.getSize(find.byType(NavRailBar));
     expect(railSize.width, 60.0);
   });
@@ -64,19 +93,25 @@ void main() {
     await tester.tap(find.byKey(const ValueKey<String>('nav_settings')));
     await tester.pumpAndSettle();
     expect(
-      tester.widget<Text>(find.byKey(const ValueKey<String>('workspace_title'))).data,
+      tester
+          .widget<Text>(find.byKey(const ValueKey<String>('workspace_title')))
+          .data,
       '设置',
     );
 
     await tester.tap(find.byKey(const ValueKey<String>('nav_day')));
     await tester.pumpAndSettle();
-    expect(find.text('日视图'), findsOneWidget);
+    expect(find.text('2026年11月30日 · 周一'), findsOneWidget);
   });
 
   testWidgets('handles in-window keyboard shortcuts cleanly', (
     WidgetTester tester,
   ) async {
     await pumpShell(tester);
+
+    // Switch to Week placeholder to check shell shortcut banner recording
+    await tester.tap(find.byKey(const ValueKey<String>('nav_week')));
+    await tester.pumpAndSettle();
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.keyN);
@@ -97,6 +132,6 @@ void main() {
   ) async {
     await pumpShell(tester, viewportSize: const Size(900, 620));
     expect(tester.takeException(), isNull);
-    expect(find.text('日视图'), findsOneWidget);
+    expect(find.text('2026年11月30日 · 周一'), findsOneWidget);
   });
 }

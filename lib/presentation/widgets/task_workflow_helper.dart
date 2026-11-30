@@ -1,0 +1,163 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../domain/models/granularity.dart';
+import '../../domain/models/task_item.dart';
+import '../../domain/repositories/task_repository.dart';
+import '../providers/day_view_providers.dart';
+import 'period_picker_dialog.dart';
+import 'task_action_dialogs.dart';
+import 'task_editor_dialog.dart';
+
+/// Shared UI workflow helpers for creating, editing, deferring, copying, and
+/// safely deleting tasks with consistent Linear feedback banners.
+class TaskWorkflowHelper {
+  const TaskWorkflowHelper({
+    required this.context,
+    required this.ref,
+    required this.anchorDate,
+    required this.today,
+  });
+
+  final BuildContext context;
+  final WidgetRef ref;
+  final DateTime anchorDate;
+  final DateTime today;
+
+  TaskActionsController get _actions => ref.read(taskActionsProvider);
+
+  Future<void> runAction(
+    Future<void> Function() op, {
+    String? successMessage,
+  }) async {
+    try {
+      await op();
+      if (successMessage != null && context.mounted) {
+        showTaskActionFeedback(context, successMessage);
+      }
+    } catch (error) {
+      if (context.mounted) {
+        showTaskActionFeedback(
+          context,
+          describeActionError(error),
+          isError: true,
+        );
+      }
+    }
+  }
+
+  Future<void> openCreateDialog({
+    Granularity initialGranularity = Granularity.day,
+    String? initialPeriodKey,
+  }) async {
+    final List<TaskItem> allLive =
+        ref.read(allLiveTasksProvider).value ?? const <TaskItem>[];
+    final TaskEditorResult? result = await showTaskEditorDialog(
+      context,
+      anchorDate: anchorDate,
+      today: today,
+      allLiveTasks: allLive,
+      initialGranularity: initialGranularity,
+      initialPeriodKey: initialPeriodKey,
+    );
+    if (result == null) {
+      return;
+    }
+    await runAction(
+      () => _actions.createTask(
+        CreateTaskInput(
+          title: result.title,
+          note: result.note,
+          parentId: result.parentId,
+          granularity: result.granularity,
+          periodKey: result.periodKey,
+          startMinute: result.startMinute,
+          endMinute: result.endMinute,
+          remindOffsetMinutes: result.remindOffsetMinutes,
+        ),
+      ),
+    );
+  }
+
+  Future<void> openEditDialog(TaskItem task) async {
+    final List<TaskItem> allLive =
+        ref.read(allLiveTasksProvider).value ?? const <TaskItem>[];
+    final TaskEditorResult? result = await showTaskEditorDialog(
+      context,
+      anchorDate: anchorDate,
+      today: today,
+      allLiveTasks: allLive,
+      existingTask: task,
+    );
+    if (result == null) {
+      return;
+    }
+    await runAction(
+      () => _actions.updateTask(
+        UpdateTaskInput(
+          taskId: task.id,
+          title: result.title,
+          note: result.note,
+          parentId: result.parentId,
+          periodKey: result.periodKey,
+          startMinute: result.startMinute,
+          endMinute: result.endMinute,
+          remindOffsetMinutes: result.remindOffsetMinutes,
+          clearSchedule: result.clearedSchedule,
+        ),
+      ),
+    );
+  }
+
+  Future<void> handleSafeDelete(TaskItem task) async {
+    final int childrenCount = await _actions.countDirectLiveChildren(task.id);
+    if (!context.mounted) {
+      return;
+    }
+    final bool confirmed = await showSafeDeleteTaskDialog(
+      context,
+      task: task,
+      directLiveChildrenCount: childrenCount,
+    );
+    if (!confirmed) {
+      return;
+    }
+    await runAction(
+      () => _actions.softDeleteTask(task.id),
+      successMessage:
+          childrenCount > 0 ? '已删除任务并解除 $childrenCount 个子任务挂载' : null,
+    );
+  }
+
+  Future<void> handleDeferPick(TaskItem task) async {
+    final String? target = await showTargetPeriodPickerDialog(
+      context,
+      granularity: task.granularity,
+      initialPeriodKey: task.granularity.shiftPeriodKey(task.periodKey, 1),
+      today: today,
+      title: '选择顺延目标周期',
+      strictlyAfterPeriodKey: task.periodKey,
+    );
+    if (target == null) {
+      return;
+    }
+    await runAction(() => _actions.deferTask(task.id, target));
+  }
+
+  Future<void> handleCopyPick(TaskItem task) async {
+    final String? target = await showTargetPeriodPickerDialog(
+      context,
+      granularity: task.granularity,
+      initialPeriodKey: task.granularity.shiftPeriodKey(task.periodKey, 1),
+      today: today,
+      title: '选择复制目标周期',
+    );
+    if (target == null) {
+      return;
+    }
+    await runAction(
+      () => _actions.copyTaskToPeriod(task.id, target),
+      successMessage: '已复制至 $target',
+    );
+  }
+}

@@ -1,0 +1,144 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/theme/app_tokens.dart';
+import '../../../domain/models/task_item.dart';
+
+/// Upper-level task row inside Day View's left reference bar that accepts
+/// dragged Day tasks to establish a `parent_id` link.
+class UpperTaskDropRow extends StatefulWidget {
+  const UpperTaskDropRow({
+    super.key,
+    required this.task,
+    required this.onTap,
+    required this.onToggleDone,
+    required this.onDelete,
+    required this.onAttachChild,
+  });
+
+  final TaskItem task;
+  final VoidCallback onTap;
+  final VoidCallback onToggleDone;
+  final VoidCallback onDelete;
+  final ValueChanged<TaskItem> onAttachChild;
+
+  @override
+  State<UpperTaskDropRow> createState() => _UpperTaskDropRowState();
+}
+
+class _UpperTaskDropRowState extends State<UpperTaskDropRow> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppTokens tokens = context.tokens;
+    final TextTheme textTheme = Theme.of(context).textTheme;
+    final TaskItem task = widget.task;
+
+    return DragTarget<TaskItem>(
+      key: ValueKey<String>('upper_drop_target_${task.id}'),
+      onWillAcceptWithDetails: (DragTargetDetails<TaskItem> details) {
+        final TaskItem incoming = details.data;
+        return task.granularity.canBeParentOf(incoming.granularity) &&
+            incoming.parentId != task.id;
+      },
+      onAcceptWithDetails: (DragTargetDetails<TaskItem> details) {
+        widget.onAttachChild(details.data);
+      },
+      builder: (
+        BuildContext context,
+        List<TaskItem?> candidateData,
+        List<dynamic> rejectedData,
+      ) {
+        final bool isDropActive = candidateData.isNotEmpty;
+        final Color bg = isDropActive
+            ? tokens.bgSelected
+            : (_hovered ? tokens.bgHover : tokens.bgSurface);
+        final Color borderColor =
+            isDropActive ? tokens.accentPrimary : tokens.borderSubtle;
+
+        return MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: AnimatedContainer(
+            duration: tokens.hoverDuration,
+            padding: EdgeInsets.symmetric(
+              horizontal: tokens.space2,
+              vertical: 6,
+            ),
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(tokens.radiusMd),
+              border: Border.all(
+                color: borderColor,
+                width: tokens.borderWidth,
+              ),
+            ),
+            child: Row(
+              children: <Widget>[
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: widget.onToggleDone,
+                  child: Container(
+                    width: 14,
+                    height: 14,
+                    decoration: BoxDecoration(
+                      color: task.isDone ? tokens.semanticDone : tokens.bgSurface,
+                      borderRadius: BorderRadius.circular(tokens.radiusSm),
+                      border: Border.all(
+                        color: task.isDone
+                            ? tokens.semanticDone
+                            : tokens.borderStrong,
+                        width: tokens.borderWidth,
+                      ),
+                    ),
+                    child: task.isDone
+                        ? Icon(Icons.check, size: 10, color: tokens.bgSurface)
+                        : null,
+                  ),
+                ),
+                SizedBox(width: tokens.space2),
+                Expanded(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: widget.onTap,
+                    child: Text(
+                      task.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.bodySmall?.copyWith(
+                        color: task.isDone || task.isCancelled
+                            ? tokens.textMuted
+                            : tokens.textPrimary,
+                        decoration: task.isDone || task.isCancelled
+                            ? TextDecoration.lineThrough
+                            : TextDecoration.none,
+                      ),
+                    ),
+                  ),
+                ),
+                if (_hovered || isDropActive)
+                  GestureDetector(
+                    key: ValueKey<String>('delete_upper_${task.id}'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: widget.onDelete,
+                    child: Tooltip(
+                      message: '删除任务',
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: 4),
+                        child: Icon(
+                          Icons.delete_outline,
+                          size: 14,
+                          color: tokens.textMuted,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}

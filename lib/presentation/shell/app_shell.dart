@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_tokens.dart';
+import '../providers/day_view_providers.dart';
 import '../providers/shell_navigation_provider.dart';
+import '../views/day/day_view.dart';
 import '../views/section_placeholder_view.dart';
 import 'nav_rail_bar.dart';
 
@@ -56,13 +58,23 @@ class AppShell extends ConsumerWidget {
         actions: <Type, Action<Intent>>{
           QuickAddTaskIntent: CallbackAction<QuickAddTaskIntent>(
             onInvoke: (_) {
-              ref.read(lastShortcutActionProvider.notifier).record('Ctrl+N 快速新增');
+              ref
+                  .read(lastShortcutActionProvider.notifier)
+                  .record('Ctrl+N 快速新增');
+              if (activeSection == AppSection.day) {
+                ref.read(quickAddFocusSignalProvider.notifier).requestFocus();
+              }
               return null;
             },
           ),
           JumpToTodayIntent: CallbackAction<JumpToTodayIntent>(
             onInvoke: (_) {
-              ref.read(lastShortcutActionProvider.notifier).record('Ctrl+T 回到今天');
+              ref
+                  .read(lastShortcutActionProvider.notifier)
+                  .record('Ctrl+T 回到今天');
+              if (activeSection == AppSection.day) {
+                ref.read(selectedDateProvider.notifier).goToToday();
+              }
               return null;
             },
           ),
@@ -71,6 +83,9 @@ class AppShell extends ConsumerWidget {
               ref
                   .read(lastShortcutActionProvider.notifier)
                   .record('Alt+← 上一周期');
+              if (activeSection == AppSection.day) {
+                ref.read(selectedDateProvider.notifier).shiftDays(-1);
+              }
               return null;
             },
           ),
@@ -79,12 +94,16 @@ class AppShell extends ConsumerWidget {
               ref
                   .read(lastShortcutActionProvider.notifier)
                   .record('Alt+→ 下一周期');
+              if (activeSection == AppSection.day) {
+                ref.read(selectedDateProvider.notifier).shiftDays(1);
+              }
               return null;
             },
           ),
           DismissOverlayIntent: CallbackAction<DismissOverlayIntent>(
             onInvoke: (_) {
               ref.read(lastShortcutActionProvider.notifier).clear();
+              Navigator.of(context).maybePop();
               return null;
             },
           ),
@@ -103,7 +122,9 @@ class AppShell extends ConsumerWidget {
                   },
                 ),
                 Expanded(
-                  child: SectionPlaceholderView(section: activeSection),
+                  child: activeSection == AppSection.day
+                      ? const DayView()
+                      : SectionPlaceholderView(section: activeSection),
                 ),
               ],
             ),
