@@ -1,0 +1,17 @@
+import '../models/app_settings.dart';
+import '../models/granularity.dart';
+
+/// Abstract persistence contract for boolean application settings.
+abstract class SettingsRepository {
+  Stream<AppSettings> watchSettings();
+
+  Future<AppSettings> getSettings();
+
+  /// Toggles visibility of a single time-scale view (`DAY`/`WEEK`/`MONTH`/`YEAR`).
+  /// Throws [LastVisibleViewException] if disabling the final enabled view.
+  Future<AppSettings> setViewEnabled(Granularity granularity, bool enabled);
+
+  Future<AppSettings> setDayTimelineEnabled(bool enabled);
+
+  Future<AppSettings> setLaunchAtStartupEnabled(bool enabled);
+}

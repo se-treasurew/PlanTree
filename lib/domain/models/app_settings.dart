@@ -1,0 +1,120 @@
+import 'granularity.dart';
+
+/// Immutable representation of `app_settings`.
+///
+/// Invariant: at least one of [dayViewEnabled], [weekViewEnabled],
+/// [monthViewEnabled], and [yearViewEnabled] must remain `true`.
+class AppSettings {
+  const AppSettings({
+    this.dayViewEnabled = true,
+    this.weekViewEnabled = true,
+    this.monthViewEnabled = true,
+    this.yearViewEnabled = true,
+    this.dayTimelineEnabled = true,
+    this.launchAtStartupEnabled = false,
+  });
+
+  static const AppSettings defaults = AppSettings();
+
+  static const String keyDayViewEnabled = 'day_view_enabled';
+  static const String keyWeekViewEnabled = 'week_view_enabled';
+  static const String keyMonthViewEnabled = 'month_view_enabled';
+  static const String keyYearViewEnabled = 'year_view_enabled';
+  static const String keyDayTimelineEnabled = 'day_timeline_enabled';
+  static const String keyLaunchAtStartupEnabled = 'launch_at_startup_enabled';
+
+  final bool dayViewEnabled;
+  final bool weekViewEnabled;
+  final bool monthViewEnabled;
+  final bool yearViewEnabled;
+  final bool dayTimelineEnabled;
+  final bool launchAtStartupEnabled;
+
+  int get enabledViewCount =>
+      (dayViewEnabled ? 1 : 0) +
+      (weekViewEnabled ? 1 : 0) +
+      (monthViewEnabled ? 1 : 0) +
+      (yearViewEnabled ? 1 : 0);
+
+  bool isGranularityVisible(Granularity granularity) {
+    return switch (granularity) {
+      Granularity.day => dayViewEnabled,
+      Granularity.week => weekViewEnabled,
+      Granularity.month => monthViewEnabled,
+      Granularity.year => yearViewEnabled,
+    };
+  }
+
+  /// Returns true if turning off [granularity] is permitted without breaking
+  /// the "keep at least one time-scale view enabled" invariant.
+  bool canDisableView(Granularity granularity) {
+    if (!isGranularityVisible(granularity)) {
+      return true;
+    }
+    return enabledViewCount > 1;
+  }
+
+  /// Finest currently enabled time-scale view (`DAY -> WEEK -> MONTH -> YEAR`).
+  Granularity get defaultStartupGranularity {
+    if (dayViewEnabled) {
+      return Granularity.day;
+    }
+    if (weekViewEnabled) {
+      return Granularity.week;
+    }
+    if (monthViewEnabled) {
+      return Granularity.month;
+    }
+    return Granularity.year;
+  }
+
+  static String settingKeyForGranularity(Granularity granularity) {
+    return switch (granularity) {
+      Granularity.day => keyDayViewEnabled,
+      Granularity.week => keyWeekViewEnabled,
+      Granularity.month => keyMonthViewEnabled,
+      Granularity.year => keyYearViewEnabled,
+    };
+  }
+
+  AppSettings copyWith({
+    bool? dayViewEnabled,
+    bool? weekViewEnabled,
+    bool? monthViewEnabled,
+    bool? yearViewEnabled,
+    bool? dayTimelineEnabled,
+    bool? launchAtStartupEnabled,
+  }) {
+    return AppSettings(
+      dayViewEnabled: dayViewEnabled ?? this.dayViewEnabled,
+      weekViewEnabled: weekViewEnabled ?? this.weekViewEnabled,
+      monthViewEnabled: monthViewEnabled ?? this.monthViewEnabled,
+      yearViewEnabled: yearViewEnabled ?? this.yearViewEnabled,
+      dayTimelineEnabled: dayTimelineEnabled ?? this.dayTimelineEnabled,
+      launchAtStartupEnabled:
+          launchAtStartupEnabled ?? this.launchAtStartupEnabled,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is AppSettings &&
+            dayViewEnabled == other.dayViewEnabled &&
+            weekViewEnabled == other.weekViewEnabled &&
+            monthViewEnabled == other.monthViewEnabled &&
+            yearViewEnabled == other.yearViewEnabled &&
+            dayTimelineEnabled == other.dayTimelineEnabled &&
+            launchAtStartupEnabled == other.launchAtStartupEnabled);
+  }
+
+  @override
+  int get hashCode => Object.hash(
+        dayViewEnabled,
+        weekViewEnabled,
+        monthViewEnabled,
+        yearViewEnabled,
+        dayTimelineEnabled,
+        launchAtStartupEnabled,
+      );
+}

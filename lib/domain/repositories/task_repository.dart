@@ -1,0 +1,145 @@
+import '../models/granularity.dart';
+import '../models/task_item.dart';
+import '../models/task_status.dart';
+
+/// Sentinel allowing [UpdateTaskInput] to distinguish "unchanged" from
+/// "explicitly set to null".
+const Object unsetField = Object();
+
+/// Input payload for creating a new task.
+class CreateTaskInput {
+  const CreateTaskInput({
+    required this.title,
+    this.note,
+    this.parentId,
+    required this.granularity,
+    required this.periodKey,
+    this.startMinute,
+    this.endMinute,
+    this.remindOffsetMinutes,
+  });
+
+  final String title;
+  final String? note;
+  final String? parentId;
+  final Granularity granularity;
+  final String periodKey;
+  final int? startMinute;
+  final int? endMinute;
+  final int? remindOffsetMinutes;
+}
+
+/// Input payload for updating mutable fields of an existing task.
+/// `granularity` is intentionally absent because it is immutable after creation.
+class UpdateTaskInput {
+  const UpdateTaskInput({
+    required this.taskId,
+    this.title,
+    this.note = unsetField,
+    this.parentId = unsetField,
+    this.periodKey,
+    this.startMinute = unsetField,
+    this.endMinute = unsetField,
+    this.remindOffsetMinutes = unsetField,
+    this.clearSchedule = false,
+  });
+
+  final String taskId;
+  final String? title;
+  final Object? note;
+  final Object? parentId;
+  final String? periodKey;
+  final Object? startMinute;
+  final Object? endMinute;
+  final Object? remindOffsetMinutes;
+
+  /// Convenience flag that atomically clears `start_minute`, `end_minute`,
+  /// `remind_offset_minutes`, and `notified_at`.
+  final bool clearSchedule;
+}
+
+/// Abstract data access contract for tasks (Local-First SQLite in V1.0,
+/// sync-ready boundary for V1.5).
+abstract class TaskRepository {
+  Stream<List<TaskItem>> watchByPeriod(
+    Granularity granularity,
+    String periodKey,
+  );
+
+  Future<List<TaskItem>> getByPeriod(
+    Granularity granularity,
+    String periodKey,
+  );
+
+  Future<TaskItem?> getById(String id, {bool includeDeleted = false});
+
+  Stream<List<TaskItem>> watchAllLive();
+
+  Future<List<TaskItem>> getAllLive();
+
+  Stream<List<TaskItem>> watchOverdueDayTasks(DateTime localToday);
+
+  Future<List<TaskItem>> getOverdueDayTasks(DateTime localToday);
+
+  /// Queries live `TODO` DAY tasks that have complete schedule + reminder
+  /// offset and `notified_at IS NULL` within a period range covering
+  /// cross-midnight early reminders around [localNow].
+  Future<List<TaskItem>> getPendingReminderCandidates(DateTime localNow);
+
+  Future<TaskItem> createTask(CreateTaskInput input);
+
+  Future<TaskItem> updateTask(UpdateTaskInput input);
+
+  Future<TaskItem> deferTask({
+    required String taskId,
+    required String targetPeriodKey,
+  });
+
+  Future<TaskItem> setTaskStatus({
+    required String taskId,
+    required TaskStatus status,
+  });
+
+  Future<TaskItem> reparentTask({
+    required String taskId,
+    required String? newParentId,
+  });
+
+  Future<TaskItem> reorderTask({
+    required String taskId,
+    double? beforeSortOrder,
+    double? afterSortOrder,
+  });
+
+  Future<TaskItem> copyTaskToPeriod({
+    required String sourceTaskId,
+    required String targetPeriodKey,
+  });
+
+  Future<int> countDirectLiveChildren(String parentId);
+
+  /// Single-transaction soft delete: detaches all surviving direct children
+  /// (`parent_id = NULL` + bumps their `updated_at`), then writes parent's
+  /// `deleted_at` and `updated_at`.
+  Future<int> softDeleteTask(String taskId);
+
+  /// Writes ONLY `notified_at` (never modifying business `updated_at`) if and
+  /// only if the task is still live, `TODO`, `notified_at IS NULL`, and matches
+  /// the exact schedule parameters scanned. Returns `true` if updated.
+  Future<bool> markNotifiedIfScheduleMatches({
+    required String taskId,
+    required String expectedPeriodKey,
+    required int expectedStartMinute,
+    required int expectedRemindOffsetMinutes,
+    required DateTime notifiedAtUtc,
+  });
+
+  /// Exports versioned JSON backup (`{ "format_version": 1, "tasks": [...] }`)
+  /// including soft-deleted tasks and excluding `notified_at` and settings.
+  Future<Map<String, dynamic>> exportBackupPayload();
+
+  /// Restores tasks from a versioned backup payload inside a single atomic
+  /// transaction. Allowed ONLY when `tasks` table is completely empty
+  /// (including soft-deleted rows). Inserts in `granularity DESC` order.
+  Future<int> restoreFromBackupPayload(Map<String, dynamic> payload);
+}
