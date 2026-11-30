@@ -1,0 +1,311 @@
+import '../../core/utils/minute_utils.dart';
+import '../models/task_item.dart';
+
+/// Validated minute interval on the `00:00–24:00` day timeline.
+class TimelineSlotRange {
+  const TimelineSlotRange({
+    required this.startMinute,
+    required this.endMinute,
+  });
+
+  final int startMinute;
+  final int endMinute;
+
+  int get durationMinutes => endMinute - startMinute;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is TimelineSlotRange &&
+            startMinute == other.startMinute &&
+            endMinute == other.endMinute);
+  }
+
+  @override
+  int get hashCode => Object.hash(startMinute, endMinute);
+
+  @override
+  String toString() =>
+      'TimelineSlotRange($startMinute..$endMinute)';
+}
+
+/// Positioned side-by-side column geometry for a scheduled task block.
+class TimelineBlockLayout {
+  const TimelineBlockLayout({
+    required this.task,
+    required this.columnIndex,
+    required this.columnCount,
+  });
+
+  final TaskItem task;
+  final int columnIndex;
+  final int columnCount;
+
+  int get startMinute => task.startMinute!;
+  int get endMinute => task.endMinute!;
+}
+
+/// Pure-Dart timeline snapping, resizing, drag-creation, and overlap column
+/// collision algorithm.
+///
+/// Strictly free of Flutter / UI dependencies so every coordinate rule is
+/// unit-tested directly and reusable in V2.0 Android.
+class TimelineLayoutService {
+  const TimelineLayoutService();
+
+  static const int snapStepMinutes = MinuteUtils.minTimelineSlotMinutes;
+  static const int minDurationMinutes = MinuteUtils.minTimelineSlotMinutes;
+  static const int defaultDropDurationMinutes =
+      MinuteUtils.defaultTimelineDurationMinutes;
+  static const int defaultScrollMinute = 8 * 60;
+
+  /// Rounds [rawMinute] to the nearest [step] (default 15 min) within `[min, max]`.
+  int snapMinute(
+    double rawMinute, {
+    int step = snapStepMinutes,
+    int min = MinuteUtils.minStartMinute,
+    int max = MinuteUtils.maxEndMinute,
+  }) {
+    final int snapped = (rawMinute / step).round() * step;
+    return snapped.clamp(min, max);
+  }
+
+  /// Floors [rawMinute] to the containing [step] slot (ideal for blank-slot tap).
+  int snapFloorMinute(
+    double rawMinute, {
+    int step = snapStepMinutes,
+    int min = MinuteUtils.minStartMinute,
+    int max = MinuteUtils.maxEndMinute - minDurationMinutes,
+  }) {
+    final int floored = (rawMinute / step).floor() * step;
+    return floored.clamp(min, max);
+  }
+
+  double minuteFromOffsetY(
+    double dy, {
+    required double pixelsPerMinute,
+  }) {
+    if (pixelsPerMinute <= 0) {
+      return 0;
+    }
+    return (dy / pixelsPerMinute).clamp(
+      MinuteUtils.minStartMinute.toDouble(),
+      MinuteUtils.maxEndMinute.toDouble(),
+    );
+  }
+
+  double offsetYFromMinute(
+    int minute, {
+    required double pixelsPerMinute,
+  }) {
+    return minute * pixelsPerMinute;
+  }
+
+  /// Computes a scheduled slot when dropping an unscheduled task or tapping a
+  /// blank slot. Defaults to 30 minutes and clamps cleanly near `24:00`.
+  TimelineSlotRange computeDropSchedule({
+    required int snappedStartMinute,
+    int defaultDurationMinutes = defaultDropDurationMinutes,
+  }) {
+    final int duration = defaultDurationMinutes < minDurationMinutes
+        ? minDurationMinutes
+        : defaultDurationMinutes;
+    final int clampedStart = snappedStartMinute.clamp(
+      MinuteUtils.minStartMinute,
+      MinuteUtils.maxEndMinute - minDurationMinutes,
+    );
+    final int end = (clampedStart + duration).clamp(
+      clampedStart + minDurationMinutes,
+      MinuteUtils.maxEndMinute,
+    );
+    return TimelineSlotRange(startMinute: clampedStart, endMinute: end);
+  }
+
+  /// Moves an existing scheduled block to [targetStartMinute] while preserving
+  /// its exact duration and clamping inside `0..1440`.
+  TimelineSlotRange computeMoveSchedule({
+    required int targetStartMinute,
+    required int originalDurationMinutes,
+  }) {
+    final int duration = originalDurationMinutes.clamp(
+      minDurationMinutes,
+      MinuteUtils.maxEndMinute,
+    );
+    final int clampedStart = targetStartMinute.clamp(
+      MinuteUtils.minStartMinute,
+      MinuteUtils.maxEndMinute - duration,
+    );
+    return TimelineSlotRange(
+      startMinute: clampedStart,
+      endMinute: clampedStart + duration,
+    );
+  }
+
+  /// Resizes the top edge while preserving minimum 15-minute duration.
+  TimelineSlotRange computeResizeTop({
+    required int originalStartMinute,
+    required int originalEndMinute,
+    required int snappedNewStartMinute,
+  }) {
+    final int maxStart = originalEndMinute - minDurationMinutes;
+    final int clampedStart = snappedNewStartMinute.clamp(
+      MinuteUtils.minStartMinute,
+      maxStart,
+    );
+    return TimelineSlotRange(
+      startMinute: clampedStart,
+      endMinute: originalEndMinute,
+    );
+  }
+
+  /// Resizes the bottom edge while preserving minimum 15-minute duration.
+  TimelineSlotRange computeResizeBottom({
+    required int originalStartMinute,
+    required int originalEndMinute,
+    required int snappedNewEndMinute,
+  }) {
+    final int minEnd = originalStartMinute + minDurationMinutes;
+    final int clampedEnd = snappedNewEndMinute.clamp(
+      minEnd,
+      MinuteUtils.maxEndMinute,
+    );
+    return TimelineSlotRange(
+      startMinute: originalStartMinute,
+      endMinute: clampedEnd,
+    );
+  }
+
+  /// Computes a valid drag-selected creation range from [anchorMinute] to
+  /// [currentMinute] (supporting both downward and upward drags).
+  TimelineSlotRange computeDragCreateRange({
+    required int anchorMinute,
+    required int currentMinute,
+  }) {
+    final int clampedAnchor = anchorMinute.clamp(
+      MinuteUtils.minStartMinute,
+      MinuteUtils.maxEndMinute,
+    );
+    final int clampedCurrent = currentMinute.clamp(
+      MinuteUtils.minStartMinute,
+      MinuteUtils.maxEndMinute,
+    );
+
+    final int low =
+        clampedAnchor <= clampedCurrent ? clampedAnchor : clampedCurrent;
+    final int high =
+        clampedAnchor <= clampedCurrent ? clampedCurrent : clampedAnchor;
+
+    if (high - low < minDurationMinutes) {
+      final int start = low.clamp(
+        MinuteUtils.minStartMinute,
+        MinuteUtils.maxEndMinute - minDurationMinutes,
+      );
+      return TimelineSlotRange(
+        startMinute: start,
+        endMinute: start + minDurationMinutes,
+      );
+    }
+    return TimelineSlotRange(startMinute: low, endMinute: high);
+  }
+
+  /// Assigns side-by-side columns to overlapping scheduled tasks.
+  ///
+  /// Uses half-open overlap `[start, end)`: touching intervals (`09:00–09:30`
+  /// and `09:30–10:00`) do NOT collide and each spans full width (`1/1`).
+  List<TimelineBlockLayout> layoutBlocks(List<TaskItem> tasks) {
+    final List<TaskItem> scheduled = tasks
+        .where((TaskItem t) => !t.isDeleted && t.isScheduled)
+        .toList()
+      ..sort(_compareForLayout);
+
+    if (scheduled.isEmpty) {
+      return const <TimelineBlockLayout>[];
+    }
+
+    final List<TimelineBlockLayout> result = <TimelineBlockLayout>[];
+    final List<TaskItem> cluster = <TaskItem>[];
+    int clusterMaxEnd = -1;
+
+    for (final TaskItem task in scheduled) {
+      final int start = task.startMinute!;
+      final int end = task.endMinute!;
+      if (cluster.isEmpty || start < clusterMaxEnd) {
+        cluster.add(task);
+        if (end > clusterMaxEnd) {
+          clusterMaxEnd = end;
+        }
+      } else {
+        _assignClusterColumns(cluster, result);
+        cluster
+          ..clear()
+          ..add(task);
+        clusterMaxEnd = end;
+      }
+    }
+    if (cluster.isNotEmpty) {
+      _assignClusterColumns(cluster, result);
+    }
+
+    return List<TimelineBlockLayout>.unmodifiable(result);
+  }
+
+  void _assignClusterColumns(
+    List<TaskItem> cluster,
+    List<TimelineBlockLayout> out,
+  ) {
+    final List<int> columnEndMinutes = <int>[];
+    final List<({TaskItem task, int col})> assigned =
+        <({TaskItem task, int col})>[];
+
+    for (final TaskItem task in cluster) {
+      final int start = task.startMinute!;
+      final int end = task.endMinute!;
+      int targetCol = -1;
+      for (int c = 0; c < columnEndMinutes.length; c++) {
+        if (columnEndMinutes[c] <= start) {
+          targetCol = c;
+          break;
+        }
+      }
+      if (targetCol == -1) {
+        targetCol = columnEndMinutes.length;
+        columnEndMinutes.add(end);
+      } else {
+        columnEndMinutes[targetCol] = end;
+      }
+      assigned.add((task: task, col: targetCol));
+    }
+
+    final int columnCount = columnEndMinutes.length;
+    for (final ({TaskItem task, int col}) entry in assigned) {
+      out.add(
+        TimelineBlockLayout(
+          task: entry.task,
+          columnIndex: entry.col,
+          columnCount: columnCount,
+        ),
+      );
+    }
+  }
+
+  static int _compareForLayout(TaskItem a, TaskItem b) {
+    final int startCmp = a.startMinute!.compareTo(b.startMinute!);
+    if (startCmp != 0) {
+      return startCmp;
+    }
+    // Longer blocks placed first for cleaner visual packing
+    final int endCmp = b.endMinute!.compareTo(a.endMinute!);
+    if (endCmp != 0) {
+      return endCmp;
+    }
+    final int sortCmp = a.sortOrder.compareTo(b.sortOrder);
+    if (sortCmp != 0) {
+      return sortCmp;
+    }
+    final int createdCmp = a.createdAtUtcMs.compareTo(b.createdAtUtcMs);
+    if (createdCmp != 0) {
+      return createdCmp;
+    }
+    return a.id.compareTo(b.id);
+  }
+}

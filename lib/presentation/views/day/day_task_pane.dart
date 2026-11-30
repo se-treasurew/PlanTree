@@ -34,6 +34,8 @@ class DayTaskPane extends StatefulWidget {
     required this.onOverdueDeferToday,
     required this.onOverdueDeferPick,
     required this.onOverdueCancel,
+    required this.timelineEnabled,
+    required this.onUnscheduleTask,
   });
 
   final List<TaskItem> dayTasks;
@@ -57,6 +59,8 @@ class DayTaskPane extends StatefulWidget {
   final ValueChanged<TaskItem> onOverdueDeferToday;
   final ValueChanged<TaskItem> onOverdueDeferPick;
   final ValueChanged<TaskItem> onOverdueCancel;
+  final bool timelineEnabled;
+  final ValueChanged<TaskItem> onUnscheduleTask;
 
   @override
   State<DayTaskPane> createState() => _DayTaskPaneState();
@@ -103,85 +107,130 @@ class _DayTaskPaneState extends State<DayTaskPane> {
     final List<TaskItem> finishedTasks =
         widget.dayTasks.where((TaskItem t) => !t.isTodo).toList();
 
-    return ColoredBox(
-      color: tokens.bgSurface,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              tokens.space4,
-              tokens.space4,
-              tokens.space4,
-              tokens.space3,
-            ),
-            child: TextField(
-              key: const ValueKey<String>('day_quick_add_input'),
-              controller: _quickAddController,
-              focusNode: _quickAddFocusNode,
-              style: textTheme.bodyMedium,
-              decoration: InputDecoration(
-                hintText: '快速添加当日任务，按 Enter 确认 (Ctrl+N)',
-                prefixIcon: Icon(
-                  Icons.add,
-                  size: 16,
-                  color: tokens.textMuted,
+    return DragTarget<TaskItem>(
+      key: const ValueKey<String>('unschedule_drop_zone'),
+      onWillAcceptWithDetails: (DragTargetDetails<TaskItem> details) =>
+          widget.timelineEnabled && details.data.isScheduled,
+      onAcceptWithDetails: (DragTargetDetails<TaskItem> details) =>
+          widget.onUnscheduleTask(details.data),
+      builder: (
+        BuildContext context,
+        List<TaskItem?> candidateData,
+        List<dynamic> rejectedData,
+      ) {
+        final bool isUnscheduleHover = candidateData.isNotEmpty;
+        return ColoredBox(
+          color: tokens.bgSurface,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              if (isUnscheduleHover)
+                Container(
+                  margin: EdgeInsets.fromLTRB(
+                    tokens.space4,
+                    tokens.space3,
+                    tokens.space4,
+                    0,
+                  ),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: tokens.space3,
+                    vertical: tokens.space2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: tokens.bgSelected,
+                    borderRadius: BorderRadius.circular(tokens.radiusMd),
+                    border: Border.all(
+                      color: tokens.accentPrimary,
+                      width: tokens.borderWidth,
+                    ),
+                  ),
+                  child: Text(
+                    '松开以取消排期，移回无时间清单',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: tokens.accentPrimary,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
                 ),
-                prefixIconConstraints: const BoxConstraints(
-                  minWidth: 36,
-                  minHeight: 36,
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  tokens.space4,
+                  tokens.space4,
+                  tokens.space4,
+                  tokens.space3,
+                ),
+                child: TextField(
+                  key: const ValueKey<String>('day_quick_add_input'),
+                  controller: _quickAddController,
+                  focusNode: _quickAddFocusNode,
+                  style: textTheme.bodyMedium,
+                  decoration: InputDecoration(
+                    hintText: '快速添加当日任务，按 Enter 确认 (Ctrl+N)',
+                    prefixIcon: Icon(
+                      Icons.add,
+                      size: 16,
+                      color: tokens.textMuted,
+                    ),
+                    prefixIconConstraints: const BoxConstraints(
+                      minWidth: 36,
+                      minHeight: 36,
+                    ),
+                  ),
+                  onSubmitted: (_) => _submitQuickAdd(),
                 ),
               ),
-              onSubmitted: (_) => _submitQuickAdd(),
-            ),
-          ),
-          Expanded(
-            child: widget.dayTasks.isEmpty
-                ? Center(
-                    child: Text(
-                      '当日暂无任务，可在上方快速录入或点击「新建任务」',
-                      style: textTheme.bodySmall?.copyWith(
-                        color: tokens.textMuted,
-                      ),
-                    ),
-                  )
-                : ListView(
-                    padding: EdgeInsets.symmetric(horizontal: tokens.space3),
-                    children: <Widget>[
-                      for (final TaskItem task in activeTasks)
-                        _buildTile(task),
-                      if (finishedTasks.isNotEmpty) ...<Widget>[
-                        Padding(
-                          padding: EdgeInsets.fromLTRB(
-                            tokens.space2,
-                            tokens.space4,
-                            tokens.space2,
-                            tokens.space2,
-                          ),
-                          child: Text(
-                            '已完成 / 已取消 (${finishedTasks.length})',
-                            style: AppTheme.tabular(textTheme.titleSmall!),
+              Expanded(
+                child: widget.dayTasks.isEmpty
+                    ? Center(
+                        child: Text(
+                          widget.timelineEnabled
+                              ? '暂无无时间任务，可快速录入或将右侧时间块拖回此处'
+                              : '当日暂无任务，可在上方快速录入或点击「新建任务」',
+                          textAlign: TextAlign.center,
+                          style: textTheme.bodySmall?.copyWith(
+                            color: tokens.textMuted,
                           ),
                         ),
-                        for (final TaskItem task in finishedTasks)
-                          _buildTile(task),
-                      ],
-                      SizedBox(height: tokens.space4),
-                    ],
-                  ),
+                      )
+                    : ListView(
+                        padding: EdgeInsets.symmetric(horizontal: tokens.space3),
+                        children: <Widget>[
+                          for (final TaskItem task in activeTasks)
+                            _buildTile(task),
+                          if (finishedTasks.isNotEmpty) ...<Widget>[
+                            Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                tokens.space2,
+                                tokens.space4,
+                                tokens.space2,
+                                tokens.space2,
+                              ),
+                              child: Text(
+                                '已完成 / 已取消 (${finishedTasks.length})',
+                                style: AppTheme.tabular(textTheme.titleSmall!),
+                              ),
+                            ),
+                            for (final TaskItem task in finishedTasks)
+                              _buildTile(task),
+                          ],
+                          SizedBox(height: tokens.space4),
+                        ],
+                      ),
+              ),
+              OverdueCollapsibleBar(
+                page: widget.overduePage,
+                expanded: widget.overdueExpanded,
+                onToggleExpanded: widget.onToggleOverdueExpanded,
+                onLoadMore: widget.onLoadMoreOverdue,
+                onCompleteCatchUp: widget.onOverdueCatchUp,
+                onDeferToToday: widget.onOverdueDeferToday,
+                onDeferPickDate: widget.onOverdueDeferPick,
+                onCancelTask: widget.onOverdueCancel,
+              ),
+            ],
           ),
-          OverdueCollapsibleBar(
-            page: widget.overduePage,
-            expanded: widget.overdueExpanded,
-            onToggleExpanded: widget.onToggleOverdueExpanded,
-            onLoadMore: widget.onLoadMoreOverdue,
-            onCompleteCatchUp: widget.onOverdueCatchUp,
-            onDeferToToday: widget.onOverdueDeferToday,
-            onDeferPickDate: widget.onOverdueDeferPick,
-            onCancelTask: widget.onOverdueCancel,
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 

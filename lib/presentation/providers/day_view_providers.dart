@@ -121,6 +121,24 @@ final selectedDayTasksProvider = StreamProvider<List<TaskItem>>((Ref ref) {
       );
 });
 
+final dayTimelineEnabledProvider = Provider<bool>((Ref ref) {
+  final AppSettings settings =
+      ref.watch(appSettingsStreamProvider).value ?? AppSettings.defaults;
+  return settings.dayTimelineEnabled;
+});
+
+final selectedDayUnscheduledTasksProvider = Provider<List<TaskItem>>((Ref ref) {
+  final List<TaskItem> all =
+      ref.watch(selectedDayTasksProvider).value ?? const <TaskItem>[];
+  return all.where((TaskItem t) => !t.isScheduled).toList();
+});
+
+final selectedDayScheduledTasksProvider = Provider<List<TaskItem>>((Ref ref) {
+  final List<TaskItem> all =
+      ref.watch(selectedDayTasksProvider).value ?? const <TaskItem>[];
+  return all.where((TaskItem t) => t.isScheduled).toList();
+});
+
 final liveTasksByIdProvider = Provider<Map<String, TaskItem>>((Ref ref) {
   final List<TaskItem> tasks =
       ref.watch(allLiveTasksProvider).value ?? const <TaskItem>[];
@@ -244,6 +262,33 @@ class TaskActionsController {
 
   Future<int> softDeleteTask(String taskId) {
     return _repo.softDeleteTask(taskId);
+  }
+
+  Future<TaskItem> scheduleTask({
+    required String taskId,
+    required int startMinute,
+    required int endMinute,
+  }) {
+    return _repo.updateTask(
+      UpdateTaskInput(
+        taskId: taskId,
+        startMinute: startMinute,
+        endMinute: endMinute,
+      ),
+    );
+  }
+
+  Future<TaskItem> unscheduleTask(String taskId) {
+    return _repo.updateTask(
+      UpdateTaskInput(
+        taskId: taskId,
+        clearSchedule: true,
+      ),
+    );
+  }
+
+  Future<AppSettings> setDayTimelineEnabled(bool enabled) {
+    return _ref.read(settingsRepositoryProvider).setDayTimelineEnabled(enabled);
   }
 }
 

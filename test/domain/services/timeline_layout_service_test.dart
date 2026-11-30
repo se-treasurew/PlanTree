@@ -1,0 +1,181 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:plantree/domain/models/granularity.dart';
+import 'package:plantree/domain/models/task_item.dart';
+import 'package:plantree/domain/services/timeline_layout_service.dart';
+
+TaskItem _scheduled({
+  required String id,
+  required int start,
+  required int end,
+  double sortOrder = 0.0,
+}) {
+  return TaskItem(
+    id: id,
+    title: 'Task $id',
+    granularity: Granularity.day,
+    periodKey: '2026-11-30',
+    originalPeriodKey: '2026-11-30',
+    startMinute: start,
+    endMinute: end,
+    sortOrder: sortOrder,
+    createdAtUtcMs: 1000,
+    updatedAtUtcMs: 1000,
+  );
+}
+
+void main() {
+  const TimelineLayoutService service = TimelineLayoutService();
+
+  group('TimelineLayoutService snapping, drop, move, resize & drag-create', () {
+    test('snaps minutes to 15-minute grid and clamps within 0..1440', () {
+      expect(service.snapMinute(7.0), 0);
+      expect(service.snapMinute(8.0), 15);
+      expect(service.snapMinute(533.0), 540);
+      expect(service.snapMinute(-20.0), 0);
+      expect(service.snapMinute(1500.0), 1440);
+
+      expect(service.snapFloorMinute(554.0), 540);
+      expect(service.snapFloorMinute(555.0), 555);
+      expect(service.snapFloorMinute(1439.0), 1425);
+    });
+
+    test('computes 30-minute default drop schedule and clamps near 24:00', () {
+      expect(
+        service.computeDropSchedule(snappedStartMinute: 540),
+        const TimelineSlotRange(startMinute: 540, endMinute: 570),
+      );
+      expect(
+        service.computeDropSchedule(snappedStartMinute: 1410),
+        const TimelineSlotRange(startMinute: 1410, endMinute: 1440),
+      );
+      expect(
+        service.computeDropSchedule(snappedStartMinute: 1425),
+        const TimelineSlotRange(startMinute: 1425, endMinute: 1440),
+      );
+      expect(
+        service.computeDropSchedule(snappedStartMinute: 1440),
+        const TimelineSlotRange(startMinute: 1425, endMinute: 1440),
+      );
+    });
+
+    test('preserves exact duration when moving and enforces 15m min on edge resize', () {
+      expect(
+        service.computeMoveSchedule(
+          targetStartMinute: 1400,
+          originalDurationMinutes: 60,
+        ),
+        const TimelineSlotRange(startMinute: 1380, endMinute: 1440),
+      );
+
+      expect(
+        service.computeResizeTop(
+          originalStartMinute: 540,
+          originalEndMinute: 600,
+          snappedNewStartMinute: 595,
+        ),
+        const TimelineSlotRange(startMinute: 585, endMinute: 600),
+      );
+
+      expect(
+        service.computeResizeBottom(
+          originalStartMinute: 540,
+          originalEndMinute: 600,
+          snappedNewEndMinute: 545,
+        ),
+        const TimelineSlotRange(startMinute: 540, endMinute: 555),
+      );
+
+      expect(
+        service.computeResizeBottom(
+          originalStartMinute: 1380,
+          originalEndMinute: 1410,
+          snappedNewEndMinute: 1500,
+        ),
+        const TimelineSlotRange(startMinute: 1380, endMinute: 1440),
+      );
+    });
+
+    test('supports downward and upward vertical drag-create with 15m minimum', () {
+      expect(
+        service.computeDragCreateRange(anchorMinute: 540, currentMinute: 615),
+        const TimelineSlotRange(startMinute: 540, endMinute: 615),
+      );
+      expect(
+        service.computeDragCreateRange(anchorMinute: 615, currentMinute: 540),
+        const TimelineSlotRange(startMinute: 540, endMinute: 615),
+      );
+      expect(
+        service.computeDragCreateRange(anchorMinute: 600, currentMinute: 600),
+        const TimelineSlotRange(startMinute: 600, endMinute: 615),
+      );
+      expect(
+        service.computeDragCreateRange(anchorMinute: 1440, currentMinute: 1440),
+        const TimelineSlotRange(startMinute: 1425, endMinute: 1440),
+      );
+    });
+  });
+
+  group('TimelineLayoutService overlap column layout', () {
+    test('does not collide back-to-back touching tasks (09:00-09:30 & 09:30-10:00)', () {
+      final List<TimelineBlockLayout> blocks = service.layoutBlocks(<TaskItem>[
+        _scheduled(id: 'a', start: 540, end: 570),
+        _scheduled(id: 'b', start: 570, end: 600),
+      ]);
+
+      expect(blocks, hasLength(2));
+      expect(blocks[0].columnIndex, 0);
+      expect(blocks[0].columnCount, 1);
+      expect(blocks[1].columnIndex, 0);
+      expect(blocks[1].columnCount, 1);
+    });
+
+    test('packs staggered chain into optimal 2 columns by reusing freed column', () {
+      // A: 09:00-10:00, B: 09:30-11:00, C: 10:00-11:30
+      // All 3 form one connected cluster; C reuses A's column 0.
+      final List<TimelineBlockLayout> blocks = service.layoutBlocks(<TaskItem>[
+        _scheduled(id: 'c', start: 600, end: 690),
+        _scheduled(id: 'b', start: 570, end: 660),
+        _scheduled(id: 'a', start: 540, end: 600),
+      ]);
+
+      final Map<String, TimelineBlockLayout> byId =
+          <String, TimelineBlockLayout>{
+        for (final TimelineBlockLayout b in blocks) b.task.id: b,
+      };
+      expect(byId['a']!.columnIndex, 0);
+      expect(byId['a']!.columnCount, 2);
+      expect(byId['b']!.columnIndex, 1);
+      expect(byId['b']!.columnCount, 2);
+      expect(byId['c']!.columnIndex, 0);
+      expect(byId['c']!.columnCount, 2);
+    });
+
+    test('places triple simultaneous overlap into 3 side-by-side columns', () {
+      final List<TimelineBlockLayout> blocks = service.layoutBlocks(<TaskItem>[
+        _scheduled(id: 'a', start: 540, end: 600),
+        _scheduled(id: 'b', start: 555, end: 615),
+        _scheduled(id: 'c', start: 570, end: 630),
+      ]);
+
+      expect(blocks.map((TimelineBlockLayout b) => b.columnCount).toSet(), <int>{3});
+      expect(blocks.map((TimelineBlockLayout b) => b.columnIndex).toSet(), <int>{0, 1, 2});
+    });
+
+    test('packs long spanning task beside sequential shorter tasks', () {
+      final List<TimelineBlockLayout> blocks = service.layoutBlocks(<TaskItem>[
+        _scheduled(id: 'long', start: 540, end: 720),
+        _scheduled(id: 'short1', start: 540, end: 600),
+        _scheduled(id: 'short2', start: 600, end: 660),
+      ]);
+
+      final Map<String, TimelineBlockLayout> byId =
+          <String, TimelineBlockLayout>{
+        for (final TimelineBlockLayout b in blocks) b.task.id: b,
+      };
+      expect(byId['long']!.columnIndex, 0);
+      expect(byId['long']!.columnCount, 2);
+      expect(byId['short1']!.columnIndex, 1);
+      expect(byId['short2']!.columnIndex, 1);
+    });
+  });
+}

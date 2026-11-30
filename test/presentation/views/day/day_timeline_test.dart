@@ -1,0 +1,257 @@
+import 'package:drift/drift.dart' show DatabaseConnection, driftRuntimeOptions;
+import 'package:drift/native.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:plantree/app.dart';
+import 'package:plantree/core/platform/noop_desktop_lifecycle_service.dart';
+import 'package:plantree/data/local/app_database.dart';
+import 'package:plantree/data/repositories/local_settings_repository.dart';
+import 'package:plantree/data/repositories/local_task_repository.dart';
+import 'package:plantree/domain/models/granularity.dart';
+import 'package:plantree/domain/models/task_item.dart';
+import 'package:plantree/domain/repositories/task_repository.dart';
+import 'package:plantree/presentation/providers/repository_providers.dart';
+import 'package:plantree/presentation/providers/shell_navigation_provider.dart';
+
+void main() {
+  setUpAll(() {
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+  });
+
+  Future<
+      ({
+        AppDatabase db,
+        LocalTaskRepository taskRepo,
+        LocalSettingsRepository settingsRepo,
+      })> pumpTimelineApp(
+    WidgetTester tester, {
+    Size viewportSize = const Size(1280, 780),
+    Future<void> Function(LocalTaskRepository repo)? seed,
+  }) async {
+    tester.view.physicalSize = viewportSize;
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final DateTime fixedNow = DateTime(2026, 11, 30, 9, 15);
+    final AppDatabase db = AppDatabase(
+      DatabaseConnection(
+        NativeDatabase.memory(),
+        closeStreamsSynchronously: true,
+      ),
+    );
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await db.close();
+    });
+
+    final LocalTaskRepository taskRepo = LocalTaskRepository(
+      db,
+      clockUtc: () => fixedNow.toUtc(),
+    );
+    final LocalSettingsRepository settingsRepo = LocalSettingsRepository(db);
+
+    if (seed != null) {
+      await seed(taskRepo);
+    }
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          desktopLifecycleServiceProvider.overrideWithValue(
+            NoopDesktopLifecycleService(),
+          ),
+          taskRepositoryProvider.overrideWithValue(taskRepo),
+          settingsRepositoryProvider.overrideWithValue(settingsRepo),
+          localClockProvider.overrideWithValue(() => fixedNow),
+        ],
+        child: const PlanTreeApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return (db: db, taskRepo: taskRepo, settingsRepo: settingsRepo);
+  }
+
+  testWidgets('splits scheduled/unscheduled tasks and persists day_timeline_enabled toggle', (
+    WidgetTester tester,
+  ) async {
+    late TaskItem unscheduled;
+    late TaskItem scheduled;
+
+    final env = await pumpTimelineApp(
+      tester,
+      seed: (LocalTaskRepository repo) async {
+        unscheduled = await repo.createTask(
+          const CreateTaskInput(
+            title: '无时间待办',
+            granularity: Granularity.day,
+            periodKey: '2026-11-30',
+          ),
+        );
+        scheduled = await repo.createTask(
+          const CreateTaskInput(
+            title: '晨间评审',
+            granularity: Granularity.day,
+            periodKey: '2026-11-30',
+            startMinute: 540,
+            endMinute: 600,
+          ),
+        );
+      },
+    );
+
+    // Timeline defaults to enabled and scrolled to 08:00 (480px)
+    expect(find.byKey(const ValueKey<String>('day_timeline_pane')), findsOneWidget);
+    final SingleChildScrollView scrollView = tester.widget<SingleChildScrollView>(
+      find.byKey(const ValueKey<String>('day_timeline_scroll')),
+    );
+    expect(scrollView.controller!.offset, 480.0);
+
+    // Center list shows unscheduled only; right timeline shows scheduled block
+    expect(find.byKey(ValueKey<String>('day_task_${unscheduled.id}')), findsOneWidget);
+    expect(find.byKey(ValueKey<String>('day_task_${scheduled.id}')), findsNothing);
+    expect(find.byKey(ValueKey<String>('timeline_block_${scheduled.id}')), findsOneWidget);
+
+    // Toggle timeline OFF -> hides timeline, shows all tasks in center with badge
+    await tester.tap(find.byKey(const ValueKey<String>('toggle_day_timeline')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey<String>('day_timeline_pane')), findsNothing);
+    expect(find.byKey(ValueKey<String>('day_task_${unscheduled.id}')), findsOneWidget);
+    expect(find.byKey(ValueKey<String>('day_task_${scheduled.id}')), findsOneWidget);
+    expect(find.text('09:00–10:00'), findsOneWidget);
+
+    expect((await env.settingsRepo.getSettings()).dayTimelineEnabled, isFalse);
+    final TaskItem preserved = (await env.taskRepo.getById(scheduled.id))!;
+    expect(preserved.startMinute, 540);
+    expect(preserved.endMinute, 600);
+  });
+
+  testWidgets('drags unscheduled task into timeline (default 30m), resizes bottom edge, and drags back to unschedule', (
+    WidgetTester tester,
+  ) async {
+    late TaskItem unscheduled;
+
+    final env = await pumpTimelineApp(
+      tester,
+      seed: (LocalTaskRepository repo) async {
+        unscheduled = await repo.createTask(
+          const CreateTaskInput(
+            title: '拖拽排期任务',
+            granularity: Granularity.day,
+            periodKey: '2026-11-30',
+            // Initially unscheduled
+          ),
+        );
+      },
+    );
+
+    // Drag unscheduled task from center pane into visible timeline area
+    final Offset startPos = tester.getCenter(find.text('拖拽排期任务'));
+    final Rect timelineRect = tester.getRect(
+      find.byKey(const ValueKey<String>('day_timeline_scroll')),
+    );
+    // Drop ~120px below top of scroll viewport (scroll offset is 480 => ~10:00)
+    final Offset dropPos = Offset(timelineRect.center.dx, timelineRect.top + 120);
+
+    final TestGesture drag = await tester.startGesture(startPos);
+    await tester.pump();
+    await drag.moveTo(dropPos);
+    await tester.pump();
+    await drag.up();
+    await tester.pumpAndSettle();
+
+    final TaskItem scheduled = (await env.taskRepo.getById(unscheduled.id))!;
+    expect(scheduled.isScheduled, isTrue);
+    expect(scheduled.endMinute! - scheduled.startMinute!, 30);
+    expect(scheduled.startMinute! % 15, 0);
+    expect(find.byKey(ValueKey<String>('timeline_block_${scheduled.id}')), findsOneWidget);
+
+    // Resize bottom edge downward by +30px (+30 minutes)
+    final int originalEnd = scheduled.endMinute!;
+    final Offset bottomHandle = tester.getCenter(
+      find.byKey(ValueKey<String>('timeline_resize_bottom_${scheduled.id}')),
+    );
+    final TestGesture resizeDrag = await tester.startGesture(bottomHandle);
+    await tester.pump();
+    await resizeDrag.moveBy(const Offset(0, 10));
+    await tester.pump();
+    await resizeDrag.moveBy(const Offset(0, 20));
+    await tester.pump();
+    await resizeDrag.up();
+    await tester.pumpAndSettle();
+
+    final TaskItem resized = (await env.taskRepo.getById(scheduled.id))!;
+    expect(resized.endMinute, originalEnd + 30);
+
+    // Attach a reminder so we also verify unscheduling clears remind_offset_minutes
+    await env.taskRepo.updateTask(
+      UpdateTaskInput(taskId: scheduled.id, remindOffsetMinutes: 10),
+    );
+    await tester.pumpAndSettle();
+
+    // Drag scheduled block back to center unschedule drop zone
+    final Offset blockCenter = tester.getCenter(
+      find.byKey(ValueKey<String>('timeline_block_${scheduled.id}')),
+    );
+    final Offset centerPanePos = tester.getCenter(
+      find.byKey(const ValueKey<String>('unschedule_drop_zone')),
+    );
+    final TestGesture unscheduleDrag = await tester.startGesture(blockCenter);
+    await tester.pump();
+    await unscheduleDrag.moveTo(centerPanePos);
+    await tester.pump();
+    await unscheduleDrag.up();
+    await tester.pumpAndSettle();
+
+    final TaskItem unscheduledAgain = (await env.taskRepo.getById(scheduled.id))!;
+    expect(unscheduledAgain.startMinute, isNull);
+    expect(unscheduledAgain.endMinute, isNull);
+    expect(unscheduledAgain.remindOffsetMinutes, isNull);
+    expect(find.byKey(ValueKey<String>('day_task_${scheduled.id}')), findsOneWidget);
+  });
+
+  testWidgets('taps blank timeline slot to open editor prefilled with 30m slot and saves', (
+    WidgetTester tester,
+  ) async {
+    final env = await pumpTimelineApp(tester);
+
+    final Rect scrollRect = tester.getRect(
+      find.byKey(const ValueKey<String>('day_timeline_scroll')),
+    );
+    // Tap inside blank area (~90px down from 08:00 viewport top -> ~09:15/09:30)
+    await tester.tapAt(Offset(scrollRect.center.dx, scrollRect.top + 90));
+    await tester.pumpAndSettle();
+
+    // Editor opens with schedule already enabled (clear schedule button visible)
+    expect(find.byKey(const ValueKey<String>('editor_clear_schedule')), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('editor_title_input')),
+      '空白槽位直接新建',
+    );
+    await tester.tap(find.byKey(const ValueKey<String>('editor_save_button')));
+    await tester.pumpAndSettle();
+
+    final List<TaskItem> dayTasks =
+        await env.taskRepo.getByPeriod(Granularity.day, '2026-11-30');
+    expect(dayTasks, hasLength(1));
+    expect(dayTasks.single.title, '空白槽位直接新建');
+    expect(dayTasks.single.isScheduled, isTrue);
+    expect(dayTasks.single.endMinute! - dayTasks.single.startMinute!, 30);
+    expect(
+      find.byKey(ValueKey<String>('timeline_block_${dayTasks.single.id}')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('renders all 3 Day View panes without overflow at minimum 900x620 viewport', (
+    WidgetTester tester,
+  ) async {
+    await pumpTimelineApp(tester, viewportSize: const Size(900, 620));
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const ValueKey<String>('day_reference_sidebar')), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('day_timeline_pane')), findsOneWidget);
+  });
+}

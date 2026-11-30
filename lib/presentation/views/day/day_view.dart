@@ -6,34 +6,46 @@ import '../../../domain/models/granularity.dart';
 import '../../../domain/models/overdue_day_page.dart';
 import '../../../domain/models/task_item.dart';
 import '../../../domain/models/task_status.dart';
+import '../../../domain/services/timeline_layout_service.dart';
 import '../../providers/day_view_providers.dart';
 import '../../providers/repository_providers.dart';
+import '../../widgets/linear_surface_button.dart';
 import '../../widgets/mini_calendar_popover.dart';
 import '../../widgets/period_formatters.dart';
 import '../../widgets/period_nav_bar.dart';
 import '../../widgets/task_workflow_helper.dart';
 import 'day_reference_sidebar.dart';
 import 'day_task_pane.dart';
+import 'day_timeline_pane.dart';
 
-/// Slice 3 Day View assembling unified date navigation, collapsible upper
-/// reference sidebar (left), and quick-add + list + overdue bar (center).
+/// Day View assembling unified date navigation, collapsible upper reference
+/// sidebar (left), unscheduled/all task list + overdue bar (center), and the
+/// optional `00:00–24:00` timeline (right).
 class DayView extends ConsumerWidget {
   const DayView({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final DateTime selectedDate = ref.watch(selectedDateProvider);
-    final DateTime today =
-        PeriodKeyUtils.dateOnly(ref.watch(localClockProvider)());
+    final DateTime localNow = ref.watch(localClockProvider)();
+    final DateTime today = PeriodKeyUtils.dateOnly(localNow);
     final bool isCollapsed = ref.watch(dayReferenceCollapsedProvider);
+    final bool timelineEnabled = ref.watch(dayTimelineEnabledProvider);
     final List<UpperReferenceSection> upperSections =
         ref.watch(dayUpperReferenceSectionsProvider);
-    final List<TaskItem> dayTasks =
+    final List<TaskItem> allDayTasks =
         ref.watch(selectedDayTasksProvider).value ?? const <TaskItem>[];
+    final List<TaskItem> centerTasks = timelineEnabled
+        ? ref.watch(selectedDayUnscheduledTasksProvider)
+        : allDayTasks;
+    final List<TaskItem> scheduledTasks =
+        ref.watch(selectedDayScheduledTasksProvider);
     final Map<String, TaskItem> tasksById = ref.watch(liveTasksByIdProvider);
     final int focusSignal = ref.watch(quickAddFocusSignalProvider);
     final OverdueDayPage overduePage = ref.watch(overdueDayPageProvider);
     final bool overdueExpanded = ref.watch(overdueExpandedProvider);
+    final TimelineLayoutService timelineLayout =
+        ref.watch(timelineLayoutServiceProvider);
     final TaskActionsController actions = ref.read(taskActionsProvider);
     final TaskWorkflowHelper workflow = TaskWorkflowHelper(
       context: context,
@@ -42,6 +54,7 @@ class DayView extends ConsumerWidget {
       today: today,
     );
     final String todayKey = PeriodKeyUtils.formatDayKey(today);
+    final String selectedDayKey = PeriodKeyUtils.formatDayKey(selectedDate);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -69,6 +82,19 @@ class DayView extends ConsumerWidget {
               ref.read(selectedDateProvider.notifier).selectDate(picked);
             }
           },
+          trailingActions: <Widget>[
+            LinearSurfaceButton(
+              key: const ValueKey<String>('toggle_day_timeline'),
+              icon: Icons.view_timeline_outlined,
+              label: '时间轴',
+              compact: true,
+              isActive: timelineEnabled,
+              tooltip: timelineEnabled ? '隐藏右侧时间轴' : '显示右侧时间轴',
+              onTap: () => workflow.runAction(
+                () => actions.setDayTimelineEnabled(!timelineEnabled),
+              ),
+            ),
+          ],
           onCreateTask: workflow.openCreateDialog,
         ),
         Expanded(
@@ -94,13 +120,15 @@ class DayView extends ConsumerWidget {
                   ),
                 ),
               Expanded(
+                flex: 5,
                 child: DayTaskPane(
-                  dayTasks: dayTasks,
+                  dayTasks: centerTasks,
                   tasksById: tasksById,
                   isSelectedDayPast: selectedDate.isBefore(today),
                   focusSignal: focusSignal,
                   overduePage: overduePage,
                   overdueExpanded: overdueExpanded,
+                  timelineEnabled: timelineEnabled,
                   onQuickCreate: (String title) => workflow.runAction(
                     () => actions.quickCreateDayTask(title, selectedDate),
                   ),
@@ -126,6 +154,10 @@ class DayView extends ConsumerWidget {
                   onChangeStatus: (TaskItem t, TaskStatus status) =>
                       workflow.runAction(() => actions.setStatus(t.id, status)),
                   onDeleteTask: workflow.handleSafeDelete,
+                  onUnscheduleTask: (TaskItem t) => workflow.runAction(
+                    () => actions.unscheduleTask(t.id),
+                    successMessage: '已取消排期',
+                  ),
                   onToggleOverdueExpanded: () =>
                       ref.read(overdueExpandedProvider.notifier).toggle(),
                   onLoadMoreOverdue: () => ref
@@ -145,6 +177,34 @@ class DayView extends ConsumerWidget {
                   ),
                 ),
               ),
+              if (timelineEnabled)
+                Expanded(
+                  flex: 5,
+                  child: DayTimelinePane(
+                    scheduledTasks: scheduledTasks,
+                    layoutService: timelineLayout,
+                    isToday: selectedDate == today,
+                    localNow: localNow,
+                    onScheduleTask: (TaskItem task, int start, int end) =>
+                        workflow.runAction(
+                      () => actions.scheduleTask(
+                        taskId: task.id,
+                        startMinute: start,
+                        endMinute: end,
+                      ),
+                    ),
+                    onCreateScheduledSlot: (int start, int end) =>
+                        workflow.openCreateDialog(
+                      initialGranularity: Granularity.day,
+                      initialPeriodKey: selectedDayKey,
+                      initialStartMinute: start,
+                      initialEndMinute: end,
+                    ),
+                    onEditTask: workflow.openEditDialog,
+                    onToggleDone: (TaskItem t) =>
+                        workflow.runAction(() => actions.toggleDone(t)),
+                  ),
+                ),
             ],
           ),
         ),

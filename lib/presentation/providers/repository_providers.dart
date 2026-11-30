@@ -5,6 +5,7 @@ import '../../domain/repositories/settings_repository.dart';
 import '../../domain/repositories/task_repository.dart';
 import '../../domain/services/task_lifecycle_service.dart';
 import '../../domain/services/task_relation_service.dart';
+import '../../domain/services/timeline_layout_service.dart';
 
 /// Abstract [TaskRepository] injected from `main.dart` (Composition Root).
 final taskRepositoryProvider = Provider<TaskRepository>(
@@ -31,6 +32,10 @@ final taskRelationServiceProvider = Provider<TaskRelationService>(
 
 final taskLifecycleServiceProvider = Provider<TaskLifecycleService>(
   (Ref ref) => const TaskLifecycleService(),
+);
+
+final timelineLayoutServiceProvider = Provider<TimelineLayoutService>(
+  (Ref ref) => const TimelineLayoutService(),
 );
 
 final appSettingsStreamProvider = StreamProvider<AppSettings>((Ref ref) {

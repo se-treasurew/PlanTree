@@ -49,6 +49,8 @@ class TaskWorkflowHelper {
   Future<void> openCreateDialog({
     Granularity initialGranularity = Granularity.day,
     String? initialPeriodKey,
+    int? initialStartMinute,
+    int? initialEndMinute,
   }) async {
     final List<TaskItem> allLive =
         ref.read(allLiveTasksProvider).value ?? const <TaskItem>[];
@@ -59,6 +61,8 @@ class TaskWorkflowHelper {
       allLiveTasks: allLive,
       initialGranularity: initialGranularity,
       initialPeriodKey: initialPeriodKey,
+      initialStartMinute: initialStartMinute,
+      initialEndMinute: initialEndMinute,
     );
     if (result == null) {
       return;

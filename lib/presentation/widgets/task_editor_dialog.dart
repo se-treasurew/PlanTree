@@ -22,6 +22,8 @@ Future<TaskEditorResult?> showTaskEditorDialog(
   Granularity initialGranularity = Granularity.day,
   String? initialPeriodKey,
   String? initialParentId,
+  int? initialStartMinute,
+  int? initialEndMinute,
 }) {
   return showDialog<TaskEditorResult>(
     context: context,
@@ -35,6 +37,8 @@ Future<TaskEditorResult?> showTaskEditorDialog(
           initialPeriodKey ??
           initialGranularity.periodKeyForDate(anchorDate),
       initialParentId: existingTask?.parentId ?? initialParentId,
+      initialStartMinute: existingTask?.startMinute ?? initialStartMinute,
+      initialEndMinute: existingTask?.endMinute ?? initialEndMinute,
     ),
   );
 }
@@ -48,6 +52,8 @@ class _TaskEditorDialog extends StatefulWidget {
     required this.initialGranularity,
     required this.initialPeriodKey,
     required this.initialParentId,
+    required this.initialStartMinute,
+    required this.initialEndMinute,
   });
 
   final DateTime anchorDate;
@@ -57,6 +63,8 @@ class _TaskEditorDialog extends StatefulWidget {
   final Granularity initialGranularity;
   final String initialPeriodKey;
   final String? initialParentId;
+  final int? initialStartMinute;
+  final int? initialEndMinute;
 
   @override
   State<_TaskEditorDialog> createState() => _TaskEditorDialogState();
@@ -85,8 +93,8 @@ class _TaskEditorDialogState extends State<_TaskEditorDialog> {
     _granularity = widget.initialGranularity;
     _periodKey = widget.initialPeriodKey;
     _parentId = widget.initialParentId;
-    _startMinute = widget.existingTask?.startMinute;
-    _endMinute = widget.existingTask?.endMinute;
+    _startMinute = widget.initialStartMinute;
+    _endMinute = widget.initialEndMinute;
     _remindOffsetMinutes = widget.existingTask?.remindOffsetMinutes;
   }
 

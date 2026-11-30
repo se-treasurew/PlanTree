@@ -22,6 +22,7 @@ class PeriodNavBar extends StatefulWidget {
     this.isSidebarCollapsed = false,
     this.onToggleSidebar,
     this.subtitleBadge,
+    this.trailingActions = const <Widget>[],
   });
 
   final String periodTitle;
@@ -35,6 +36,7 @@ class PeriodNavBar extends StatefulWidget {
   final bool isSidebarCollapsed;
   final VoidCallback? onToggleSidebar;
   final String? subtitleBadge;
+  final List<Widget> trailingActions;
 
   @override
   State<PeriodNavBar> createState() => _PeriodNavBarState();
@@ -158,6 +160,10 @@ class _PeriodNavBarState extends State<PeriodNavBar> {
             onTap: widget.onNext,
           ),
           const Spacer(),
+          for (final Widget action in widget.trailingActions) ...<Widget>[
+            action,
+            SizedBox(width: tokens.space2),
+          ],
           LinearSurfaceButton(
             key: const ValueKey<String>('create_task_button'),
             icon: Icons.add,
