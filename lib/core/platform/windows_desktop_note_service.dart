@@ -81,6 +81,7 @@ class WindowsDesktopNoteService implements DesktopNoteService {
     required bool alwaysOnTop,
     required bool locked,
     required DesktopNoteSnapshot snapshot,
+    bool activateOnOpen = true,
   }) async {
     if (!Platform.isWindows) {
       return false;
@@ -97,6 +98,7 @@ class WindowsDesktopNoteService implements DesktopNoteService {
           'alwaysOnTop': alwaysOnTop,
           'locked': locked,
           'opacityPercent': windowState.opacityPercent,
+          'activateOnOpen': activateOnOpen,
           'snapshotJson': jsonEncode(snapshot.toMap()),
         },
       );

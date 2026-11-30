@@ -161,6 +161,12 @@ final dayTimelineEnabledProvider = Provider<bool>((Ref ref) {
   return settings.dayTimelineEnabled;
 });
 
+final dayTimelineZoomPanEnabledProvider = Provider<bool>((Ref ref) {
+  final AppSettings settings =
+      ref.watch(appSettingsStreamProvider).value ?? AppSettings.defaults;
+  return settings.timelineZoomPanEnabled;
+});
+
 final selectedDayUnscheduledTasksProvider = Provider<List<TaskItem>>((Ref ref) {
   final List<TaskItem> all =
       ref.watch(selectedDayTasksProvider).value ?? const <TaskItem>[];

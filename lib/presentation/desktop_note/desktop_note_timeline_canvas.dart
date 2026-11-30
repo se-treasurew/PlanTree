@@ -8,13 +8,13 @@ import '../views/day/timeline_overlays.dart';
 import 'desktop_note_timeline_block.dart';
 import 'desktop_note_timeline_grid.dart';
 
-const double kNoteTimelinePpm = 0.8;
+const double kNoteTimelineDefaultPpm = 0.8;
+const double kNoteTimelineMinPpm = 0.4;
+const double kNoteTimelineMaxPpm = 2.0;
 const double kNoteTimelineLabelWidth = 46.0;
 const double kNoteTimelineVPadding = 12.0;
 const double kNoteTimelineRPadding = 10.0;
 
-/// Stateless `00:00–24:00` track stack rendering refined grid lines, interactive
-/// blank-slot hover cue, drag/create preview, positioned blocks, and live clock.
 class DesktopNoteTimelineStack extends StatelessWidget {
   const DesktopNoteTimelineStack({
     super.key,
@@ -22,6 +22,7 @@ class DesktopNoteTimelineStack extends StatelessWidget {
     required this.totalHeight,
     required this.width,
     required this.trackWidth,
+    required this.pixelsPerMinute,
     required this.layoutService,
     required this.blocks,
     required this.previewRange,
@@ -41,31 +42,25 @@ class DesktopNoteTimelineStack extends StatelessWidget {
     required this.onDeleteTask,
     required this.onResizePreview,
     required this.onScheduleTask,
+    this.shouldSuppressContextMenu,
   });
 
   final GlobalKey trackKey;
-  final double totalHeight;
-  final double width;
-  final double trackWidth;
+  final double totalHeight, width, trackWidth, pixelsPerMinute;
   final TimelineLayoutService layoutService;
   final List<TimelinePositionedItem<DesktopNoteTaskEntry>> blocks;
-  final TimelineSlotRange? previewRange;
-  final TimelineSlotRange? hoverRange;
+  final TimelineSlotRange? previewRange, hoverRange, resizePreviewRange;
   final String? resizingTaskId;
-  final TimelineSlotRange? resizePreviewRange;
   final bool isViewingToday;
   final DateTime localNow;
-  final ValueChanged<TimelineSlotRange?> onHoverRangeChanged;
-  final ValueChanged<TimelineSlotRange?> onDragPreviewChanged;
+  final ValueChanged<TimelineSlotRange?> onHoverRangeChanged, onDragPreviewChanged;
   final ValueChanged<TimelineSlotRange> onSlotSelected;
   final void Function(DesktopNoteTaskEntry task) onToggleDone;
-  final ValueChanged<String> onUnscheduleTask;
+  final ValueChanged<String> onUnscheduleTask, onDeferNext, onCancelTask, onDeleteTask;
   final VoidCallback onOpenInMainPanel;
-  final ValueChanged<String> onDeferNext;
-  final ValueChanged<String> onCancelTask;
-  final ValueChanged<String> onDeleteTask;
   final void Function(String taskId, TimelineSlotRange? preview) onResizePreview;
   final void Function(String taskId, int start, int end) onScheduleTask;
+  final bool Function()? shouldSuppressContextMenu;
 
   @override
   Widget build(BuildContext context) {
@@ -82,7 +77,7 @@ class DesktopNoteTimelineStack extends StatelessWidget {
               painter: DesktopNoteTimelineGridPainter(
                 tokens: tokens,
                 labelStyle: textTheme.labelSmall!,
-                pixelsPerMinute: kNoteTimelinePpm,
+                pixelsPerMinute: pixelsPerMinute,
                 labelWidth: kNoteTimelineLabelWidth,
                 rightPadding: kNoteTimelineRPadding,
                 verticalPadding: kNoteTimelineVPadding,
@@ -95,12 +90,13 @@ class DesktopNoteTimelineStack extends StatelessWidget {
               trackWidth: trackWidth,
               labelWidth: kNoteTimelineLabelWidth,
               verticalPadding: kNoteTimelineVPadding,
-              pixelsPerMinute: kNoteTimelinePpm,
+              pixelsPerMinute: pixelsPerMinute,
               layoutService: layoutService,
             ),
           Positioned(
             left: kNoteTimelineLabelWidth, right: kNoteTimelineRPadding, top: 0, bottom: 0,
             child: DesktopNoteTimelineCanvas(
+              pixelsPerMinute: pixelsPerMinute,
               layoutService: layoutService,
               onHoverRangeChanged: onHoverRangeChanged,
               onDragPreviewChanged: onDragPreviewChanged,
@@ -113,7 +109,7 @@ class DesktopNoteTimelineStack extends StatelessWidget {
               trackWidth: trackWidth,
               labelWidth: kNoteTimelineLabelWidth,
               verticalPadding: kNoteTimelineVPadding,
-              pixelsPerMinute: kNoteTimelinePpm,
+              pixelsPerMinute: pixelsPerMinute,
               layoutService: layoutService,
             ),
           for (final TimelinePositionedItem<DesktopNoteTaskEntry> b in blocks) _buildBlock(b),
@@ -123,7 +119,7 @@ class DesktopNoteTimelineStack extends StatelessWidget {
               labelWidth: kNoteTimelineLabelWidth,
               rightPadding: kNoteTimelineRPadding,
               verticalPadding: kNoteTimelineVPadding,
-              pixelsPerMinute: kNoteTimelinePpm,
+              pixelsPerMinute: pixelsPerMinute,
               layoutService: layoutService,
             ),
         ],
@@ -141,14 +137,15 @@ class DesktopNoteTimelineStack extends StatelessWidget {
     return Positioned(
       key: ValueKey<String>('note_timeline_block_${task.id}'),
       left: kNoteTimelineLabelWidth + (block.columnIndex * (colW + gap)),
-      top: kNoteTimelineVPadding + layoutService.offsetYFromMinute(range.startMinute, pixelsPerMinute: kNoteTimelinePpm),
+      top: kNoteTimelineVPadding + layoutService.offsetYFromMinute(range.startMinute, pixelsPerMinute: pixelsPerMinute),
       width: colW,
-      height: (range.durationMinutes * kNoteTimelinePpm).clamp(16.0, 1440.0),
+      height: (range.durationMinutes * pixelsPerMinute).clamp(16.0, 1440.0 * pixelsPerMinute),
       child: DesktopNoteTimelineBlock(
         task: task,
         displayRange: range,
-        pixelsPerMinute: kNoteTimelinePpm,
+        pixelsPerMinute: pixelsPerMinute,
         layoutService: layoutService,
+        shouldSuppressContextMenu: shouldSuppressContextMenu,
         onToggleDone: () => onToggleDone(task),
         onUnschedule: () => onUnscheduleTask(task.id),
         onOpenInMainPanel: onOpenInMainPanel,
@@ -165,12 +162,14 @@ class DesktopNoteTimelineStack extends StatelessWidget {
 class DesktopNoteTimelineCanvas extends StatefulWidget {
   const DesktopNoteTimelineCanvas({
     super.key,
+    required this.pixelsPerMinute,
     required this.layoutService,
     required this.onHoverRangeChanged,
     required this.onDragPreviewChanged,
     required this.onSlotSelected,
   });
 
+  final double pixelsPerMinute;
   final TimelineLayoutService layoutService;
   final ValueChanged<TimelineSlotRange?> onHoverRangeChanged;
   final ValueChanged<TimelineSlotRange?> onDragPreviewChanged;
@@ -186,7 +185,7 @@ class _DesktopNoteTimelineCanvasState extends State<DesktopNoteTimelineCanvas> {
   TimelineSlotRange? _lastHover;
 
   double _rawMin(double localDy) =>
-      widget.layoutService.minuteFromOffsetY(localDy - kNoteTimelineVPadding, pixelsPerMinute: kNoteTimelinePpm);
+      widget.layoutService.minuteFromOffsetY(localDy - kNoteTimelineVPadding, pixelsPerMinute: widget.pixelsPerMinute);
 
   void _clearDrag() {
     _anchorMinute = null;
@@ -224,16 +223,14 @@ class _DesktopNoteTimelineCanvasState extends State<DesktopNoteTimelineCanvas> {
           final int anchor = widget.layoutService.snapFloorMinute(_rawMin(d.localPosition.dy));
           _anchorMinute = anchor;
           _preview = widget.layoutService.computeDragCreateRange(
-            anchorMinute: anchor,
-            currentMinute: anchor + TimelineLayoutService.minDurationMinutes,
+            anchorMinute: anchor, currentMinute: anchor + TimelineLayoutService.minDurationMinutes,
           );
           widget.onDragPreviewChanged(_preview);
         },
         onVerticalDragUpdate: (DragUpdateDetails d) {
           if (_anchorMinute == null) return;
           _preview = widget.layoutService.computeDragCreateRange(
-            anchorMinute: _anchorMinute!,
-            currentMinute: widget.layoutService.snapMinute(_rawMin(d.localPosition.dy)),
+            anchorMinute: _anchorMinute!, currentMinute: widget.layoutService.snapMinute(_rawMin(d.localPosition.dy)),
           );
           widget.onDragPreviewChanged(_preview);
         },

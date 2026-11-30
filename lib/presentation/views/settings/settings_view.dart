@@ -185,6 +185,14 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
           onChanged: (bool next) =>
               _runSettingOp(() => controller.setDayTimelineEnabled(next)),
         ),
+        SettingsToggleRow(
+          key: const ValueKey<String>('setting_toggle_timeline_zoom_pan'),
+          label: '时间轴滚轮缩放与右键拖拽',
+          description: '在主面板与便笺时间轴中启用滚轮缩放刻度、右键拖拽平移及一键复位',
+          value: settings.timelineZoomPanEnabled,
+          onChanged: (bool next) =>
+              _runSettingOp(() => controller.setTimelineZoomPanEnabled(next)),
+        ),
       ],
     );
   }

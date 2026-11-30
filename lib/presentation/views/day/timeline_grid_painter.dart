@@ -58,7 +58,7 @@ class TimelineGridPainter extends CustomPainter {
         Offset(labelWidth - tp.width - 8, y - (tp.height / 2)),
       );
 
-      if (hour < 24) {
+      if (hour < 24 && pixelsPerMinute >= 0.6) {
         final double halfY = y + (30 * pixelsPerMinute);
         canvas.drawLine(
           Offset(labelWidth, halfY),

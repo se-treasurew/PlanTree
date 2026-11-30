@@ -138,7 +138,7 @@ Future<void> main(List<String> args) async {
     if (isExiting) {
       return;
     }
-    unawaited(desktopNoteCoordinator.start());
+    unawaited(desktopNoteCoordinator.start(silentStartup: startMinimized));
     unawaited(
       _startBackgroundServices(
         settingsRepository: settingsRepository,
@@ -161,7 +161,7 @@ Future<void> main(List<String> args) async {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       Timer(const Duration(milliseconds: 120), () {
         if (!isExiting) {
-          unawaited(desktopNoteCoordinator.start());
+          unawaited(desktopNoteCoordinator.start(silentStartup: false));
         }
       });
       Timer(const Duration(milliseconds: 300), () {

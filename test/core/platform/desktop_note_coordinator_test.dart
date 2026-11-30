@@ -29,6 +29,7 @@ class _FakeDesktopNoteService implements DesktopNoteService {
   int styleUpdateCount = 0;
   bool lastAlwaysOnTop = false;
   bool lastLocked = false;
+  bool lastActivateOnOpen = true;
   int lastOpacity = 100;
   final List<int> resizedWidths = <int>[];
   final List<DesktopNoteSnapshot> pushedSnapshots = <DesktopNoteSnapshot>[];
@@ -53,10 +54,12 @@ class _FakeDesktopNoteService implements DesktopNoteService {
     required bool alwaysOnTop,
     required bool locked,
     required DesktopNoteSnapshot snapshot,
+    bool activateOnOpen = true,
   }) async {
     openCount++;
     lastAlwaysOnTop = alwaysOnTop;
     lastLocked = locked;
+    lastActivateOnOpen = activateOnOpen;
     lastOpacity = windowState.opacityPercent;
     pushedSnapshots.add(snapshot);
     return true;
@@ -225,10 +228,19 @@ void main() {
       // Default disabled -> window not opened yet.
       expect(noteService.openCount, 0);
 
-      // Enable via Settings / toggle.
+      // Enable via Settings / toggle -> interactively activates note on top.
       await coordinator.toggleNoteEnabled();
       await Future<void>.delayed(const Duration(milliseconds: 20));
       expect(noteService.openCount, 1);
+      expect(noteService.lastActivateOnOpen, isTrue);
+
+      // Toggling timelineZoomPanEnabled syncs immediately into note snapshot.
+      await settings.setTimelineZoomPanEnabled(false);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(noteService.pushedSnapshots.last.timelineZoomPanEnabled, isFalse);
+      await settings.setTimelineZoomPanEnabled(true);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(noteService.pushedSnapshots.last.timelineZoomPanEnabled, isTrue);
 
       final DesktopNoteSnapshot initial = noteService.pushedSnapshots.last;
       expect(initial.todayKey, '2026-11-30');

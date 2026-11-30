@@ -41,7 +41,7 @@ class DesktopNoteWindow {
   void HandleResizeNote(const DesktopNoteResizeMsg& msg);
   void HandlePushSnapshot(const std::string& snapshot_json);
   void ApplyPlacement(const DesktopNoteConfig& config);
-  void ApplyZOrder(bool lift_above_desktop_if_needed);
+  void ApplyZOrder(bool bring_to_top);
   void ApplyOpacity();
   void ApplyDwmStyling();
   void InstallForegroundHook();
@@ -89,10 +89,10 @@ class DesktopNoteWindow {
   bool always_on_top_ = false;
   bool locked_ = false;
   int opacity_percent_ = 100;
+  bool activate_on_open_ = true;
   bool client_ready_ = false;
   bool first_frame_rendered_ = false;
   bool want_visible_ = false;
-  bool allow_zorder_lift_ = false;
   bool is_destroying_ = false;
 
   std::string last_snapshot_json_;

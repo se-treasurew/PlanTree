@@ -13,6 +13,8 @@ abstract class SettingsRepository {
 
   Future<AppSettings> setDayTimelineEnabled(bool enabled);
 
+  Future<AppSettings> setTimelineZoomPanEnabled(bool enabled);
+
   Future<AppSettings> setLaunchAtStartupEnabled(bool enabled);
 
   Future<AppSettings> setWindowCloseBehavior(WindowCloseBehavior behavior);

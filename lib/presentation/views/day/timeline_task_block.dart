@@ -27,6 +27,7 @@ class TimelineTaskBlock extends StatefulWidget {
     required this.onResizeCommit,
     this.onOpenTree,
     this.menuCallbacks,
+    this.shouldSuppressContextMenu,
   });
 
   final TaskItem task;
@@ -39,6 +40,7 @@ class TimelineTaskBlock extends StatefulWidget {
   final ValueChanged<TimelineSlotRange> onResizeCommit;
   final VoidCallback? onOpenTree;
   final TaskContextMenuCallbacks? menuCallbacks;
+  final bool Function()? shouldSuppressContextMenu;
 
   @override
   State<TimelineTaskBlock> createState() => _TimelineTaskBlockState();
@@ -184,6 +186,9 @@ class _TimelineTaskBlockState extends State<TimelineTaskBlock> {
             onTap: widget.onTap,
             onDoubleTap: widget.onToggleDone,
             onSecondaryTapUp: (TapUpDetails details) {
+              if (widget.shouldSuppressContextMenu?.call() ?? false) {
+                return;
+              }
               showTaskContextMenu(
                 context: context,
                 globalPosition: details.globalPosition,

@@ -115,6 +115,51 @@ void main() {
         const TimelineSlotRange(startMinute: 1425, endMinute: 1440),
       );
     });
+
+    test('computeCursorAnchoredZoom preserves minute under cursor and clamps bounds', () {
+      // At 1.0 px/min, scroll 480, verticalPadding 12, cursorY 132 => minute = (480 + 132 - 12) / 1.0 = 600 (10:00).
+      final TimelineZoomResult zoomedIn = service.computeCursorAnchoredZoom(
+        currentPpm: 1.0,
+        zoomFactor: 1.5,
+        minPpm: 0.5,
+        maxPpm: 2.5,
+        currentScrollOffset: 480.0,
+        cursorViewportY: 132.0,
+        verticalPadding: 12.0,
+        viewportHeight: 600.0,
+      );
+      expect(zoomedIn.pixelsPerMinute, closeTo(1.5, 0.0001));
+      // Minute under cursor at new offset: (scrollOffset + 132 - 12) / 1.5 == 600.0
+      final double preservedMinute =
+          (zoomedIn.scrollOffset + 132.0 - 12.0) / zoomedIn.pixelsPerMinute;
+      expect(preservedMinute, closeTo(600.0, 0.001));
+
+      // Clamping to minPpm and maxPpm
+      final TimelineZoomResult clampedMin = service.computeCursorAnchoredZoom(
+        currentPpm: 0.6,
+        zoomFactor: 0.5,
+        minPpm: 0.5,
+        maxPpm: 2.5,
+        currentScrollOffset: 0.0,
+        cursorViewportY: 100.0,
+        verticalPadding: 12.0,
+        viewportHeight: 600.0,
+      );
+      expect(clampedMin.pixelsPerMinute, 0.5);
+      expect(clampedMin.scrollOffset, greaterThanOrEqualTo(0.0));
+
+      final TimelineZoomResult clampedMax = service.computeCursorAnchoredZoom(
+        currentPpm: 2.0,
+        zoomFactor: 2.0,
+        minPpm: 0.5,
+        maxPpm: 2.5,
+        currentScrollOffset: 2000.0,
+        cursorViewportY: 200.0,
+        verticalPadding: 12.0,
+        viewportHeight: 600.0,
+      );
+      expect(clampedMax.pixelsPerMinute, 2.5);
+    });
   });
 
   group('TimelineLayoutService overlap column layout', () {

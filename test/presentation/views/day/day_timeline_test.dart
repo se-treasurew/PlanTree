@@ -305,4 +305,50 @@ void main() {
     expect(find.byKey(const ValueKey<String>('day_reference_sidebar')), findsOneWidget);
     expect(find.byKey(const ValueKey<String>('day_timeline_pane')), findsOneWidget);
   });
+
+  testWidgets('supports timeline zoom controls, right-drag pan, reset to 100%/08:00, and settings toggle', (
+    WidgetTester tester,
+  ) async {
+    final env = await pumpTimelineApp(tester);
+
+    expect(find.byKey(const ValueKey<String>('day_timeline_zoom_reset')), findsOneWidget);
+    expect(find.text('100%'), findsOneWidget);
+
+    // Zoom in via + button -> updates percentage
+    await tester.tap(find.byKey(const ValueKey<String>('day_timeline_zoom_in')));
+    await tester.pumpAndSettle();
+    expect(find.text('115%'), findsOneWidget);
+
+    // Right-button drag pans timeline vertically
+    final SingleChildScrollView scrollView = tester.widget<SingleChildScrollView>(
+      find.byKey(const ValueKey<String>('day_timeline_scroll')),
+    );
+    final double offsetBeforePan = scrollView.controller!.offset;
+    final Offset center = tester.getCenter(
+      find.byKey(const ValueKey<String>('day_timeline_scroll')),
+    );
+    final TestGesture pan = await tester.startGesture(
+      center,
+      buttons: kSecondaryMouseButton,
+    );
+    await tester.pump();
+    await pan.moveBy(const Offset(0, -10));
+    await tester.pump();
+    await pan.moveBy(const Offset(0, -90));
+    await tester.pump();
+    await pan.up();
+    await tester.pumpAndSettle();
+    expect(scrollView.controller!.offset, greaterThan(offsetBeforePan));
+
+    // Clicking reset restores both 100% scale and default 08:00 (480px) offset
+    await tester.tap(find.byKey(const ValueKey<String>('day_timeline_zoom_reset')));
+    await tester.pumpAndSettle();
+    expect(find.text('100%'), findsOneWidget);
+    expect(scrollView.controller!.offset, closeTo(480.0, 1.0));
+
+    // Disabling timeline_zoom_pan_enabled in settings hides zoom controls immediately
+    await env.settingsRepo.setTimelineZoomPanEnabled(false);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey<String>('day_timeline_zoom_reset')), findsNothing);
+  });
 }

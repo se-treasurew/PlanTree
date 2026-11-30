@@ -324,6 +324,34 @@ void main() {
         tester.getSize(find.byKey(const ValueKey<String>('note_unscheduled_tray'))).height,
         0.0,
       );
+
+      // Compact timeline zoom controls work and reset cleanly to 100%.
+      expect(find.byKey(const ValueKey<String>('note_timeline_zoom_reset')), findsOneWidget);
+      expect(find.text('100%'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey<String>('note_timeline_zoom_in')));
+      await tester.pump();
+      expect(find.text('115%'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey<String>('note_timeline_zoom_reset')));
+      await tester.pump();
+      expect(find.text('100%'), findsOneWidget);
+
+      // Disabling timelineZoomPanEnabled hides compact zoom controls cleanly.
+      const DesktopNoteSnapshot zoomDisabled = DesktopNoteSnapshot(
+        todayKey: '2026-11-30',
+        selectedDateKey: '2026-11-30',
+        dateLabel: '11月30日',
+        weekdayLabel: '周一',
+        tasks: <DesktopNoteTaskEntry>[],
+        overdueCount: 0,
+        alwaysOnTop: false,
+        locked: false,
+        opacityPercent: 100,
+        viewMode: DesktopNoteViewMode.timeline,
+        timelineZoomPanEnabled: false,
+      );
+      await tester.pumpWidget(_wrapNote(snapshot: zoomDisabled, events: events));
+      await tester.pump();
+      expect(find.byKey(const ValueKey<String>('note_timeline_zoom_reset')), findsNothing);
     },
   );
 }

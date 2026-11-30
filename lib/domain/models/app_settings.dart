@@ -14,6 +14,7 @@ class AppSettings {
     this.monthViewEnabled = true,
     this.yearViewEnabled = true,
     this.dayTimelineEnabled = true,
+    this.timelineZoomPanEnabled = true,
     this.launchAtStartupEnabled = false,
     this.windowCloseBehavior = WindowCloseBehavior.ask,
     this.desktopNoteEnabled = false,
@@ -28,6 +29,7 @@ class AppSettings {
   static const String keyMonthViewEnabled = 'month_view_enabled';
   static const String keyYearViewEnabled = 'year_view_enabled';
   static const String keyDayTimelineEnabled = 'day_timeline_enabled';
+  static const String keyTimelineZoomPanEnabled = 'timeline_zoom_pan_enabled';
   static const String keyLaunchAtStartupEnabled = 'launch_at_startup_enabled';
   static const String keyAskBeforeClose = 'ask_before_close';
   static const String keyCloseToTray = 'close_to_tray';
@@ -40,6 +42,7 @@ class AppSettings {
   final bool monthViewEnabled;
   final bool yearViewEnabled;
   final bool dayTimelineEnabled;
+  final bool timelineZoomPanEnabled;
   final bool launchAtStartupEnabled;
   final WindowCloseBehavior windowCloseBehavior;
   final bool desktopNoteEnabled;
@@ -119,6 +122,7 @@ class AppSettings {
     bool? monthViewEnabled,
     bool? yearViewEnabled,
     bool? dayTimelineEnabled,
+    bool? timelineZoomPanEnabled,
     bool? launchAtStartupEnabled,
     WindowCloseBehavior? windowCloseBehavior,
     bool? desktopNoteEnabled,
@@ -131,6 +135,8 @@ class AppSettings {
       monthViewEnabled: monthViewEnabled ?? this.monthViewEnabled,
       yearViewEnabled: yearViewEnabled ?? this.yearViewEnabled,
       dayTimelineEnabled: dayTimelineEnabled ?? this.dayTimelineEnabled,
+      timelineZoomPanEnabled:
+          timelineZoomPanEnabled ?? this.timelineZoomPanEnabled,
       launchAtStartupEnabled:
           launchAtStartupEnabled ?? this.launchAtStartupEnabled,
       windowCloseBehavior: windowCloseBehavior ?? this.windowCloseBehavior,
@@ -150,6 +156,7 @@ class AppSettings {
             monthViewEnabled == other.monthViewEnabled &&
             yearViewEnabled == other.yearViewEnabled &&
             dayTimelineEnabled == other.dayTimelineEnabled &&
+            timelineZoomPanEnabled == other.timelineZoomPanEnabled &&
             launchAtStartupEnabled == other.launchAtStartupEnabled &&
             windowCloseBehavior == other.windowCloseBehavior &&
             desktopNoteEnabled == other.desktopNoteEnabled &&
@@ -164,6 +171,7 @@ class AppSettings {
         monthViewEnabled,
         yearViewEnabled,
         dayTimelineEnabled,
+        timelineZoomPanEnabled,
         launchAtStartupEnabled,
         windowCloseBehavior,
         desktopNoteEnabled,

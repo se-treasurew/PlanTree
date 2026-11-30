@@ -30,6 +30,17 @@ class TimelineSlotRange {
       'TimelineSlotRange($startMinute..$endMinute)';
 }
 
+/// Result of a cursor-anchored vertical density zoom on the `00:00–24:00` grid.
+class TimelineZoomResult {
+  const TimelineZoomResult({
+    required this.pixelsPerMinute,
+    required this.scrollOffset,
+  });
+
+  final double pixelsPerMinute;
+  final double scrollOffset;
+}
+
 /// Generic side-by-side column geometry for any scheduled timeline entry.
 class TimelinePositionedItem<T> {
   const TimelinePositionedItem({
@@ -117,6 +128,41 @@ class TimelineLayoutService {
     required double pixelsPerMinute,
   }) {
     return minute * pixelsPerMinute;
+  }
+
+  /// Computes a clamped vertical scale (`pixelsPerMinute`) and scroll offset
+  /// that keeps the timestamp currently under [cursorViewportY] stationary.
+  TimelineZoomResult computeCursorAnchoredZoom({
+    required double currentPpm,
+    required double zoomFactor,
+    required double minPpm,
+    required double maxPpm,
+    required double currentScrollOffset,
+    required double cursorViewportY,
+    required double verticalPadding,
+    required double viewportHeight,
+  }) {
+    final double safeCurrent = currentPpm <= 0 ? minPpm : currentPpm;
+    final double nextPpm = (safeCurrent * zoomFactor).clamp(minPpm, maxPpm);
+    final double minuteUnderCursor =
+        ((currentScrollOffset + cursorViewportY - verticalPadding) /
+                safeCurrent)
+            .clamp(
+      MinuteUtils.minStartMinute.toDouble(),
+      MinuteUtils.maxEndMinute.toDouble(),
+    );
+    final double nextContentHeight =
+        (MinuteUtils.maxEndMinute * nextPpm) + (verticalPadding * 2);
+    final double maxScroll = nextContentHeight > viewportHeight
+        ? nextContentHeight - viewportHeight
+        : 0.0;
+    final double nextScroll =
+        ((minuteUnderCursor * nextPpm) + verticalPadding - cursorViewportY)
+            .clamp(0.0, maxScroll);
+    return TimelineZoomResult(
+      pixelsPerMinute: nextPpm,
+      scrollOffset: nextScroll,
+    );
   }
 
   /// Computes a scheduled slot when dropping an unscheduled task or tapping a

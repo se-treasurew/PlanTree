@@ -32,6 +32,8 @@ class DayView extends ConsumerWidget {
     final DateTime today = PeriodKeyUtils.dateOnly(localNow);
     final bool isCollapsed = ref.watch(dayReferenceCollapsedProvider);
     final bool timelineEnabled = ref.watch(dayTimelineEnabledProvider);
+    final bool timelineZoomPanEnabled =
+        ref.watch(dayTimelineZoomPanEnabledProvider);
     final List<UpperReferenceSection> upperSections =
         ref.watch(dayUpperReferenceSectionsProvider);
     final List<TaskItem> allDayTasks =
@@ -196,6 +198,7 @@ class DayView extends ConsumerWidget {
                     layoutService: timelineLayout,
                     isToday: selectedDate == today,
                     localNow: localNow,
+                    zoomPanEnabled: timelineZoomPanEnabled,
                     onScheduleTask: (TaskItem task, int start, int end) =>
                         workflow.runAction(
                       () => actions.scheduleTask(

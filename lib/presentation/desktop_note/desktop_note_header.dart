@@ -116,8 +116,8 @@ class DesktopNoteHeader extends StatelessWidget {
                     : Icons.push_pin_outlined,
                 active: snapshot.alwaysOnTop,
                 tooltip: snapshot.alwaysOnTop
-                    ? '悬浮置顶中（点击固定到桌面底层）'
-                    : '固定在桌面底层（点击切为悬浮置顶）',
+                    ? '窗口置顶中（点击恢复普通层级）'
+                    : '普通窗口层级（点击切为始终置顶）',
                 onTap: onToggleAlwaysOnTop,
               ),
               const SizedBox(width: 2),

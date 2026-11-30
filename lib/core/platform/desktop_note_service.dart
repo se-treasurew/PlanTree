@@ -18,6 +18,7 @@ abstract class DesktopNoteService {
     required bool alwaysOnTop,
     required bool locked,
     required DesktopNoteSnapshot snapshot,
+    bool activateOnOpen = true,
   });
 
   Future<void> hide();
@@ -50,6 +51,7 @@ class NoopDesktopNoteService implements DesktopNoteService {
     required bool alwaysOnTop,
     required bool locked,
     required DesktopNoteSnapshot snapshot,
+    bool activateOnOpen = true,
   }) async =>
       false;
 

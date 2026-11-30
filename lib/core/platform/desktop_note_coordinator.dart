@@ -54,7 +54,7 @@ class DesktopNoteCoordinator {
 
   String get selectedDateKey => _selectedDateKey;
 
-  Future<void> start() async {
+  Future<void> start({bool silentStartup = false}) async {
     if (_started || _disposed || !noteService.isSupported) {
       return;
     }
@@ -88,7 +88,10 @@ class DesktopNoteCoordinator {
       return;
     }
 
-    await _syncWindowWithState(forceStyleSync: true);
+    await _syncWindowWithState(
+      forceStyleSync: true,
+      activateOnOpen: !silentStartup,
+    );
 
     _settingsSub = settingsRepository.watchSettings().listen(
       (AppSettings next) {
@@ -97,10 +100,13 @@ class DesktopNoteCoordinator {
             next.desktopNoteEnabled != _settings.desktopNoteEnabled ||
                 next.desktopNoteAlwaysOnTop !=
                     _settings.desktopNoteAlwaysOnTop ||
-                next.desktopNoteLocked != _settings.desktopNoteLocked;
+                next.desktopNoteLocked != _settings.desktopNoteLocked ||
+                next.timelineZoomPanEnabled != _settings.timelineZoomPanEnabled;
         _settings = next;
         if (styleOrVisibilityChanged) {
-          unawaited(_syncWindowWithState(forceStyleSync: true));
+          unawaited(
+            _syncWindowWithState(forceStyleSync: true, activateOnOpen: true),
+          );
         }
       },
       onError: (_) {},
@@ -228,6 +234,7 @@ class DesktopNoteCoordinator {
       locked: _settings.desktopNoteLocked,
       opacityPercent: _windowState.opacityPercent,
       viewMode: _windowState.viewMode,
+      timelineZoomPanEnabled: _settings.timelineZoomPanEnabled,
     );
   }
 
@@ -261,7 +268,10 @@ class DesktopNoteCoordinator {
     return names[(weekday - 1).clamp(0, 6)];
   }
 
-  Future<void> _syncWindowWithState({required bool forceStyleSync}) async {
+  Future<void> _syncWindowWithState({
+    required bool forceStyleSync,
+    bool activateOnOpen = true,
+  }) async {
     if (_disposed || !noteService.isSupported) {
       return;
     }
@@ -273,6 +283,7 @@ class DesktopNoteCoordinator {
           alwaysOnTop: _settings.desktopNoteAlwaysOnTop,
           locked: _settings.desktopNoteLocked,
           snapshot: snapshot,
+          activateOnOpen: activateOnOpen,
         );
         _isNoteVisible = opened;
       } else {

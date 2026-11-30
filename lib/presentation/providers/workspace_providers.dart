@@ -185,6 +185,12 @@ class SettingsActionsController {
         .setDayTimelineEnabled(enabled);
   }
 
+  Future<AppSettings> setTimelineZoomPanEnabled(bool enabled) {
+    return _ref
+        .read(settingsRepositoryProvider)
+        .setTimelineZoomPanEnabled(enabled);
+  }
+
   Future<AppSettings> setWindowCloseBehavior(WindowCloseBehavior behavior) {
     return _ref
         .read(settingsRepositoryProvider)

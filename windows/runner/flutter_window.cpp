@@ -183,6 +183,13 @@ void FlutterWindow::SendPendingNoteState() {
                        pending_note_snapshot_json_, 500);
   }
   if (note_open_pending_ && !note_open_delivered_) {
+    if (pending_note_config_.activate_on_open != 0) {
+      DWORD note_pid = 0;
+      ::GetWindowThreadProcessId(note_hwnd_, &note_pid);
+      if (note_pid != 0) {
+        ::AllowSetForegroundWindow(note_pid);
+      }
+    }
     if (SendCopyDataTimeout(note_hwnd_, GetHandle(), kCopyDataOpenNote,
                             &pending_note_config_, sizeof(pending_note_config_),
                             500)) {
@@ -385,6 +392,8 @@ bool FlutterWindow::OnCreate() {
               ReadMapBool(args, "alwaysOnTop", false) ? 1 : 0;
           config.locked = ReadMapBool(args, "locked", false) ? 1 : 0;
           config.opacity_percent = ReadMapInt(args, "opacityPercent", 96);
+          config.activate_on_open =
+              ReadMapBool(args, "activateOnOpen", true) ? 1 : 0;
 
           auto snap_it = args.find(flutter::EncodableValue("snapshotJson"));
           if (snap_it != args.end() &&

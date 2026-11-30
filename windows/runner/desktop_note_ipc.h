@@ -32,7 +32,7 @@ struct DesktopNoteConfig {
   uint8_t has_position = 0;
   uint8_t always_on_top = 0;
   uint8_t locked = 0;
-  uint8_t reserved = 0;
+  uint8_t activate_on_open = 1;
 };
 
 struct DesktopNoteStyle {

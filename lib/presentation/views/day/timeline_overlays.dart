@@ -7,7 +7,9 @@ import '../../widgets/period_formatters.dart';
 
 /// Top 36px header strip for [DayTimelinePane].
 class TimelinePaneHeader extends StatelessWidget {
-  const TimelinePaneHeader({super.key});
+  const TimelinePaneHeader({super.key, this.zoomPanEnabled = true});
+
+  final bool zoomPanEnabled;
 
   @override
   Widget build(BuildContext context) {
@@ -35,7 +37,9 @@ class TimelinePaneHeader extends StatelessWidget {
           SizedBox(width: tokens.space2),
           Expanded(
             child: Text(
-              '拖入排期(30m) · 单击/框选新建',
+              zoomPanEnabled
+                  ? '滚轮缩放 · 右键拖拽 · 拖入/框选排期'
+                  : '拖入排期(30m) · 单击/框选新建',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.right,

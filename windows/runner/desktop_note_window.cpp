@@ -210,6 +210,7 @@ void DesktopNoteWindow::HandleOpenNote(const DesktopNoteConfig& config) {
   always_on_top_ = config.always_on_top != 0;
   locked_ = config.locked != 0;
   opacity_percent_ = std::clamp<int>(config.opacity_percent, 70, 100);
+  activate_on_open_ = config.activate_on_open != 0;
   want_visible_ = true;
 
   ApplyPlacement(config);
@@ -224,8 +225,16 @@ void DesktopNoteWindow::RevealIfReady() {
   if (!first_frame_rendered_ && !client_ready_) {
     return;
   }
-  ::ShowWindow(hwnd_, SW_SHOWNOACTIVATE);
-  ApplyZOrder(true);
+  ::ShowWindow(hwnd_,
+               activate_on_open_ ? SW_SHOWNORMAL : SW_SHOWNOACTIVATE);
+  ApplyZOrder(/*bring_to_top=*/true);
+  if (activate_on_open_) {
+    ::BringWindowToTop(hwnd_);
+    ::SetForegroundWindow(hwnd_);
+    if (child_hwnd_ != nullptr) {
+      ::SetFocus(child_hwnd_);
+    }
+  }
   InstallForegroundHook();
   if (flutter_controller_) {
     flutter_controller_->ForceRedraw();
@@ -408,7 +417,7 @@ void DesktopNoteWindow::ApplyOpacity() {
   }
 }
 
-void DesktopNoteWindow::ApplyZOrder(bool lift_above_desktop_if_needed) {
+void DesktopNoteWindow::ApplyZOrder(bool bring_to_top) {
   if (!IsCreated()) {
     return;
   }
@@ -418,23 +427,19 @@ void DesktopNoteWindow::ApplyZOrder(bool lift_above_desktop_if_needed) {
     return;
   }
 
-  if (lift_above_desktop_if_needed &&
-      IsDesktopShellWindow(::GetForegroundWindow())) {
-    allow_zorder_lift_ = true;
+  if (bring_to_top || IsDesktopShellWindow(::GetForegroundWindow())) {
+    // Bounce through HWND_TOPMOST -> HWND_NOTOPMOST so the note reliably rises
+    // above all normal windows (including cross-process foreground apps) while
+    // yielding cleanly once the user clicks another window.
     ::SetWindowPos(hwnd_, HWND_TOPMOST, 0, 0, 0, 0,
                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     ::SetWindowPos(hwnd_, HWND_NOTOPMOST, 0, 0, 0, 0,
                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-    allow_zorder_lift_ = false;
     return;
   }
 
-  allow_zorder_lift_ = true;
   ::SetWindowPos(hwnd_, HWND_NOTOPMOST, 0, 0, 0, 0,
                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-  ::SetWindowPos(hwnd_, HWND_BOTTOM, 0, 0, 0, 0,
-                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-  allow_zorder_lift_ = false;
 }
 
 void DesktopNoteWindow::InstallForegroundHook() {
@@ -585,15 +590,6 @@ LRESULT DesktopNoteWindow::HandleMessage(HWND hwnd,
     }
   }
 
-  if (message == WM_WINDOWPOSCHANGING && !always_on_top_ &&
-      !allow_zorder_lift_) {
-    auto* wp = reinterpret_cast<WINDOWPOS*>(lparam);
-    if (wp != nullptr && (wp->flags & SWP_HIDEWINDOW) == 0) {
-      wp->hwndInsertAfter = HWND_BOTTOM;
-      wp->flags &= ~SWP_NOZORDER;
-    }
-  }
-
   if (flutter_controller_) {
     std::optional<LRESULT> result =
         flutter_controller_->HandleTopLevelWindowProc(hwnd, message, wparam,
@@ -713,11 +709,9 @@ void CALLBACK DesktopNoteWindow::ForegroundWinEventProc(
     return;
   }
   if (IsDesktopShellWindow(hwnd)) {
-    self->allow_zorder_lift_ = true;
     ::SetWindowPos(self->hwnd_, HWND_TOPMOST, 0, 0, 0, 0,
                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     ::SetWindowPos(self->hwnd_, HWND_NOTOPMOST, 0, 0, 0, 0,
                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-    self->allow_zorder_lift_ = false;
   }
 }

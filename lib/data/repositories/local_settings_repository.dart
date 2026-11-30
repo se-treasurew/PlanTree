@@ -52,6 +52,14 @@ class LocalSettingsRepository implements SettingsRepository {
   }
 
   @override
+  Future<AppSettings> setTimelineZoomPanEnabled(bool enabled) {
+    return _db.transaction(() async {
+      await _upsertBool(AppSettings.keyTimelineZoomPanEnabled, enabled);
+      return getSettings();
+    });
+  }
+
+  @override
   Future<AppSettings> setLaunchAtStartupEnabled(bool enabled) {
     return _db.transaction(() async {
       await _upsertBool(AppSettings.keyLaunchAtStartupEnabled, enabled);
@@ -133,6 +141,8 @@ class LocalSettingsRepository implements SettingsRepository {
           AppSettings.defaults.yearViewEnabled,
       dayTimelineEnabled: map[AppSettings.keyDayTimelineEnabled] ??
           AppSettings.defaults.dayTimelineEnabled,
+      timelineZoomPanEnabled: map[AppSettings.keyTimelineZoomPanEnabled] ??
+          AppSettings.defaults.timelineZoomPanEnabled,
       launchAtStartupEnabled: map[AppSettings.keyLaunchAtStartupEnabled] ??
           AppSettings.defaults.launchAtStartupEnabled,
       windowCloseBehavior: closeBehavior,

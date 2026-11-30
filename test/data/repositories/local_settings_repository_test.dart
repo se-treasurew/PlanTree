@@ -30,6 +30,7 @@ void main() {
       expect(settings.monthViewEnabled, isTrue);
       expect(settings.yearViewEnabled, isTrue);
       expect(settings.dayTimelineEnabled, isTrue);
+      expect(settings.timelineZoomPanEnabled, isTrue);
       expect(settings.launchAtStartupEnabled, isFalse);
       expect(settings.windowCloseBehavior, WindowCloseBehavior.ask);
       expect(settings.defaultStartupGranularity, Granularity.day);
@@ -67,10 +68,12 @@ void main() {
 
     test('persists timeline and launch-at-startup toggles independently', () async {
       await repo.setDayTimelineEnabled(false);
+      await repo.setTimelineZoomPanEnabled(false);
       await repo.setLaunchAtStartupEnabled(true);
 
       final AppSettings loaded = await repo.getSettings();
       expect(loaded.dayTimelineEnabled, isFalse);
+      expect(loaded.timelineZoomPanEnabled, isFalse);
       expect(loaded.launchAtStartupEnabled, isTrue);
     });
 

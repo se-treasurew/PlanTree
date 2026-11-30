@@ -27,20 +27,17 @@ class DesktopNoteTimelineBlock extends StatefulWidget {
     required this.onDelete,
     required this.onResizePreview,
     required this.onResizeCommit,
+    this.shouldSuppressContextMenu,
   });
 
   final DesktopNoteTaskEntry task;
   final TimelineSlotRange displayRange;
   final double pixelsPerMinute;
   final TimelineLayoutService layoutService;
-  final VoidCallback onToggleDone;
-  final VoidCallback onUnschedule;
-  final VoidCallback onOpenInMainPanel;
-  final VoidCallback onDeferNext;
-  final VoidCallback onCancel;
-  final VoidCallback onDelete;
+  final VoidCallback onToggleDone, onUnschedule, onOpenInMainPanel, onDeferNext, onCancel, onDelete;
   final ValueChanged<TimelineSlotRange?> onResizePreview;
   final ValueChanged<TimelineSlotRange> onResizeCommit;
+  final bool Function()? shouldSuppressContextMenu;
 
   @override
   State<DesktopNoteTimelineBlock> createState() =>
@@ -160,19 +157,22 @@ class _DesktopNoteTimelineBlockState extends State<DesktopNoteTimelineBlock> {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: widget.onToggleDone,
-            onSecondaryTapUp: (TapUpDetails d) => unawaited(
-              showDesktopNoteTaskMenu(
-                context: context,
-                globalPosition: d.globalPosition,
-                task: task,
-                onToggleDone: widget.onToggleDone,
-                onUnschedule: widget.onUnschedule,
-                onOpenInMainPanel: widget.onOpenInMainPanel,
-                onDeferNext: widget.onDeferNext,
-                onCancel: widget.onCancel,
-                onDelete: widget.onDelete,
-              ),
-            ),
+            onSecondaryTapUp: (TapUpDetails d) {
+              if (widget.shouldSuppressContextMenu?.call() ?? false) return;
+              unawaited(
+                showDesktopNoteTaskMenu(
+                  context: context,
+                  globalPosition: d.globalPosition,
+                  task: task,
+                  onToggleDone: widget.onToggleDone,
+                  onUnschedule: widget.onUnschedule,
+                  onOpenInMainPanel: widget.onOpenInMainPanel,
+                  onDeferNext: widget.onDeferNext,
+                  onCancel: widget.onCancel,
+                  onDelete: widget.onDelete,
+                ),
+              );
+            },
             child: card,
           ),
         ),

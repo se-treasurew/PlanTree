@@ -38,25 +38,14 @@ class DesktopNoteView extends StatefulWidget {
   });
 
   final DesktopNoteSnapshot snapshot;
-  final VoidCallback onStartDrag;
+  final VoidCallback onStartDrag, onGoToday, onToggleAlwaysOnTop, onToggleLocked, onCycleOpacity, onCloseNote;
   final ValueChanged<int> onShiftDate;
-  final VoidCallback onGoToday;
   final ValueChanged<DesktopNoteViewMode> onSelectViewMode;
-  final ValueChanged<String> onQuickAdd;
-  final void Function(String title, int startMinute, int endMinute)
-      onCreateScheduledTask;
-  final void Function(String taskId, int startMinute, int endMinute)
-      onScheduleTask;
-  final ValueChanged<String> onUnscheduleTask;
+  final ValueChanged<String> onQuickAdd, onUnscheduleTask, onDeferTomorrow, onCancelTask, onDeleteTask;
+  final void Function(String title, int startMinute, int endMinute) onCreateScheduledTask;
+  final void Function(String taskId, int startMinute, int endMinute) onScheduleTask;
   final void Function(DesktopNoteTaskEntry task) onToggleDone;
-  final ValueChanged<String> onDeferTomorrow;
-  final ValueChanged<String> onCancelTask;
-  final ValueChanged<String> onDeleteTask;
-  final VoidCallback onToggleAlwaysOnTop;
-  final VoidCallback onToggleLocked;
-  final VoidCallback onCycleOpacity;
   final void Function({bool jumpToDay, bool openToday}) onOpenMainPanel;
-  final VoidCallback onCloseNote;
   final DateTime Function()? localClock;
 
   @override
@@ -235,6 +224,7 @@ class _DesktopNoteViewState extends State<DesktopNoteView> {
       selectedDateKey: widget.snapshot.effectiveDateKey,
       isViewingToday: widget.snapshot.isViewingToday,
       scheduledTasks: scheduled,
+      zoomPanEnabled: widget.snapshot.timelineZoomPanEnabled,
       onScheduleTask: widget.onScheduleTask,
       onCreateScheduledTask: widget.onCreateScheduledTask,
       onUnscheduleTask: widget.onUnscheduleTask,
