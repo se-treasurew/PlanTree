@@ -70,5 +70,70 @@ void main() {
       expect(loaded.dayTimelineEnabled, isFalse);
       expect(loaded.launchAtStartupEnabled, isTrue);
     });
+
+    test('resolveDrillDownGranularity follows Year -> Month -> Week -> Day fallback chain',
+        () {
+      expect(
+        AppSettings.defaults.resolveDrillDownGranularity(Granularity.year),
+        Granularity.month,
+      );
+      expect(
+        AppSettings.defaults.resolveDrillDownGranularity(Granularity.month),
+        Granularity.week,
+      );
+      expect(
+        AppSettings.defaults.resolveDrillDownGranularity(Granularity.week),
+        Granularity.day,
+      );
+      expect(
+        AppSettings.defaults.resolveDrillDownGranularity(Granularity.day),
+        isNull,
+      );
+
+      // Month disabled -> Year drills straight to Week
+      const AppSettings noMonth = AppSettings(monthViewEnabled: false);
+      expect(
+        noMonth.resolveDrillDownGranularity(Granularity.year),
+        Granularity.week,
+      );
+
+      // Week disabled -> Month skips directly to Day
+      const AppSettings noWeek = AppSettings(weekViewEnabled: false);
+      expect(
+        noWeek.resolveDrillDownGranularity(Granularity.month),
+        Granularity.day,
+      );
+
+      // Month & Week disabled -> Year skips directly to Day
+      const AppSettings onlyYearAndDay = AppSettings(
+        monthViewEnabled: false,
+        weekViewEnabled: false,
+      );
+      expect(
+        onlyYearAndDay.resolveDrillDownGranularity(Granularity.year),
+        Granularity.day,
+      );
+
+      // Only Year enabled -> null (opens PeriodDetailDialog)
+      const AppSettings onlyYear = AppSettings(
+        monthViewEnabled: false,
+        weekViewEnabled: false,
+        dayViewEnabled: false,
+      );
+      expect(
+        onlyYear.resolveDrillDownGranularity(Granularity.year),
+        isNull,
+      );
+
+      // Week & Day disabled -> Month returns null (opens PeriodDetailDialog)
+      const AppSettings noWeekOrDay = AppSettings(
+        weekViewEnabled: false,
+        dayViewEnabled: false,
+      );
+      expect(
+        noWeekOrDay.resolveDrillDownGranularity(Granularity.month),
+        isNull,
+      );
+    });
   });
 }

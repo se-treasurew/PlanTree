@@ -68,6 +68,26 @@ class AppSettings {
     return Granularity.year;
   }
 
+  /// Resolves the next enabled finer time-scale view when drilling down from
+  /// [from] (`YEAR -> MONTH -> WEEK -> DAY`). Returns `null` when no finer
+  /// view is enabled so callers open the fallback period detail dialog.
+  Granularity? resolveDrillDownGranularity(Granularity from) {
+    const List<Granularity> descending = <Granularity>[
+      Granularity.year,
+      Granularity.month,
+      Granularity.week,
+      Granularity.day,
+    ];
+    final int startIndex = descending.indexOf(from) + 1;
+    for (int i = startIndex; i < descending.length; i++) {
+      final Granularity candidate = descending[i];
+      if (isGranularityVisible(candidate)) {
+        return candidate;
+      }
+    }
+    return null;
+  }
+
   static String settingKeyForGranularity(Granularity granularity) {
     return switch (granularity) {
       Granularity.day => keyDayViewEnabled,

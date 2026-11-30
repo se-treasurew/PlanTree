@@ -75,8 +75,12 @@ class YearView extends ConsumerWidget {
     Future<void> openMonth(int month, String monthKey) async {
       final DateTime anchor = DateTime(year, month, 1);
       ref.read(selectedDateProvider.notifier).selectDate(anchor);
-      if (settings.monthViewEnabled) {
-        ref.read(shellNavigationProvider.notifier).select(AppSection.month);
+      final Granularity? next =
+          settings.resolveDrillDownGranularity(Granularity.year);
+      if (next != null) {
+        ref
+            .read(shellNavigationProvider.notifier)
+            .select(AppSection.fromGranularity(next));
       } else {
         await showPeriodDetailDialog(
           context,

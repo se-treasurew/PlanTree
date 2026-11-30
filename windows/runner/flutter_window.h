@@ -5,6 +5,7 @@
 #include <flutter/encodable_value.h>
 #include <flutter/flutter_view_controller.h>
 #include <flutter/method_channel.h>
+#include <windows.h>
 
 #include <memory>
 
@@ -25,6 +26,11 @@ class FlutterWindow : public Win32Window {
   explicit FlutterWindow(const flutter::DartProject& project);
   virtual ~FlutterWindow();
 
+  // Transfers ownership of the single-instance mutex so it can be released
+  // immediately when shutdown begins, eliminating quit-then-relaunch races.
+  void SetSingleInstanceMutex(HANDLE mutex_handle);
+  void ReleaseSingleInstanceMutex();
+
  protected:
   // Win32Window:
   bool OnCreate() override;
@@ -33,6 +39,8 @@ class FlutterWindow : public Win32Window {
                          LPARAM const lparam) noexcept override;
 
  private:
+  void BringToFront();
+
   // The project to run.
   flutter::DartProject project_;
 
@@ -42,7 +50,12 @@ class FlutterWindow : public Win32Window {
   // Custom Win32 message registered to bring the existing instance to front.
   UINT activate_window_message_ = 0;
 
-  // Channel exposing the native HWND to Dart's window lifecycle adapter.
+  // Native close-to-tray & shutdown flags avoiding plugin WndProc races.
+  bool hide_on_close_ = false;
+  bool is_quitting_ = false;
+  HANDLE single_instance_mutex_ = nullptr;
+
+  // Channel bridging native HWND lifecycle commands & resume events with Dart.
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       window_host_channel_;
 };

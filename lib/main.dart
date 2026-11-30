@@ -43,15 +43,6 @@ Future<void> main(List<String> args) async {
     notificationService: notificationService,
   );
 
-  final AppSettings initialSettings = await settingsRepository.getSettings();
-  await startupLaunchService.initialize();
-  await startupLaunchService.syncIfEnabled(
-    persistedEnabled: initialSettings.launchAtStartupEnabled,
-  );
-  await notificationService.initialize(
-    onNotificationClicked: () => unawaited(lifecycleService.showAndFocusWindow()),
-  );
-
   await lifecycleService.initialize(
     startMinimized: startMinimized,
     onSystemResume: () => unawaited(reminderPollingRunner.triggerResumeScan()),
@@ -60,8 +51,6 @@ Future<void> main(List<String> args) async {
       await database.close();
     },
   );
-
-  unawaited(reminderPollingRunner.start());
 
   runApp(
     ProviderScope(
@@ -74,6 +63,47 @@ Future<void> main(List<String> args) async {
       child: const PlanTreeApp(),
     ),
   );
+
+  // Initialize non-UI OS services asynchronously after runApp so WinToast/COM
+  // or registry I/O can never block or delay first window presentation.
+  unawaited(
+    _startBackgroundServices(
+      settingsRepository: settingsRepository,
+      startupLaunchService: startupLaunchService,
+      notificationService: notificationService,
+      reminderPollingRunner: reminderPollingRunner,
+      lifecycleService: lifecycleService,
+    ),
+  );
+}
+
+Future<void> _startBackgroundServices({
+  required SettingsRepository settingsRepository,
+  required StartupLaunchService startupLaunchService,
+  required NotificationService notificationService,
+  required ReminderPollingRunner reminderPollingRunner,
+  required DesktopLifecycleService lifecycleService,
+}) async {
+  try {
+    final AppSettings initialSettings = await settingsRepository.getSettings();
+    await startupLaunchService.initialize();
+    await startupLaunchService.syncIfEnabled(
+      persistedEnabled: initialSettings.launchAtStartupEnabled,
+    );
+  } catch (_) {
+    // Non-fatal: startup sync can be retried from Settings.
+  }
+
+  try {
+    await notificationService.initialize(
+      onNotificationClicked: () =>
+          unawaited(lifecycleService.showAndFocusWindow()),
+    );
+  } catch (_) {
+    // Non-fatal: ReminderPollingRunner retries initialization on later scans.
+  }
+
+  await reminderPollingRunner.start();
 }
 
 DesktopLifecycleService _createLifecycleService() {

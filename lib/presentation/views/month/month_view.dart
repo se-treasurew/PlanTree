@@ -77,8 +77,12 @@ class MonthView extends ConsumerWidget {
 
     Future<void> openDay(DateTime date, String dayKey) async {
       ref.read(selectedDateProvider.notifier).selectDate(date);
-      if (settings.dayViewEnabled) {
-        ref.read(shellNavigationProvider.notifier).select(AppSection.day);
+      final Granularity? next =
+          settings.resolveDrillDownGranularity(Granularity.month);
+      if (next != null) {
+        ref
+            .read(shellNavigationProvider.notifier)
+            .select(AppSection.fromGranularity(next));
       } else {
         await showPeriodDetailDialog(
           context,

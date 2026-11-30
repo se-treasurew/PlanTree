@@ -24,6 +24,18 @@ HWND FindExistingPlanTreeWindow() {
   return ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", kPlanTreeWindowTitle);
 }
 
+HWND WaitForExistingPlanTreeWindow() {
+  // Retry briefly in case the primary instance is mid-OnCreate.
+  for (int attempt = 0; attempt < 10; ++attempt) {
+    HWND existing = FindExistingPlanTreeWindow();
+    if (existing != nullptr) {
+      return existing;
+    }
+    ::Sleep(50);
+  }
+  return nullptr;
+}
+
 }  // namespace
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
@@ -34,7 +46,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
       ::CreateMutexW(nullptr, TRUE, kPlanTreeMutexName);
   if (single_instance_mutex != nullptr &&
       ::GetLastError() == ERROR_ALREADY_EXISTS) {
-    HWND existing = FindExistingPlanTreeWindow();
+    HWND existing = WaitForExistingPlanTreeWindow();
     if (existing != nullptr) {
       DWORD pid = 0;
       ::GetWindowThreadProcessId(existing, &pid);
@@ -67,14 +79,12 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
   FlutterWindow window(project);
+  window.SetSingleInstanceMutex(single_instance_mutex);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1200, 780);
   if (!window.Create(kPlanTreeWindowTitle, origin, size)) {
+    window.ReleaseSingleInstanceMutex();
     ::CoUninitialize();
-    if (single_instance_mutex != nullptr) {
-      ::ReleaseMutex(single_instance_mutex);
-      ::CloseHandle(single_instance_mutex);
-    }
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);
@@ -85,10 +95,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     ::DispatchMessage(&msg);
   }
 
+  window.ReleaseSingleInstanceMutex();
   ::CoUninitialize();
-  if (single_instance_mutex != nullptr) {
-    ::ReleaseMutex(single_instance_mutex);
-    ::CloseHandle(single_instance_mutex);
-  }
   return EXIT_SUCCESS;
 }

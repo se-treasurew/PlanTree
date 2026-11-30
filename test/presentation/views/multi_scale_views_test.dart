@@ -193,9 +193,9 @@ void main() {
   });
 
   testWidgets(
-      'Month View falls back to PeriodDetailDialog when Day View is hidden',
+      'Month View drills into Week View, skips to Day View when Week hidden, and opens detail dialog when both hidden',
       (WidgetTester tester) async {
-    await pumpWorkspace(
+    final env = await pumpWorkspace(
       tester,
       seed: (
         LocalTaskRepository tasks,
@@ -229,6 +229,18 @@ void main() {
     expect(find.text('十一月里程碑'), findsOneWidget);
     expect(find.text('月底结项清单'), findsOneWidget);
 
+    // Clicking a date cell in Month View drills down cleanly to Week View!
+    await tester.tap(
+      find.byKey(const ValueKey<String>('month_cell_2026-11-30')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('2026-W49 · 11/30–12/06'), findsOneWidget);
+    expect(find.text('月底结项清单'), findsOneWidget);
+
+    // Now disable Week View too (leaving Month & Year) -> falls back to detail dialog
+    await env.settingsRepo.setViewEnabled(Granularity.week, false);
+    await tester.pumpAndSettle();
+    // Auto-switched to Month View (finest enabled)
     await tester.tap(
       find.byKey(const ValueKey<String>('month_cell_2026-11-30')),
     );
@@ -261,12 +273,35 @@ void main() {
       ),
       findsOneWidget,
     );
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('period_detail_dialog')),
+        matching: find.byIcon(Icons.close),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey<String>('period_detail_dialog')),
+      findsNothing,
+    );
+
+    // Re-enable Day View (keeping Week disabled) -> Month skips Week directly into Day View
+    await env.settingsRepo.setViewEnabled(Granularity.day, true);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('month_cell_2026-11-30')),
+        matching: find.text('30'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('2026年11月30日 · 周一'), findsOneWidget);
   });
 
   testWidgets(
-      'Year View renders 12 month cards and opens detail dialog when Month hidden',
+      'Year View drills down along Month -> Week -> Day -> PeriodDetailDialog',
       (WidgetTester tester) async {
-    await pumpWorkspace(
+    final env = await pumpWorkspace(
       tester,
       seed: (
         LocalTaskRepository tasks,
@@ -295,6 +330,18 @@ void main() {
 
     expect(find.text('2026 年度核心目标'), findsOneWidget);
     expect(find.text('十一月月度目标'), findsOneWidget);
+
+    // Month hidden & Week enabled -> clicking 2026-11 jumps to Week View (2026-W44)
+    await tester.tap(
+      find.byKey(const ValueKey<String>('year_month_card_2026-11')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('2026-W44'), findsOneWidget);
+
+    // Disable Week and Day (only Year remains) -> opens PeriodDetailDialog(MONTH)
+    await env.settingsRepo.setViewEnabled(Granularity.day, false);
+    await env.settingsRepo.setViewEnabled(Granularity.week, false);
+    await tester.pumpAndSettle();
 
     await tester.tap(
       find.byKey(const ValueKey<String>('year_month_card_2026-11')),
@@ -639,16 +686,21 @@ void main() {
     expect(find.text('纵向树'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    // Right-click graph leaf node opens context menu
+    // Right-click graph leaf node opens instant menu on a single frame (0ms)
     await tester.tap(
       find.byKey(ValueKey<String>('graph_node_${dayTask.id}')),
       buttons: kSecondaryMouseButton,
     );
-    await tester.pumpAndSettle();
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey<String>('instant_context_menu')),
+      findsOneWidget,
+    );
     expect(find.text('编辑任务'), findsOneWidget);
     expect(find.text('重新挂载父任务…'), findsOneWidget);
+    expect(find.text('删除任务'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
+    await tester.pump();
 
     // Switch to classic List view and verify list collapse toggle works too
     await tester.tap(find.byKey(const ValueKey<String>('tree_mode_list')));

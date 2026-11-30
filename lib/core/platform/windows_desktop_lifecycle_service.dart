@@ -10,8 +10,13 @@ import 'package:window_manager/window_manager.dart' as wm;
 import '../theme/app_tokens.dart';
 import 'desktop_lifecycle_service.dart';
 
-/// Windows implementation of [DesktopLifecycleService] using the locked
-/// `window_manager` (0.7.x) and `tray_manager` (0.9.x) native APIs.
+/// Windows implementation of [DesktopLifecycleService].
+///
+/// Uses `window_manager` (`nativeapi`) only for initial sizing/centering/theme,
+/// while delegating `WM_CLOSE` interception, reliable foreground activation,
+/// hide-to-tray, and clean mutex-releasing shutdown directly to the native
+/// C++ `FlutterWindow` channel (`com.plantree.app/window_host`) so third-party
+/// WndProc subclasses can never block opening or exiting.
 class WindowsDesktopLifecycleService implements DesktopLifecycleService {
   static const MethodChannel _windowHostChannel = MethodChannel(
     'com.plantree.app/window_host',
@@ -21,7 +26,6 @@ class WindowsDesktopLifecycleService implements DesktopLifecycleService {
   static const Size _minimumWindowSize = Size(900, 620);
 
   wm.Window? _window;
-  wm.ListenerId? _windowListenerId;
 
   tray.TrayIcon? _trayIcon;
   tray.Image? _trayImage;
@@ -34,6 +38,7 @@ class WindowsDesktopLifecycleService implements DesktopLifecycleService {
 
   Future<void> Function()? _onBeforeExit;
   VoidCallback? _onSystemResume;
+  Timer? _startupShowFallbackTimer;
   DesktopStartupPolicy _policy = const DesktopStartupPolicy(
     startMinimized: false,
     trayInitialized: false,
@@ -41,6 +46,7 @@ class WindowsDesktopLifecycleService implements DesktopLifecycleService {
   bool _isInitialized = false;
   bool _isTrayActive = false;
   bool _launchedMinimized = false;
+  bool _hasShownInitialWindow = false;
   bool _isExiting = false;
 
   @override
@@ -82,13 +88,37 @@ class WindowsDesktopLifecycleService implements DesktopLifecycleService {
       trayInitialized: _isTrayActive,
     );
 
-    _wireWindowCloseHandler();
+    await _setNativeHideOnClose(_policy.shouldPreventClose);
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_policy.shouldShowWindowOnStart) {
+    if (_policy.shouldShowWindowOnStart) {
+      void ensureShownOnce() {
+        if (_hasShownInitialWindow || _isExiting) {
+          return;
+        }
+        _hasShownInitialWindow = true;
+        _startupShowFallbackTimer?.cancel();
+        _startupShowFallbackTimer = null;
         unawaited(showAndFocusWindow());
       }
-    });
+
+      WidgetsBinding.instance.addPostFrameCallback((_) => ensureShownOnce());
+      // Safety net: hidden Win32 windows may pause VSync before first frame.
+      _startupShowFallbackTimer = Timer(
+        const Duration(milliseconds: 120),
+        ensureShownOnce,
+      );
+    }
+  }
+
+  Future<void> _setNativeHideOnClose(bool hideOnClose) async {
+    try {
+      await _windowHostChannel.invokeMethod<bool>(
+        'setHideOnClose',
+        hideOnClose,
+      );
+    } catch (_) {
+      // Non-fatal fallback if host channel is absent.
+    }
   }
 
   Future<wm.Window?> _resolveHostWindow() async {
@@ -172,7 +202,7 @@ class WindowsDesktopLifecycleService implements DesktopLifecycleService {
 
       _showItemListenerId = showItem.addListener((tray.MenuEvent event) {
         if (event is tray.MenuItemClickedEvent) {
-          unawaited(showAndFocusWindow());
+          Timer.run(() => unawaited(showAndFocusWindow()));
         }
       });
       _exitItemListenerId = exitItem.addListener((tray.MenuEvent event) {
@@ -194,7 +224,7 @@ class WindowsDesktopLifecycleService implements DesktopLifecycleService {
         switch (event) {
           case tray.TrayIconClickedEvent():
           case tray.TrayIconDoubleClickedEvent():
-            unawaited(showAndFocusWindow());
+            Timer.run(() => unawaited(showAndFocusWindow()));
           case tray.TrayIconRightClickedEvent():
             break;
         }
@@ -212,26 +242,22 @@ class WindowsDesktopLifecycleService implements DesktopLifecycleService {
     }
   }
 
-  void _wireWindowCloseHandler() {
-    final wm.Window? window = _window;
-    if (window == null || _windowListenerId != null) {
-      return;
-    }
-    _windowListenerId = window.addListener((wm.WindowEvent event) {
-      if (event is wm.WindowCloseRequestedEvent) {
-        if (_isExiting) {
-          return;
-        }
-        if (_policy.shouldPreventClose) {
-          event.request.cancel();
-          window.hide();
-        }
-      }
-    });
-  }
-
   @override
   Future<void> showAndFocusWindow() async {
+    if (_isExiting) {
+      return;
+    }
+    try {
+      final bool? ok = await _windowHostChannel.invokeMethod<bool>(
+        'showAndFocus',
+      );
+      if (ok == true) {
+        return;
+      }
+    } catch (_) {
+      // Fall back to window_manager wrapper below.
+    }
+
     final wm.Window? window = _window ?? await _resolveHostWindow();
     if (window == null) {
       return;
@@ -246,8 +272,18 @@ class WindowsDesktopLifecycleService implements DesktopLifecycleService {
 
   @override
   Future<void> hideToTray() async {
-    if (!_isTrayActive) {
+    if (!_isTrayActive || _isExiting) {
       return;
+    }
+    try {
+      final bool? ok = await _windowHostChannel.invokeMethod<bool>(
+        'hideToTray',
+      );
+      if (ok == true) {
+        return;
+      }
+    } catch (_) {
+      // Fallback below.
     }
     _window?.hide();
   }
@@ -258,38 +294,53 @@ class WindowsDesktopLifecycleService implements DesktopLifecycleService {
       return;
     }
     _isExiting = true;
+    _startupShowFallbackTimer?.cancel();
+    _startupShowFallbackTimer = null;
+
+    // Hard watchdog guarantees shutdown can never hang indefinitely.
+    Timer(const Duration(milliseconds: 2200), () => exit(0));
 
     try {
-      await _onBeforeExit?.call();
+      await _onBeforeExit
+          ?.call()
+          .timeout(const Duration(milliseconds: 1500));
     } catch (_) {
-      // Proceed with clean shutdown even if a cleanup hook throws.
+      // Proceed with clean shutdown even if a cleanup hook stalls or throws.
     }
 
     _windowHostChannel.setMethodCallHandler(null);
-    _disposeTray();
-    _removeWindowListener();
+    try {
+      _disposeTray();
+    } catch (_) {
+      // Never let tray cleanup abort application exit.
+    }
 
-    final bool closed = _window?.close() ?? false;
-    if (!closed) {
+    bool nativeQuitSent = false;
+    try {
+      nativeQuitSent = (await _windowHostChannel
+              .invokeMethod<bool>('quitApplication')
+              .timeout(const Duration(milliseconds: 400))) ??
+          false;
+    } catch (_) {
+      nativeQuitSent = false;
+    }
+
+    if (!nativeQuitSent) {
       exit(0);
     }
+
+    // Secondary safeguard in case any background isolate delays process exit.
+    Timer(const Duration(milliseconds: 350), () => exit(0));
   }
 
   @override
   Future<void> dispose() async {
+    _startupShowFallbackTimer?.cancel();
+    _startupShowFallbackTimer = null;
     _windowHostChannel.setMethodCallHandler(null);
     _disposeTray();
-    _removeWindowListener();
     _window?.dispose();
     _window = null;
-  }
-
-  void _removeWindowListener() {
-    final wm.ListenerId? id = _windowListenerId;
-    if (id != null) {
-      _window?.removeListener(id);
-      _windowListenerId = null;
-    }
   }
 
   void _disposeTray() {

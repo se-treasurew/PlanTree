@@ -10,7 +10,52 @@
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
 
-FlutterWindow::~FlutterWindow() {}
+FlutterWindow::~FlutterWindow() {
+  ReleaseSingleInstanceMutex();
+}
+
+void FlutterWindow::SetSingleInstanceMutex(HANDLE mutex_handle) {
+  single_instance_mutex_ = mutex_handle;
+}
+
+void FlutterWindow::ReleaseSingleInstanceMutex() {
+  if (single_instance_mutex_ != nullptr) {
+    ::ReleaseMutex(single_instance_mutex_);
+    ::CloseHandle(single_instance_mutex_);
+    single_instance_mutex_ = nullptr;
+  }
+}
+
+void FlutterWindow::BringToFront() {
+  HWND hwnd = GetHandle();
+  if (hwnd == nullptr || !::IsWindow(hwnd)) {
+    return;
+  }
+  if (::IsIconic(hwnd)) {
+    ::ShowWindow(hwnd, SW_RESTORE);
+  } else {
+    ::ShowWindow(hwnd, SW_SHOWNORMAL);
+  }
+
+  HWND foreground = ::GetForegroundWindow();
+  DWORD fg_tid =
+      foreground != nullptr ? ::GetWindowThreadProcessId(foreground, nullptr) : 0;
+  DWORD cur_tid = ::GetCurrentThreadId();
+  bool attached = false;
+  if (fg_tid != 0 && fg_tid != cur_tid) {
+    attached = ::AttachThreadInput(cur_tid, fg_tid, TRUE) != 0;
+  }
+  ::BringWindowToTop(hwnd);
+  ::SetForegroundWindow(hwnd);
+  ::SetActiveWindow(hwnd);
+  if (attached) {
+    ::AttachThreadInput(cur_tid, fg_tid, FALSE);
+  }
+
+  if (flutter_controller_) {
+    flutter_controller_->ForceRedraw();
+  }
+}
 
 bool FlutterWindow::OnCreate() {
   if (!Win32Window::OnCreate()) {
@@ -46,10 +91,47 @@ bool FlutterWindow::OnCreate() {
       [this](const flutter::MethodCall<flutter::EncodableValue>& call,
              std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
                  result) {
-        if (call.method_name() == "getWindowHandle") {
+        const std::string& method = call.method_name();
+        if (method == "getWindowHandle") {
           const auto handle =
               static_cast<int64_t>(reinterpret_cast<intptr_t>(GetHandle()));
           result->Success(flutter::EncodableValue(handle));
+          return;
+        }
+        if (method == "setHideOnClose") {
+          if (call.arguments() != nullptr &&
+              std::holds_alternative<bool>(*call.arguments())) {
+            hide_on_close_ = std::get<bool>(*call.arguments());
+          }
+          result->Success(flutter::EncodableValue(true));
+          return;
+        }
+        if (method == "showAndFocus") {
+          BringToFront();
+          result->Success(flutter::EncodableValue(true));
+          return;
+        }
+        if (method == "hideToTray") {
+          if (GetHandle() != nullptr) {
+            ::ShowWindow(GetHandle(), SW_HIDE);
+          }
+          result->Success(flutter::EncodableValue(true));
+          return;
+        }
+        if (method == "quitApplication") {
+          is_quitting_ = true;
+          hide_on_close_ = false;
+          HWND hwnd = GetHandle();
+          if (hwnd != nullptr) {
+            ::RemovePropW(hwnd, kPlanTreeWindowPropName);
+          }
+          ReleaseSingleInstanceMutex();
+          result->Success(flutter::EncodableValue(true));
+          if (hwnd != nullptr && ::IsWindow(hwnd)) {
+            ::PostMessageW(hwnd, WM_CLOSE, 0, 0);
+          } else {
+            ::PostQuitMessage(0);
+          }
           return;
         }
         result->NotImplemented();
@@ -64,10 +146,12 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  is_quitting_ = true;
   window_host_channel_.reset();
   if (GetHandle() != nullptr) {
     ::RemovePropW(GetHandle(), kPlanTreeWindowPropName);
   }
+  ReleaseSingleInstanceMutex();
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -80,11 +164,25 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
   if (activate_window_message_ != 0 && message == activate_window_message_) {
-    ::ShowWindow(hwnd, SW_SHOW);
-    if (::IsIconic(hwnd)) {
-      ::ShowWindow(hwnd, SW_RESTORE);
+    if (!is_quitting_) {
+      BringToFront();
     }
-    ::SetForegroundWindow(hwnd);
+    return 0;
+  }
+
+  // Handle WM_CLOSE natively before plugins so close-to-tray and explicit exit
+  // are deterministic and never fight third-party WndProc subclasses.
+  if (message == WM_CLOSE) {
+    if (hide_on_close_ && !is_quitting_) {
+      ::ShowWindow(hwnd, SW_HIDE);
+      return 0;
+    }
+    is_quitting_ = true;
+    if (hwnd != nullptr) {
+      ::RemovePropW(hwnd, kPlanTreeWindowPropName);
+    }
+    ReleaseSingleInstanceMutex();
+    ::DestroyWindow(hwnd);
     return 0;
   }
 
