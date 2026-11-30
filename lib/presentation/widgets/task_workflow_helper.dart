@@ -3,10 +3,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../domain/models/granularity.dart';
 import '../../domain/models/task_item.dart';
+import '../../domain/models/task_status.dart';
 import '../../domain/repositories/task_repository.dart';
 import '../providers/day_view_providers.dart';
 import 'period_picker_dialog.dart';
 import 'task_action_dialogs.dart';
+import 'task_context_menu.dart';
 import 'task_editor_dialog.dart';
 
 /// Shared UI workflow helpers for creating, editing, deferring, copying, and
@@ -162,6 +164,43 @@ class TaskWorkflowHelper {
     await runAction(
       () => _actions.copyTaskToPeriod(task.id, target),
       successMessage: '已复制至 $target',
+    );
+  }
+
+  /// Builds a standard full set of right-click context-menu callbacks for
+  /// [task] across Week, Month, Year, and Tree views.
+  TaskContextMenuCallbacks buildMenuCallbacks(
+    TaskItem task, {
+    VoidCallback? onOpenTree,
+    VoidCallback? onReparent,
+    bool? isSubtreeCollapsed,
+    VoidCallback? onToggleSubtree,
+  }) {
+    final String nextPeriod = task.granularity.shiftPeriodKey(task.periodKey, 1);
+    return TaskContextMenuCallbacks(
+      isSubtreeCollapsed: isSubtreeCollapsed,
+      onToggleSubtree: onToggleSubtree,
+      onToggleDone: () => runAction(() => _actions.toggleDone(task)),
+      onEdit: () => openEditDialog(task),
+      onOpenTree: onOpenTree,
+      onReparent: onReparent,
+      onUnschedule: task.isScheduled
+          ? () => runAction(
+                () => _actions.unscheduleTask(task.id),
+                successMessage: '已取消排期',
+              )
+          : null,
+      onDeferNext: () =>
+          runAction(() => _actions.deferTask(task.id, nextPeriod)),
+      onDeferPick: () => handleDeferPick(task),
+      onCopyNext: () => runAction(
+        () => _actions.copyTaskToPeriod(task.id, nextPeriod),
+        successMessage: '已复制至 $nextPeriod',
+      ),
+      onCopyPick: () => handleCopyPick(task),
+      onChangeStatus: (TaskStatus s) =>
+          runAction(() => _actions.setStatus(task.id, s)),
+      onDelete: () => handleSafeDelete(task),
     );
   }
 }

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/task_item.dart';
+import '../../widgets/task_context_menu.dart';
 import '../../widgets/task_tile_parts.dart';
 
 /// Single month summary card inside the 4×3 Year View grid.
@@ -18,6 +19,7 @@ class YearMonthCard extends StatefulWidget {
     required this.onToggleDone,
     required this.onEdit,
     required this.onOpenTree,
+    this.menuCallbacksBuilder,
   });
 
   final int month;
@@ -29,6 +31,7 @@ class YearMonthCard extends StatefulWidget {
   final ValueChanged<TaskItem> onToggleDone;
   final ValueChanged<TaskItem> onEdit;
   final ValueChanged<TaskItem> onOpenTree;
+  final TaskContextMenuCallbacks Function(TaskItem task)? menuCallbacksBuilder;
 
   @override
   State<YearMonthCard> createState() => _YearMonthCardState();
@@ -140,47 +143,63 @@ class _YearMonthCardState extends State<YearMonthCard> {
                       for (final TaskItem task in visibleTasks)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 4),
-                          child: Row(
-                            children: <Widget>[
-                              TaskStatusCheckbox(
-                                status: task.status,
-                                onTap: () => widget.onToggleDone(task),
-                              ),
-                              SizedBox(width: tokens.space2),
-                              Expanded(
-                                child: GestureDetector(
-                                  behavior: HitTestBehavior.opaque,
-                                  onTap: () => widget.onEdit(task),
-                                  child: Text(
-                                    task.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: textTheme.bodySmall?.copyWith(
-                                      color: (task.isDone || task.isCancelled)
-                                          ? tokens.textMuted
-                                          : tokens.textPrimary,
-                                      decoration:
-                                          (task.isDone || task.isCancelled)
-                                              ? TextDecoration.lineThrough
-                                              : TextDecoration.none,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onSecondaryTapUp:
+                                widget.menuCallbacksBuilder == null
+                                    ? null
+                                    : (TapUpDetails details) {
+                                        showTaskContextMenu(
+                                          context: context,
+                                          globalPosition:
+                                              details.globalPosition,
+                                          task: task,
+                                          callbacks: widget
+                                              .menuCallbacksBuilder!(task),
+                                        );
+                                      },
+                            child: Row(
+                              children: <Widget>[
+                                TaskStatusCheckbox(
+                                  status: task.status,
+                                  onTap: () => widget.onToggleDone(task),
+                                ),
+                                SizedBox(width: tokens.space2),
+                                Expanded(
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () => widget.onEdit(task),
+                                    child: Text(
+                                      task.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: textTheme.bodySmall?.copyWith(
+                                        color: (task.isDone || task.isCancelled)
+                                            ? tokens.textMuted
+                                            : tokens.textPrimary,
+                                        decoration:
+                                            (task.isDone || task.isCancelled)
+                                                ? TextDecoration.lineThrough
+                                                : TextDecoration.none,
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                              SizedBox(width: tokens.space1),
-                              GestureDetector(
-                                key: ValueKey<String>(
-                                  'year_month_task_tree_${task.id}',
+                                SizedBox(width: tokens.space1),
+                                GestureDetector(
+                                  key: ValueKey<String>(
+                                    'year_month_task_tree_${task.id}',
+                                  ),
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: () => widget.onOpenTree(task),
+                                  child: Icon(
+                                    Icons.account_tree_outlined,
+                                    size: 12,
+                                    color: tokens.textMuted,
+                                  ),
                                 ),
-                                behavior: HitTestBehavior.opaque,
-                                onTap: () => widget.onOpenTree(task),
-                                child: Icon(
-                                  Icons.account_tree_outlined,
-                                  size: 12,
-                                  color: tokens.textMuted,
-                                ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       if (overflowCount > 0)

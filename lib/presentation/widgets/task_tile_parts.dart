@@ -2,20 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
-import '../../domain/models/granularity.dart';
 import '../../domain/models/task_item.dart';
 import '../../domain/models/task_status.dart';
 import 'period_formatters.dart';
-
-enum TaskMenuAction {
-  edit,
-  deferNext,
-  deferPick,
-  copyNext,
-  copyPick,
-  toggleCancel,
-  delete,
-}
 
 /// Crisp 4px-radius status checkbox atom for tasks.
 class TaskStatusCheckbox extends StatelessWidget {
@@ -130,80 +119,6 @@ class TaskMetaBadges extends StatelessWidget {
         runSpacing: tokens.space1,
         children: badges,
       ),
-    );
-  }
-}
-
-/// Flat 1px-bordered popup menu button for task row actions.
-class TaskTileMenuButton extends StatelessWidget {
-  const TaskTileMenuButton({
-    super.key,
-    required this.task,
-    required this.emphasized,
-    required this.onSelected,
-  });
-
-  final TaskItem task;
-  final bool emphasized;
-  final ValueChanged<TaskMenuAction> onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    final AppTokens tokens = context.tokens;
-    final TextTheme textTheme = Theme.of(context).textTheme;
-    final String nextLabel =
-        task.granularity == Granularity.day ? '明天' : '下一周期';
-
-    return PopupMenuButton<TaskMenuAction>(
-      tooltip: '更多操作',
-      elevation: 0,
-      color: tokens.bgSurface,
-      surfaceTintColor: tokens.bgSurface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(tokens.radiusLg),
-        side: BorderSide(color: tokens.borderSubtle, width: tokens.borderWidth),
-      ),
-      padding: EdgeInsets.zero,
-      icon: Icon(
-        Icons.more_horiz,
-        size: 16,
-        color: emphasized ? tokens.textPrimary : tokens.textMuted,
-      ),
-      onSelected: onSelected,
-      itemBuilder: (BuildContext _) => <PopupMenuEntry<TaskMenuAction>>[
-        const PopupMenuItem<TaskMenuAction>(
-          value: TaskMenuAction.edit,
-          child: Text('编辑任务'),
-        ),
-        PopupMenuItem<TaskMenuAction>(
-          value: TaskMenuAction.deferNext,
-          child: Text('顺延至$nextLabel'),
-        ),
-        const PopupMenuItem<TaskMenuAction>(
-          value: TaskMenuAction.deferPick,
-          child: Text('顺延至指定周期…'),
-        ),
-        PopupMenuItem<TaskMenuAction>(
-          value: TaskMenuAction.copyNext,
-          child: Text('复制至$nextLabel'),
-        ),
-        const PopupMenuItem<TaskMenuAction>(
-          value: TaskMenuAction.copyPick,
-          child: Text('复制至指定周期…'),
-        ),
-        PopupMenuItem<TaskMenuAction>(
-          value: TaskMenuAction.toggleCancel,
-          child: Text(task.isCancelled ? '恢复为待办' : '取消任务'),
-        ),
-        const PopupMenuDivider(height: 1),
-        PopupMenuItem<TaskMenuAction>(
-          value: TaskMenuAction.delete,
-          child: Text(
-            '删除任务',
-            style: textTheme.bodyMedium?.copyWith(color: tokens.semanticOverdue),
-          ),
-        ),
-      ],
     );
   }
 }

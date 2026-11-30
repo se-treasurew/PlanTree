@@ -128,6 +128,10 @@ class YearView extends ConsumerWidget {
             onEdit: workflow.openEditDialog,
             onOpenTree: openTree,
             onDelete: workflow.handleSafeDelete,
+            menuCallbacksBuilder: (TaskItem task) => workflow.buildMenuCallbacks(
+              task,
+              onOpenTree: () => openTree(task),
+            ),
           ),
           Expanded(
             child: LayoutBuilder(
@@ -162,6 +166,11 @@ class YearView extends ConsumerWidget {
                           workflow.runAction(() => actions.toggleDone(task)),
                       onEdit: workflow.openEditDialog,
                       onOpenTree: openTree,
+                      menuCallbacksBuilder: (TaskItem task) =>
+                          workflow.buildMenuCallbacks(
+                        task,
+                        onOpenTree: () => openTree(task),
+                      ),
                     );
                   },
                 );

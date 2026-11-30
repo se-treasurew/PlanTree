@@ -4,6 +4,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/task_item.dart';
 import '../../widgets/period_formatters.dart';
+import '../../widgets/task_context_menu.dart';
 import 'week_task_card.dart';
 
 /// Single day column inside the Monday–Sunday 7-column Week View board.
@@ -22,6 +23,7 @@ class WeekDayColumn extends StatefulWidget {
     required this.onToggleDone,
     required this.onEdit,
     required this.onOpenTree,
+    this.menuCallbacksBuilder,
   });
 
   final DateTime date;
@@ -36,6 +38,7 @@ class WeekDayColumn extends StatefulWidget {
   final ValueChanged<TaskItem> onToggleDone;
   final ValueChanged<TaskItem> onEdit;
   final ValueChanged<TaskItem> onOpenTree;
+  final TaskContextMenuCallbacks Function(TaskItem task)? menuCallbacksBuilder;
 
   @override
   State<WeekDayColumn> createState() => _WeekDayColumnState();
@@ -167,6 +170,7 @@ class _WeekDayColumnState extends State<WeekDayColumn> {
                         onToggleDone: () => widget.onToggleDone(task),
                         onEdit: () => widget.onEdit(task),
                         onOpenTree: () => widget.onOpenTree(task),
+                        menuCallbacks: widget.menuCallbacksBuilder?.call(task),
                       );
                     },
                   ),

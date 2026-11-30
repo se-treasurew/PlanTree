@@ -194,6 +194,12 @@ class _PeriodDetailDialogState extends ConsumerState<_PeriodDetailDialog> {
                             onChangeStatus: (TaskStatus s) => workflow
                                 .runAction(() => actions.setStatus(task.id, s)),
                             onDelete: () => workflow.handleSafeDelete(task),
+                            onUnschedule: task.isScheduled
+                                ? () => workflow.runAction(
+                                      () => actions.unscheduleTask(task.id),
+                                      successMessage: '已取消排期',
+                                    )
+                                : null,
                             onOpenTree: () {
                               Navigator.of(context).pop();
                               ref

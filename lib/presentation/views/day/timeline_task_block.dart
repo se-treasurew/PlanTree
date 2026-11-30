@@ -6,11 +6,14 @@ import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/task_item.dart';
 import '../../../domain/services/timeline_layout_service.dart';
 import '../../widgets/period_formatters.dart';
+import '../../widgets/task_context_menu.dart';
+import '../../widgets/task_drag_data.dart';
 
 /// Single positioned scheduled task block on [DayTimelinePane].
 ///
-/// Supports clicking to edit, dragging to move or unschedule back to the
-/// center list, and dragging the top/bottom 6px handles to resize in 15m steps.
+/// Supports clicking to edit, right-clicking for full context menu (including
+/// unscheduling), dragging to move or unschedule back to the center list, and
+/// dragging the top/bottom 6px handles to resize in 15m steps.
 class TimelineTaskBlock extends StatefulWidget {
   const TimelineTaskBlock({
     super.key,
@@ -23,6 +26,7 @@ class TimelineTaskBlock extends StatefulWidget {
     required this.onResizePreview,
     required this.onResizeCommit,
     this.onOpenTree,
+    this.menuCallbacks,
   });
 
   final TaskItem task;
@@ -34,6 +38,7 @@ class TimelineTaskBlock extends StatefulWidget {
   final ValueChanged<TimelineSlotRange?> onResizePreview;
   final ValueChanged<TimelineSlotRange> onResizeCommit;
   final VoidCallback? onOpenTree;
+  final TaskContextMenuCallbacks? menuCallbacks;
 
   @override
   State<TimelineTaskBlock> createState() => _TimelineTaskBlockState();
@@ -144,8 +149,8 @@ class _TimelineTaskBlockState extends State<TimelineTaskBlock> {
     return Stack(
       fit: StackFit.expand,
       children: <Widget>[
-        Draggable<TaskItem>(
-          data: task,
+        Draggable<TaskDragData>(
+          data: TaskDragData(task: task, fromTimeline: true),
           dragAnchorStrategy: pointerDragAnchorStrategy,
           feedback: Material(
             type: MaterialType.transparency,
@@ -178,6 +183,19 @@ class _TimelineTaskBlockState extends State<TimelineTaskBlock> {
             behavior: HitTestBehavior.opaque,
             onTap: widget.onTap,
             onDoubleTap: widget.onToggleDone,
+            onSecondaryTapUp: (TapUpDetails details) {
+              showTaskContextMenu(
+                context: context,
+                globalPosition: details.globalPosition,
+                task: task,
+                callbacks: widget.menuCallbacks ??
+                    TaskContextMenuCallbacks(
+                      onToggleDone: widget.onToggleDone,
+                      onEdit: widget.onTap,
+                      onOpenTree: widget.onOpenTree,
+                    ),
+              );
+            },
             child: blockCard,
           ),
         ),

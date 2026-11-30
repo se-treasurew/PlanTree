@@ -10,8 +10,17 @@ import '../../domain/models/domain_exception.dart';
 import '../../domain/models/granularity.dart';
 import '../../domain/models/task_item.dart';
 import '../../domain/models/task_tree_node.dart';
+import '../../domain/services/tree_graph_layout_service.dart';
 import 'day_view_providers.dart';
 import 'repository_providers.dart';
+
+enum TreeOverviewMode {
+  graph('树形图'),
+  list('列表');
+
+  const TreeOverviewMode(this.label);
+  final String label;
+}
 
 enum TreeOverviewFilter {
   all('全部节点'),
@@ -58,6 +67,64 @@ class TreeOverviewFilterNotifier extends Notifier<TreeOverviewFilter> {
 final treeOverviewFilterProvider =
     NotifierProvider<TreeOverviewFilterNotifier, TreeOverviewFilter>(
   TreeOverviewFilterNotifier.new,
+);
+
+class TreeOverviewModeNotifier extends Notifier<TreeOverviewMode> {
+  @override
+  TreeOverviewMode build() => TreeOverviewMode.graph;
+
+  void select(TreeOverviewMode mode) => state = mode;
+}
+
+final treeOverviewModeProvider =
+    NotifierProvider<TreeOverviewModeNotifier, TreeOverviewMode>(
+  TreeOverviewModeNotifier.new,
+);
+
+class TreeGraphOrientationNotifier extends Notifier<TreeGraphOrientation> {
+  @override
+  TreeGraphOrientation build() => TreeGraphOrientation.horizontal;
+
+  void toggle() {
+    state = state == TreeGraphOrientation.horizontal
+        ? TreeGraphOrientation.vertical
+        : TreeGraphOrientation.horizontal;
+  }
+
+  void select(TreeGraphOrientation orientation) => state = orientation;
+}
+
+final treeGraphOrientationProvider =
+    NotifierProvider<TreeGraphOrientationNotifier, TreeGraphOrientation>(
+  TreeGraphOrientationNotifier.new,
+);
+
+class CollapsedTreeNodeIdsNotifier extends Notifier<Set<String>> {
+  @override
+  Set<String> build() => const <String>{};
+
+  void toggle(String taskId) {
+    final Set<String> next = Set<String>.of(state);
+    if (!next.remove(taskId)) {
+      next.add(taskId);
+    }
+    state = Set<String>.unmodifiable(next);
+  }
+
+  void expandAll() => state = const <String>{};
+
+  void collapseAll(Iterable<String> parentIds) {
+    state = Set<String>.unmodifiable(parentIds);
+  }
+}
+
+final collapsedTreeNodeIdsProvider =
+    NotifierProvider<CollapsedTreeNodeIdsNotifier, Set<String>>(
+  CollapsedTreeNodeIdsNotifier.new,
+);
+
+final treeGraphLayoutServiceProvider = Provider<TreeGraphLayoutService>(
+  (Ref ref) => const TreeGraphLayoutService(),
 );
 
 final backupFileServiceProvider = Provider<BackupFileService>(

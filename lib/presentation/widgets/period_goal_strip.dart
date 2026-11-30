@@ -4,6 +4,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../domain/models/task_item.dart';
 import 'linear_surface_button.dart';
+import 'task_context_menu.dart';
 import 'task_tile_parts.dart';
 
 /// Compact upper-goal strip shared by Week (`WEEK`), Month (`MONTH`), and
@@ -19,6 +20,7 @@ class PeriodGoalStrip extends StatelessWidget {
     required this.onEdit,
     required this.onOpenTree,
     required this.onDelete,
+    this.menuCallbacksBuilder,
   });
 
   final String title;
@@ -29,6 +31,7 @@ class PeriodGoalStrip extends StatelessWidget {
   final ValueChanged<TaskItem> onEdit;
   final ValueChanged<TaskItem> onOpenTree;
   final ValueChanged<TaskItem> onDelete;
+  final TaskContextMenuCallbacks Function(TaskItem task)? menuCallbacksBuilder;
 
   @override
   Widget build(BuildContext context) {
@@ -90,6 +93,7 @@ class PeriodGoalStrip extends StatelessWidget {
                         onEdit: () => onEdit(task),
                         onOpenTree: () => onOpenTree(task),
                         onDelete: () => onDelete(task),
+                        menuCallbacks: menuCallbacksBuilder?.call(task),
                       ),
                     )
                     .toList(),
@@ -108,6 +112,7 @@ class _GoalChip extends StatefulWidget {
     required this.onEdit,
     required this.onOpenTree,
     required this.onDelete,
+    this.menuCallbacks,
   });
 
   final TaskItem task;
@@ -115,6 +120,7 @@ class _GoalChip extends StatefulWidget {
   final VoidCallback onEdit;
   final VoidCallback onOpenTree;
   final VoidCallback onDelete;
+  final TaskContextMenuCallbacks? menuCallbacks;
 
   @override
   State<_GoalChip> createState() => _GoalChipState();
@@ -132,7 +138,23 @@ class _GoalChipState extends State<_GoalChip> {
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
-      child: AnimatedContainer(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onSecondaryTapUp: (TapUpDetails details) {
+          showTaskContextMenu(
+            context: context,
+            globalPosition: details.globalPosition,
+            task: task,
+            callbacks: widget.menuCallbacks ??
+                TaskContextMenuCallbacks(
+                  onToggleDone: widget.onToggleDone,
+                  onEdit: widget.onEdit,
+                  onOpenTree: widget.onOpenTree,
+                  onDelete: widget.onDelete,
+                ),
+          );
+        },
+        child: AnimatedContainer(
         duration: tokens.hoverDuration,
         constraints: const BoxConstraints(maxWidth: 280),
         padding: EdgeInsets.symmetric(horizontal: tokens.space2, vertical: 5),
@@ -197,6 +219,7 @@ class _GoalChipState extends State<_GoalChip> {
               ),
             ],
           ],
+        ),
         ),
       ),
     );

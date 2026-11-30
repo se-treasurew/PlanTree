@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart' show DatabaseConnection, driftRuntimeOptions;
 import 'package:drift/native.dart';
+import 'package:flutter/gestures.dart' show kSecondaryMouseButton;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -571,5 +572,97 @@ void main() {
 
     expect(find.textContaining('注册表写入被拒绝'), findsOneWidget);
     expect((await env.settingsRepo.getSettings()).launchAtStartupEnabled, isTrue);
+  });
+
+  testWidgets(
+      'Tree Overview switches between visual Tree Graph (click-to-collapse + orientation) and List view with right-click menus',
+      (WidgetTester tester) async {
+    late TaskItem yearTask;
+    late TaskItem monthTask;
+    late TaskItem dayTask;
+
+    await pumpWorkspace(
+      tester,
+      seed: (LocalTaskRepository tasks, LocalSettingsRepository _) async {
+        yearTask = await tasks.createTask(
+          const CreateTaskInput(
+            title: '2026 年度规划根',
+            granularity: Granularity.year,
+            periodKey: '2026',
+          ),
+        );
+        monthTask = await tasks.createTask(
+          CreateTaskInput(
+            title: '十一月目标节点',
+            granularity: Granularity.month,
+            periodKey: '2026-11',
+            parentId: yearTask.id,
+          ),
+        );
+        dayTask = await tasks.createTask(
+          CreateTaskInput(
+            title: '当日叶子任务',
+            granularity: Granularity.day,
+            periodKey: '2026-11-30',
+            parentId: monthTask.id,
+          ),
+        );
+      },
+    );
+
+    // Open Tree Overview -> defaults to visual Tree Graph mode
+    await tester.tap(find.byKey(const ValueKey<String>('nav_tree')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey<String>('tree_graph_canvas')), findsOneWidget);
+    expect(find.byKey(ValueKey<String>('graph_node_${yearTask.id}')), findsOneWidget);
+    expect(find.byKey(ValueKey<String>('graph_node_${monthTask.id}')), findsOneWidget);
+    expect(find.byKey(ValueKey<String>('graph_node_${dayTask.id}')), findsOneWidget);
+
+    // Clicking parent node collapses its entire subtree & shows +2 badge
+    await tester.tap(find.byKey(ValueKey<String>('graph_node_${yearTask.id}')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(ValueKey<String>('graph_node_${monthTask.id}')), findsNothing);
+    expect(find.byKey(ValueKey<String>('graph_node_${dayTask.id}')), findsNothing);
+    expect(find.text('+2'), findsOneWidget);
+
+    // Clicking parent node again re-expands its subtree
+    await tester.tap(find.byKey(ValueKey<String>('graph_node_${yearTask.id}')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(ValueKey<String>('graph_node_${dayTask.id}')), findsOneWidget);
+
+    // Toggle horizontal -> vertical orientation cleanly
+    expect(find.text('横向树'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey<String>('tree_orientation_toggle')));
+    await tester.pumpAndSettle();
+    expect(find.text('纵向树'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Right-click graph leaf node opens context menu
+    await tester.tap(
+      find.byKey(ValueKey<String>('graph_node_${dayTask.id}')),
+      buttons: kSecondaryMouseButton,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('编辑任务'), findsOneWidget);
+    expect(find.text('重新挂载父任务…'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+
+    // Switch to classic List view and verify list collapse toggle works too
+    await tester.tap(find.byKey(const ValueKey<String>('tree_mode_list')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey<String>('tree_list_view')), findsOneWidget);
+    expect(find.byKey(ValueKey<String>('overview_node_${dayTask.id}')), findsOneWidget);
+
+    await tester.tap(find.byKey(ValueKey<String>('list_node_toggle_${yearTask.id}')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(ValueKey<String>('overview_node_${dayTask.id}')), findsNothing);
+
+    // Switch back to visual Tree Graph mode
+    await tester.tap(find.byKey(const ValueKey<String>('tree_mode_graph')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey<String>('tree_graph_canvas')), findsOneWidget);
   });
 }

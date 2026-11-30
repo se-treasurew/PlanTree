@@ -1,0 +1,375 @@
+import 'dart:math' as math;
+
+import '../models/task_tree_node.dart';
+
+/// Visual layout direction for the interactive goal tree graph.
+enum TreeGraphOrientation {
+  /// Left-to-right mind-map style (`YEAR -> MONTH -> WEEK -> DAY`).
+  horizontal('横向树'),
+
+  /// Top-to-bottom classic org/tree chart.
+  vertical('纵向树');
+
+  const TreeGraphOrientation(this.label);
+
+  final String label;
+}
+
+/// Positioned node rectangle produced by [TreeGraphLayoutService].
+class TreeGraphNodeLayout {
+  const TreeGraphNodeLayout({
+    required this.node,
+    required this.x,
+    required this.y,
+    required this.width,
+    required this.height,
+    required this.depth,
+    required this.hasChildren,
+    required this.isCollapsed,
+    required this.hiddenDescendantCount,
+  });
+
+  final TaskTreeNode node;
+  final double x;
+  final double y;
+  final double width;
+  final double height;
+  final int depth;
+  final bool hasChildren;
+  final bool isCollapsed;
+  final int hiddenDescendantCount;
+}
+
+/// Directed connector edge between a parent node port and a visible child port.
+class TreeGraphEdgeLayout {
+  const TreeGraphEdgeLayout({
+    required this.fromTaskId,
+    required this.toTaskId,
+    required this.fromX,
+    required this.fromY,
+    required this.toX,
+    required this.toY,
+  });
+
+  final String fromTaskId;
+  final String toTaskId;
+  final double fromX;
+  final double fromY;
+  final double toX;
+  final double toY;
+}
+
+/// Complete computed coordinates and canvas extents for a forest of trees.
+class TreeGraphLayoutResult {
+  const TreeGraphLayoutResult({
+    required this.nodes,
+    required this.edges,
+    required this.canvasWidth,
+    required this.canvasHeight,
+    required this.orientation,
+  });
+
+  final List<TreeGraphNodeLayout> nodes;
+  final List<TreeGraphEdgeLayout> edges;
+  final double canvasWidth;
+  final double canvasHeight;
+  final TreeGraphOrientation orientation;
+}
+
+/// Pure-Dart deterministic recursive subtree layout engine.
+///
+/// Guarantees zero node overlaps across arbitrarily deep multi-root forests in
+/// both horizontal (left-to-right) and vertical (top-to-bottom) orientations,
+/// while accurately honoring collapsed subtrees and reporting hidden descendant
+/// counts.
+class TreeGraphLayoutService {
+  const TreeGraphLayoutService({
+    this.nodeWidth = 228.0,
+    this.nodeHeight = 68.0,
+    this.horizontalLevelGap = 56.0,
+    this.horizontalSiblingGap = 14.0,
+    this.horizontalTreeGap = 32.0,
+    this.verticalLevelGap = 52.0,
+    this.verticalSiblingGap = 18.0,
+    this.verticalTreeGap = 40.0,
+    this.canvasPadding = 32.0,
+  });
+
+  final double nodeWidth;
+  final double nodeHeight;
+  final double horizontalLevelGap;
+  final double horizontalSiblingGap;
+  final double horizontalTreeGap;
+  final double verticalLevelGap;
+  final double verticalSiblingGap;
+  final double verticalTreeGap;
+  final double canvasPadding;
+
+  TreeGraphLayoutResult layoutForest({
+    required List<TaskTreeNode> forest,
+    required Set<String> collapsedNodeIds,
+    TreeGraphOrientation orientation = TreeGraphOrientation.horizontal,
+  }) {
+    if (forest.isEmpty) {
+      return TreeGraphLayoutResult(
+        nodes: const <TreeGraphNodeLayout>[],
+        edges: const <TreeGraphEdgeLayout>[],
+        canvasWidth: canvasPadding * 2,
+        canvasHeight: canvasPadding * 2,
+        orientation: orientation,
+      );
+    }
+
+    final List<TreeGraphNodeLayout> nodes = <TreeGraphNodeLayout>[];
+    final List<TreeGraphEdgeLayout> edges = <TreeGraphEdgeLayout>[];
+
+    final bool isHorizontal = orientation == TreeGraphOrientation.horizontal;
+    final double treeGap =
+        isHorizontal ? horizontalTreeGap : verticalTreeGap;
+
+    double cursor = canvasPadding;
+    double maxRight = canvasPadding;
+    double maxBottom = canvasPadding;
+
+    for (int i = 0; i < forest.length; i++) {
+      final _MeasuredSubtree measured = _measure(
+        forest[i],
+        collapsedNodeIds: collapsedNodeIds,
+        isHorizontal: isHorizontal,
+      );
+
+      final _PlacedNode rootPlaced = _place(
+        measured,
+        depth: 0,
+        breadthStart: cursor,
+        isHorizontal: isHorizontal,
+        nodes: nodes,
+        edges: edges,
+      );
+
+      for (final TreeGraphNodeLayout n in nodes) {
+        maxRight = math.max(maxRight, n.x + n.width);
+        maxBottom = math.max(maxBottom, n.y + n.height);
+      }
+
+      // Keep cursor advancing strictly past this root's full subtree breadth.
+      cursor = rootPlaced.breadthEnd + treeGap;
+    }
+
+    return TreeGraphLayoutResult(
+      nodes: List<TreeGraphNodeLayout>.unmodifiable(nodes),
+      edges: List<TreeGraphEdgeLayout>.unmodifiable(edges),
+      canvasWidth: maxRight + canvasPadding,
+      canvasHeight: maxBottom + canvasPadding,
+      orientation: orientation,
+    );
+  }
+
+  /// Collects all task IDs in [forest] that currently have at least one child.
+  Set<String> collectExpandableIds(List<TaskTreeNode> forest) {
+    final Set<String> ids = <String>{};
+    void visit(TaskTreeNode node) {
+      if (node.children.isNotEmpty) {
+        ids.add(node.task.id);
+        for (final TaskTreeNode child in node.children) {
+          visit(child);
+        }
+      }
+    }
+
+    for (final TaskTreeNode root in forest) {
+      visit(root);
+    }
+    return ids;
+  }
+
+  _MeasuredSubtree _measure(
+    TaskTreeNode node, {
+    required Set<String> collapsedNodeIds,
+    required bool isHorizontal,
+  }) {
+    final bool hasChildren = node.children.isNotEmpty;
+    final bool isCollapsed =
+        hasChildren && collapsedNodeIds.contains(node.task.id);
+    final int totalDescendants = _countTotalDescendants(node);
+    final double nodeBreadth = isHorizontal ? nodeHeight : nodeWidth;
+    final double siblingGap =
+        isHorizontal ? horizontalSiblingGap : verticalSiblingGap;
+
+    if (!hasChildren || isCollapsed) {
+      return _MeasuredSubtree(
+        node: node,
+        hasChildren: hasChildren,
+        isCollapsed: isCollapsed,
+        hiddenDescendantCount: isCollapsed ? totalDescendants : 0,
+        visibleChildren: const <_MeasuredSubtree>[],
+        breadthSpan: nodeBreadth,
+      );
+    }
+
+    final List<_MeasuredSubtree> measuredChildren = <_MeasuredSubtree>[
+      for (final TaskTreeNode child in node.children)
+        _measure(
+          child,
+          collapsedNodeIds: collapsedNodeIds,
+          isHorizontal: isHorizontal,
+        ),
+    ];
+
+    double childrenSpan = 0;
+    for (int i = 0; i < measuredChildren.length; i++) {
+      childrenSpan += measuredChildren[i].breadthSpan;
+      if (i > 0) {
+        childrenSpan += siblingGap;
+      }
+    }
+
+    return _MeasuredSubtree(
+      node: node,
+      hasChildren: true,
+      isCollapsed: false,
+      hiddenDescendantCount: 0,
+      visibleChildren: measuredChildren,
+      breadthSpan: math.max(nodeBreadth, childrenSpan),
+    );
+  }
+
+  _PlacedNode _place(
+    _MeasuredSubtree measured, {
+    required int depth,
+    required double breadthStart,
+    required bool isHorizontal,
+    required List<TreeGraphNodeLayout> nodes,
+    required List<TreeGraphEdgeLayout> edges,
+  }) {
+    final double nodeBreadth = isHorizontal ? nodeHeight : nodeWidth;
+    final double levelStep = isHorizontal
+        ? (nodeWidth + horizontalLevelGap)
+        : (nodeHeight + verticalLevelGap);
+    final double siblingGap =
+        isHorizontal ? horizontalSiblingGap : verticalSiblingGap;
+
+    final double depthCoord = canvasPadding + (depth * levelStep);
+
+    final List<_PlacedNode> placedChildren = <_PlacedNode>[];
+    if (measured.visibleChildren.isNotEmpty) {
+      double childrenTotal = 0;
+      for (int i = 0; i < measured.visibleChildren.length; i++) {
+        childrenTotal += measured.visibleChildren[i].breadthSpan;
+        if (i > 0) {
+          childrenTotal += siblingGap;
+        }
+      }
+      double childCursor =
+          breadthStart + ((measured.breadthSpan - childrenTotal) / 2.0);
+      for (final _MeasuredSubtree child in measured.visibleChildren) {
+        final _PlacedNode placed = _place(
+          child,
+          depth: depth + 1,
+          breadthStart: childCursor,
+          isHorizontal: isHorizontal,
+          nodes: nodes,
+          edges: edges,
+        );
+        placedChildren.add(placed);
+        childCursor += child.breadthSpan + siblingGap;
+      }
+    }
+
+    final double centerBreadth;
+    if (placedChildren.isEmpty) {
+      centerBreadth = breadthStart + (measured.breadthSpan / 2.0);
+    } else {
+      centerBreadth =
+          (placedChildren.first.centerBreadth + placedChildren.last.centerBreadth) /
+          2.0;
+    }
+
+    final double breadthPos = centerBreadth - (nodeBreadth / 2.0);
+    final double x = isHorizontal ? depthCoord : breadthPos;
+    final double y = isHorizontal ? breadthPos : depthCoord;
+
+    final TreeGraphNodeLayout layout = TreeGraphNodeLayout(
+      node: measured.node,
+      x: x,
+      y: y,
+      width: nodeWidth,
+      height: nodeHeight,
+      depth: depth,
+      hasChildren: measured.hasChildren,
+      isCollapsed: measured.isCollapsed,
+      hiddenDescendantCount: measured.hiddenDescendantCount,
+    );
+    nodes.add(layout);
+
+    for (final _PlacedNode child in placedChildren) {
+      if (isHorizontal) {
+        edges.add(
+          TreeGraphEdgeLayout(
+            fromTaskId: measured.node.task.id,
+            toTaskId: child.layout.node.task.id,
+            fromX: x + nodeWidth,
+            fromY: y + (nodeHeight / 2.0),
+            toX: child.layout.x,
+            toY: child.layout.y + (child.layout.height / 2.0),
+          ),
+        );
+      } else {
+        edges.add(
+          TreeGraphEdgeLayout(
+            fromTaskId: measured.node.task.id,
+            toTaskId: child.layout.node.task.id,
+            fromX: x + (nodeWidth / 2.0),
+            fromY: y + nodeHeight,
+            toX: child.layout.x + (child.layout.width / 2.0),
+            toY: child.layout.y,
+          ),
+        );
+      }
+    }
+
+    return _PlacedNode(
+      layout: layout,
+      centerBreadth: centerBreadth,
+      breadthEnd: breadthStart + measured.breadthSpan,
+    );
+  }
+
+  int _countTotalDescendants(TaskTreeNode node) {
+    int count = 0;
+    for (final TaskTreeNode child in node.children) {
+      count += 1 + _countTotalDescendants(child);
+    }
+    return count;
+  }
+}
+
+class _MeasuredSubtree {
+  const _MeasuredSubtree({
+    required this.node,
+    required this.hasChildren,
+    required this.isCollapsed,
+    required this.hiddenDescendantCount,
+    required this.visibleChildren,
+    required this.breadthSpan,
+  });
+
+  final TaskTreeNode node;
+  final bool hasChildren;
+  final bool isCollapsed;
+  final int hiddenDescendantCount;
+  final List<_MeasuredSubtree> visibleChildren;
+  final double breadthSpan;
+}
+
+class _PlacedNode {
+  const _PlacedNode({
+    required this.layout,
+    required this.centerBreadth,
+    required this.breadthEnd,
+  });
+
+  final TreeGraphNodeLayout layout;
+  final double centerBreadth;
+  final double breadthEnd;
+}

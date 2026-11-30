@@ -4,6 +4,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/task_item.dart';
 import '../../widgets/period_formatters.dart';
+import '../../widgets/task_context_menu.dart';
 import '../../widgets/task_tile_parts.dart';
 
 /// Compact task card rendered inside a [WeekDayColumn].
@@ -15,6 +16,7 @@ class WeekTaskCard extends StatefulWidget {
     required this.onToggleDone,
     required this.onEdit,
     required this.onOpenTree,
+    this.menuCallbacks,
   });
 
   final TaskItem task;
@@ -22,6 +24,7 @@ class WeekTaskCard extends StatefulWidget {
   final VoidCallback onToggleDone;
   final VoidCallback onEdit;
   final VoidCallback onOpenTree;
+  final TaskContextMenuCallbacks? menuCallbacks;
 
   @override
   State<WeekTaskCard> createState() => _WeekTaskCardState();
@@ -40,7 +43,23 @@ class _WeekTaskCardState extends State<WeekTaskCard> {
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
-      child: AnimatedContainer(
+      child: GestureDetector(
+        key: ValueKey<String>('week_task_${task.id}'),
+        behavior: HitTestBehavior.opaque,
+        onSecondaryTapUp: (TapUpDetails details) {
+          showTaskContextMenu(
+            context: context,
+            globalPosition: details.globalPosition,
+            task: task,
+            callbacks: widget.menuCallbacks ??
+                TaskContextMenuCallbacks(
+                  onToggleDone: widget.onToggleDone,
+                  onEdit: widget.onEdit,
+                  onOpenTree: widget.onOpenTree,
+                ),
+          );
+        },
+        child: AnimatedContainer(
         duration: tokens.hoverDuration,
         padding: EdgeInsets.symmetric(
           horizontal: tokens.space2,
@@ -124,6 +143,7 @@ class _WeekTaskCardState extends State<WeekTaskCard> {
               ),
             ),
           ],
+        ),
         ),
       ),
     );

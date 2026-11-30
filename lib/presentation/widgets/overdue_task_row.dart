@@ -2,9 +2,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_tokens.dart';
 import '../../domain/models/task_item.dart';
+import '../../domain/models/task_status.dart';
 import 'linear_surface_button.dart';
+import 'task_context_menu.dart';
 
-/// Compact overdue item row with one-click catch-up, defer, and cancel actions.
+/// Compact overdue item row with one-click & right-click catch-up, defer, and
+/// cancel actions.
 class OverdueTaskRow extends StatelessWidget {
   const OverdueTaskRow({
     super.key,
@@ -26,7 +29,26 @@ class OverdueTaskRow extends StatelessWidget {
     final AppTokens tokens = context.tokens;
     final TextTheme textTheme = Theme.of(context).textTheme;
 
-    return Container(
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onSecondaryTapUp: (TapUpDetails details) {
+        showTaskContextMenu(
+          context: context,
+          globalPosition: details.globalPosition,
+          task: task,
+          callbacks: TaskContextMenuCallbacks(
+            onToggleDone: onCompleteCatchUp,
+            onDeferToday: onDeferToToday,
+            onDeferPick: onDeferPickDate,
+            onChangeStatus: (TaskStatus s) {
+              if (s == TaskStatus.cancelled) {
+                onCancelTask();
+              }
+            },
+          ),
+        );
+      },
+      child: Container(
       margin: const EdgeInsets.only(bottom: 4),
       padding: EdgeInsets.symmetric(
         horizontal: tokens.space3,
@@ -83,6 +105,7 @@ class OverdueTaskRow extends StatelessWidget {
             onTap: onCancelTask,
           ),
         ],
+      ),
       ),
     );
   }

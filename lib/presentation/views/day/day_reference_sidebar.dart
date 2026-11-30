@@ -4,9 +4,11 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/granularity.dart';
 import '../../../domain/models/task_item.dart';
+import '../../../domain/models/task_status.dart';
 import '../../providers/day_view_providers.dart';
 import '../../widgets/linear_surface_button.dart';
 import '../../widgets/period_formatters.dart';
+import '../../widgets/task_context_menu.dart';
 import 'upper_task_drop_row.dart';
 
 /// Collapsible 240px left reference sidebar for Day View.
@@ -23,6 +25,11 @@ class DayReferenceSidebar extends StatelessWidget {
     required this.onDeleteUpperTask,
     required this.onAttachChild,
     this.onOpenTree,
+    this.onDeferNext,
+    this.onDeferPick,
+    this.onCopyNext,
+    this.onCopyPick,
+    this.onChangeStatus,
   });
 
   static const double sidebarWidth = 240.0;
@@ -35,6 +42,11 @@ class DayReferenceSidebar extends StatelessWidget {
   final ValueChanged<TaskItem> onDeleteUpperTask;
   final void Function(TaskItem childTask, TaskItem parentTask) onAttachChild;
   final ValueChanged<TaskItem>? onOpenTree;
+  final ValueChanged<TaskItem>? onDeferNext;
+  final ValueChanged<TaskItem>? onDeferPick;
+  final ValueChanged<TaskItem>? onCopyNext;
+  final ValueChanged<TaskItem>? onCopyPick;
+  final void Function(TaskItem task, TaskStatus status)? onChangeStatus;
 
   @override
   Widget build(BuildContext context) {
@@ -112,6 +124,29 @@ class DayReferenceSidebar extends StatelessWidget {
                           onOpenTree: onOpenTree == null
                               ? null
                               : () => onOpenTree!(task),
+                          menuCallbacks: TaskContextMenuCallbacks(
+                            onToggleDone: () => onToggleDone(task),
+                            onEdit: () => onEditUpperTask(task),
+                            onOpenTree: onOpenTree == null
+                                ? null
+                                : () => onOpenTree!(task),
+                            onDeferNext: onDeferNext == null
+                                ? null
+                                : () => onDeferNext!(task),
+                            onDeferPick: onDeferPick == null
+                                ? null
+                                : () => onDeferPick!(task),
+                            onCopyNext: onCopyNext == null
+                                ? null
+                                : () => onCopyNext!(task),
+                            onCopyPick: onCopyPick == null
+                                ? null
+                                : () => onCopyPick!(task),
+                            onChangeStatus: onChangeStatus == null
+                                ? null
+                                : (TaskStatus s) => onChangeStatus!(task, s),
+                            onDelete: () => onDeleteUpperTask(task),
+                          ),
                         ),
                       ),
                     SizedBox(height: tokens.space3),

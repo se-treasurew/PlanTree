@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart' show DatabaseConnection, driftRuntimeOptions;
 import 'package:drift/native.dart';
+import 'package:flutter/gestures.dart' show kSecondaryMouseButton;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -108,12 +109,27 @@ void main() {
     );
     expect(scrollView.controller!.offset, 480.0);
 
-    // Center list shows unscheduled only; right timeline shows scheduled block
+    // Center list shows BOTH unscheduled and scheduled tasks in split sections;
+    // right timeline simultaneously displays the scheduled block.
+    expect(find.byKey(const ValueKey<String>('day_section_unscheduled')), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('day_section_scheduled')), findsOneWidget);
     expect(find.byKey(ValueKey<String>('day_task_${unscheduled.id}')), findsOneWidget);
-    expect(find.byKey(ValueKey<String>('day_task_${scheduled.id}')), findsNothing);
+    expect(find.byKey(ValueKey<String>('day_task_${scheduled.id}')), findsOneWidget);
     expect(find.byKey(ValueKey<String>('timeline_block_${scheduled.id}')), findsOneWidget);
 
-    // Toggle timeline OFF -> hides timeline, shows all tasks in center with badge
+    // Dragging the scheduled tile slightly inside the center list must NOT unschedule it
+    final Offset leftScheduledPos = tester.getCenter(
+      find.byKey(ValueKey<String>('day_task_${scheduled.id}')),
+    );
+    final TestGesture intraListDrag = await tester.startGesture(leftScheduledPos);
+    await tester.pump();
+    await intraListDrag.moveBy(const Offset(0, 24));
+    await tester.pump();
+    await intraListDrag.up();
+    await tester.pumpAndSettle();
+    expect((await env.taskRepo.getById(scheduled.id))!.isScheduled, isTrue);
+
+    // Toggle timeline OFF -> hides timeline, keeps both tasks in center with badge
     await tester.tap(find.byKey(const ValueKey<String>('toggle_day_timeline')));
     await tester.pumpAndSettle();
 
@@ -126,6 +142,41 @@ void main() {
     final TaskItem preserved = (await env.taskRepo.getById(scheduled.id))!;
     expect(preserved.startMinute, 540);
     expect(preserved.endMinute, 600);
+  });
+
+  testWidgets('right-clicking a timeline block opens context menu and unschedules', (
+    WidgetTester tester,
+  ) async {
+    late TaskItem scheduled;
+    final env = await pumpTimelineApp(
+      tester,
+      seed: (LocalTaskRepository repo) async {
+        scheduled = await repo.createTask(
+          const CreateTaskInput(
+            title: '右键取消排期任务',
+            granularity: Granularity.day,
+            periodKey: '2026-11-30',
+            startMinute: 540,
+            endMinute: 600,
+          ),
+        );
+      },
+    );
+
+    await tester.tap(
+      find.byKey(ValueKey<String>('timeline_block_${scheduled.id}')),
+      buttons: kSecondaryMouseButton,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('取消排期'), findsOneWidget);
+    await tester.tap(find.text('取消排期'));
+    await tester.pumpAndSettle();
+
+    final TaskItem after = (await env.taskRepo.getById(scheduled.id))!;
+    expect(after.isScheduled, isFalse);
+    expect(find.byKey(ValueKey<String>('timeline_block_${scheduled.id}')), findsNothing);
+    expect(find.byKey(ValueKey<String>('day_task_${scheduled.id}')), findsOneWidget);
   });
 
   testWidgets('drags unscheduled task into timeline (default 30m), resizes bottom edge, and drags back to unschedule', (

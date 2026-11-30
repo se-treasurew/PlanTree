@@ -2,6 +2,7 @@ import 'dart:ui' show PointerDeviceKind;
 
 import 'package:drift/drift.dart' show DatabaseConnection, driftRuntimeOptions;
 import 'package:drift/native.dart';
+import 'package:flutter/gestures.dart' show kSecondaryMouseButton;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -110,8 +111,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('完成架构评审 v2'), findsOneWidget);
 
-    // Copy to tomorrow via menu
-    await tester.tap(find.byKey(ValueKey<String>('task_menu_$taskId')));
+    // Three-dot button is hidden; right-click opens context menu directly
+    expect(find.byKey(ValueKey<String>('task_menu_$taskId')), findsNothing);
+    await tester.tap(
+      find.byKey(ValueKey<String>('day_task_$taskId')),
+      buttons: kSecondaryMouseButton,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('复制至明天'));
     await tester.pumpAndSettle();

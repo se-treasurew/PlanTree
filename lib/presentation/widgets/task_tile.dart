@@ -3,10 +3,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../domain/models/task_item.dart';
 import '../../domain/models/task_status.dart';
+import 'task_context_menu.dart';
+import 'task_drag_data.dart';
 import 'task_tile_parts.dart';
 
 /// Width-agnostic Linear task row reusable across desktop panes and future
-/// Android V2.0 screens.
+/// Android V2.0 screens. Right-clicking opens the full context menu cleanly
+/// without visual three-dot menu clutter.
 class TaskTile extends StatefulWidget {
   const TaskTile({
     super.key,
@@ -23,6 +26,7 @@ class TaskTile extends StatefulWidget {
     required this.onChangeStatus,
     required this.onDelete,
     this.onOpenTree,
+    this.onUnschedule,
   });
 
   final TaskItem task;
@@ -38,6 +42,7 @@ class TaskTile extends StatefulWidget {
   final ValueChanged<TaskStatus> onChangeStatus;
   final VoidCallback onDelete;
   final VoidCallback? onOpenTree;
+  final VoidCallback? onUnschedule;
 
   @override
   State<TaskTile> createState() => _TaskTileState();
@@ -45,6 +50,21 @@ class TaskTile extends StatefulWidget {
 
 class _TaskTileState extends State<TaskTile> {
   bool _hovered = false;
+
+  TaskContextMenuCallbacks _menuCallbacks() {
+    return TaskContextMenuCallbacks(
+      onToggleDone: widget.onToggleDone,
+      onEdit: widget.onEdit,
+      onOpenTree: widget.onOpenTree,
+      onUnschedule: widget.onUnschedule,
+      onDeferNext: widget.onDeferNext,
+      onDeferPick: widget.onDeferPick,
+      onCopyNext: widget.onCopyNext,
+      onCopyPick: widget.onCopyPick,
+      onChangeStatus: widget.onChangeStatus,
+      onDelete: widget.onDelete,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -54,8 +74,8 @@ class _TaskTileState extends State<TaskTile> {
     }
 
     final AppTokens tokens = context.tokens;
-    return Draggable<TaskItem>(
-      data: widget.task,
+    return Draggable<TaskDragData>(
+      data: TaskDragData(task: widget.task, fromTimeline: false),
       dragAnchorStrategy: pointerDragAnchorStrategy,
       feedback: Material(
         type: MaterialType.transparency,
@@ -106,126 +126,109 @@ class _TaskTileState extends State<TaskTile> {
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
-      child: AnimatedContainer(
-        duration: tokens.hoverDuration,
-        padding: EdgeInsets.symmetric(
-          horizontal: tokens.space3,
-          vertical: tokens.space2,
-        ),
-        decoration: BoxDecoration(
-          color: _hovered ? tokens.bgHover : tokens.bgSurface,
-          borderRadius: BorderRadius.circular(tokens.radiusMd),
-          border: Border.all(
-            color: _hovered ? tokens.borderSubtle : tokens.bgSurface,
-            width: tokens.borderWidth,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onSecondaryTapUp: (TapUpDetails details) {
+          showTaskContextMenu(
+            context: context,
+            globalPosition: details.globalPosition,
+            task: task,
+            callbacks: _menuCallbacks(),
+          );
+        },
+        child: AnimatedContainer(
+          duration: tokens.hoverDuration,
+          padding: EdgeInsets.symmetric(
+            horizontal: tokens.space3,
+            vertical: tokens.space2,
           ),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: TaskStatusCheckbox(
-                key: ValueKey<String>('task_check_${task.id}'),
-                status: task.status,
-                onTap: widget.onToggleDone,
-              ),
+          decoration: BoxDecoration(
+            color: _hovered ? tokens.bgHover : tokens.bgSurface,
+            borderRadius: BorderRadius.circular(tokens.radiusMd),
+            border: Border.all(
+              color: _hovered ? tokens.borderSubtle : tokens.bgSurface,
+              width: tokens.borderWidth,
             ),
-            SizedBox(width: tokens.space3),
-            Expanded(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: widget.onEdit,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      task.title,
-                      style: textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w500,
-                        color: mutedText
-                            ? tokens.textMuted
-                            : (widget.isOverdue
-                                ? tokens.semanticOverdue
-                                : tokens.textPrimary),
-                        decoration: mutedText
-                            ? TextDecoration.lineThrough
-                            : TextDecoration.none,
-                        decorationColor: tokens.textMuted,
-                      ),
-                    ),
-                    if (task.note != null &&
-                        task.note!.trim().isNotEmpty) ...<Widget>[
-                      const SizedBox(height: 2),
-                      Text(
-                        task.note!.trim(),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: textTheme.bodySmall?.copyWith(
-                          color: tokens.textSecondary,
-                        ),
-                      ),
-                    ],
-                    TaskMetaBadges(task: task, parentTask: widget.parentTask),
-                  ],
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: TaskStatusCheckbox(
+                  key: ValueKey<String>('task_check_${task.id}'),
+                  status: task.status,
+                  onTap: widget.onToggleDone,
                 ),
               ),
-            ),
-            if (widget.onOpenTree != null) ...<Widget>[
-              SizedBox(width: tokens.space1),
-              Tooltip(
-                message: '查看关联树',
-                child: MouseRegion(
-                  cursor: SystemMouseCursors.click,
-                  child: GestureDetector(
-                    key: ValueKey<String>('task_tree_${task.id}'),
-                    behavior: HitTestBehavior.opaque,
-                    onTap: widget.onOpenTree,
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: Icon(
-                        Icons.account_tree_outlined,
-                        size: 14,
-                        color: _hovered
-                            ? tokens.accentPrimary
-                            : tokens.textMuted,
+              SizedBox(width: tokens.space3),
+              Expanded(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: widget.onEdit,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        task.title,
+                        style: textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w500,
+                          color: mutedText
+                              ? tokens.textMuted
+                              : (widget.isOverdue
+                                  ? tokens.semanticOverdue
+                                  : tokens.textPrimary),
+                          decoration: mutedText
+                              ? TextDecoration.lineThrough
+                              : TextDecoration.none,
+                          decorationColor: tokens.textMuted,
+                        ),
+                      ),
+                      if (task.note != null &&
+                          task.note!.trim().isNotEmpty) ...<Widget>[
+                        const SizedBox(height: 2),
+                        Text(
+                          task.note!.trim(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.bodySmall?.copyWith(
+                            color: tokens.textSecondary,
+                          ),
+                        ),
+                      ],
+                      TaskMetaBadges(task: task, parentTask: widget.parentTask),
+                    ],
+                  ),
+                ),
+              ),
+              if (widget.onOpenTree != null) ...<Widget>[
+                SizedBox(width: tokens.space1),
+                Tooltip(
+                  message: '查看关联树',
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
+                      key: ValueKey<String>('task_tree_${task.id}'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: widget.onOpenTree,
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: Icon(
+                          Icons.account_tree_outlined,
+                          size: 14,
+                          color: _hovered
+                              ? tokens.accentPrimary
+                              : tokens.textMuted,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
+              ],
             ],
-            SizedBox(width: tokens.space1),
-            TaskTileMenuButton(
-              key: ValueKey<String>('task_menu_${task.id}'),
-              task: task,
-              emphasized: _hovered,
-              onSelected: _handleMenuAction,
-            ),
-          ],
+          ),
         ),
       ),
     );
-  }
-
-  void _handleMenuAction(TaskMenuAction action) {
-    switch (action) {
-      case TaskMenuAction.edit:
-        widget.onEdit();
-      case TaskMenuAction.deferNext:
-        widget.onDeferNext();
-      case TaskMenuAction.deferPick:
-        widget.onDeferPick();
-      case TaskMenuAction.copyNext:
-        widget.onCopyNext();
-      case TaskMenuAction.copyPick:
-        widget.onCopyPick();
-      case TaskMenuAction.toggleCancel:
-        widget.onChangeStatus(
-          widget.task.isCancelled ? TaskStatus.todo : TaskStatus.cancelled,
-        );
-      case TaskMenuAction.delete:
-        widget.onDelete();
-    }
   }
 }

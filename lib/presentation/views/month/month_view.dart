@@ -134,6 +134,10 @@ class MonthView extends ConsumerWidget {
             onEdit: workflow.openEditDialog,
             onOpenTree: openTree,
             onDelete: workflow.handleSafeDelete,
+            menuCallbacksBuilder: (TaskItem task) => workflow.buildMenuCallbacks(
+              task,
+              onOpenTree: () => openTree(task),
+            ),
           ),
           Container(
             height: 28,
@@ -190,6 +194,11 @@ class MonthView extends ConsumerWidget {
                             initialPeriodKey: dayKey,
                           ),
                           onTapTask: workflow.openEditDialog,
+                          menuCallbacksBuilder: (TaskItem task) =>
+                              workflow.buildMenuCallbacks(
+                            task,
+                            onOpenTree: () => openTree(task),
+                          ),
                         ),
                       );
                     }),

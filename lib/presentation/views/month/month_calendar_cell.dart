@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/task_item.dart';
+import '../../widgets/task_context_menu.dart';
 
 /// Single day cell in the classic 7-column Month calendar grid.
 class MonthCalendarCell extends StatefulWidget {
@@ -20,6 +21,7 @@ class MonthCalendarCell extends StatefulWidget {
     required this.onTapCell,
     required this.onQuickAdd,
     required this.onTapTask,
+    this.menuCallbacksBuilder,
   });
 
   final DateTime date;
@@ -34,6 +36,7 @@ class MonthCalendarCell extends StatefulWidget {
   final VoidCallback onTapCell;
   final VoidCallback onQuickAdd;
   final ValueChanged<TaskItem> onTapTask;
+  final TaskContextMenuCallbacks Function(TaskItem task)? menuCallbacksBuilder;
 
   @override
   State<MonthCalendarCell> createState() => _MonthCalendarCellState();
@@ -168,6 +171,8 @@ class _MonthCalendarCellState extends State<MonthCalendarCell> {
                 task: widget.tasks[i],
                 isOverdue: widget.isPastDay && widget.tasks[i].isTodo,
                 onTap: () => widget.onTapTask(widget.tasks[i]),
+                menuCallbacks:
+                    widget.menuCallbacksBuilder?.call(widget.tasks[i]),
               ),
               if (i < visibleCount - 1 || hasOverflow)
                 const SizedBox(height: pillGap),
@@ -193,11 +198,13 @@ class _MonthTaskPill extends StatelessWidget {
     required this.task,
     required this.isOverdue,
     required this.onTap,
+    this.menuCallbacks,
   });
 
   final TaskItem task;
   final bool isOverdue;
   final VoidCallback onTap;
+  final TaskContextMenuCallbacks? menuCallbacks;
 
   @override
   Widget build(BuildContext context) {
@@ -207,6 +214,16 @@ class _MonthTaskPill extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
+      onSecondaryTapUp: menuCallbacks == null
+          ? null
+          : (TapUpDetails details) {
+              showTaskContextMenu(
+                context: context,
+                globalPosition: details.globalPosition,
+                task: task,
+                callbacks: menuCallbacks!,
+              );
+            },
       child: Container(
         height: 18,
         padding: const EdgeInsets.symmetric(horizontal: 5),

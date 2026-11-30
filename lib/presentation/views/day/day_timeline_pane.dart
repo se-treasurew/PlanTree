@@ -3,7 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/granularity.dart';
 import '../../../domain/models/task_item.dart';
+import '../../../domain/models/task_status.dart';
 import '../../../domain/services/timeline_layout_service.dart';
+import '../../widgets/task_context_menu.dart';
+import '../../widgets/task_drag_data.dart';
 import 'timeline_grid_painter.dart';
 import 'timeline_overlays.dart';
 import 'timeline_task_block.dart';
@@ -24,6 +27,13 @@ class DayTimelinePane extends StatefulWidget {
     required this.onEditTask,
     required this.onToggleDone,
     this.onOpenTree,
+    this.onUnscheduleTask,
+    this.onDeferNext,
+    this.onDeferPick,
+    this.onCopyNext,
+    this.onCopyPick,
+    this.onChangeStatus,
+    this.onDeleteTask,
   });
 
   static const double pixelsPerMinute = 1.0;
@@ -41,6 +51,13 @@ class DayTimelinePane extends StatefulWidget {
   final ValueChanged<TaskItem> onEditTask;
   final ValueChanged<TaskItem> onToggleDone;
   final ValueChanged<TaskItem>? onOpenTree;
+  final ValueChanged<TaskItem>? onUnscheduleTask;
+  final ValueChanged<TaskItem>? onDeferNext;
+  final ValueChanged<TaskItem>? onDeferPick;
+  final ValueChanged<TaskItem>? onCopyNext;
+  final ValueChanged<TaskItem>? onCopyPick;
+  final void Function(TaskItem task, TaskStatus status)? onChangeStatus;
+  final ValueChanged<TaskItem>? onDeleteTask;
 
   @override
   State<DayTimelinePane> createState() => _DayTimelinePaneState();
@@ -190,14 +207,14 @@ class _DayTimelinePaneState extends State<DayTimelinePane> {
                   final TimelineSlotRange? activePreview =
                       _dragCreatePreview ?? _dropPreview;
 
-                  return DragTarget<TaskItem>(
+                  return DragTarget<TaskDragData>(
                     key: const ValueKey<String>('timeline_drop_target'),
                     onWillAcceptWithDetails:
-                        (DragTargetDetails<TaskItem> details) =>
-                            details.data.granularity == Granularity.day,
-                    onMove: (DragTargetDetails<TaskItem> details) {
+                        (DragTargetDetails<TaskDragData> details) =>
+                            details.data.task.granularity == Granularity.day,
+                    onMove: (DragTargetDetails<TaskDragData> details) {
                       final TimelineSlotRange next = _computeDropRange(
-                        details.data,
+                        details.data.task,
                         details.offset,
                       );
                       if (_dropPreview != next) {
@@ -205,14 +222,15 @@ class _DayTimelinePaneState extends State<DayTimelinePane> {
                       }
                     },
                     onLeave: (_) => setState(() => _dropPreview = null),
-                    onAcceptWithDetails: (DragTargetDetails<TaskItem> details) {
+                    onAcceptWithDetails:
+                        (DragTargetDetails<TaskDragData> details) {
                       final TimelineSlotRange range = _computeDropRange(
-                        details.data,
+                        details.data.task,
                         details.offset,
                       );
                       setState(() => _dropPreview = null);
                       widget.onScheduleTask(
-                        details.data,
+                        details.data.task,
                         range.startMinute,
                         range.endMinute,
                       );
@@ -329,6 +347,34 @@ class _DayTimelinePaneState extends State<DayTimelinePane> {
         onOpenTree: widget.onOpenTree == null
             ? null
             : () => widget.onOpenTree!(block.task),
+        menuCallbacks: TaskContextMenuCallbacks(
+          onToggleDone: () => widget.onToggleDone(block.task),
+          onEdit: () => widget.onEditTask(block.task),
+          onOpenTree: widget.onOpenTree == null
+              ? null
+              : () => widget.onOpenTree!(block.task),
+          onUnschedule: widget.onUnscheduleTask == null
+              ? null
+              : () => widget.onUnscheduleTask!(block.task),
+          onDeferNext: widget.onDeferNext == null
+              ? null
+              : () => widget.onDeferNext!(block.task),
+          onDeferPick: widget.onDeferPick == null
+              ? null
+              : () => widget.onDeferPick!(block.task),
+          onCopyNext: widget.onCopyNext == null
+              ? null
+              : () => widget.onCopyNext!(block.task),
+          onCopyPick: widget.onCopyPick == null
+              ? null
+              : () => widget.onCopyPick!(block.task),
+          onChangeStatus: widget.onChangeStatus == null
+              ? null
+              : (TaskStatus s) => widget.onChangeStatus!(block.task, s),
+          onDelete: widget.onDeleteTask == null
+              ? null
+              : () => widget.onDeleteTask!(block.task),
+        ),
         onResizePreview: (TimelineSlotRange? preview) {
           setState(() {
             _resizingTaskId = preview == null ? null : block.task.id;

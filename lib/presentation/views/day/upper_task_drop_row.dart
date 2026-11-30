@@ -2,9 +2,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/task_item.dart';
+import '../../widgets/task_context_menu.dart';
+import '../../widgets/task_drag_data.dart';
 
 /// Upper-level task row inside Day View's left reference bar that accepts
-/// dragged Day tasks to establish a `parent_id` link.
+/// dragged Day tasks to establish a `parent_id` link and opens a context menu
+/// on right-click.
 class UpperTaskDropRow extends StatefulWidget {
   const UpperTaskDropRow({
     super.key,
@@ -14,6 +17,7 @@ class UpperTaskDropRow extends StatefulWidget {
     required this.onDelete,
     required this.onAttachChild,
     this.onOpenTree,
+    this.menuCallbacks,
   });
 
   final TaskItem task;
@@ -22,6 +26,7 @@ class UpperTaskDropRow extends StatefulWidget {
   final VoidCallback onDelete;
   final ValueChanged<TaskItem> onAttachChild;
   final VoidCallback? onOpenTree;
+  final TaskContextMenuCallbacks? menuCallbacks;
 
   @override
   State<UpperTaskDropRow> createState() => _UpperTaskDropRowState();
@@ -36,19 +41,19 @@ class _UpperTaskDropRowState extends State<UpperTaskDropRow> {
     final TextTheme textTheme = Theme.of(context).textTheme;
     final TaskItem task = widget.task;
 
-    return DragTarget<TaskItem>(
+    return DragTarget<TaskDragData>(
       key: ValueKey<String>('upper_drop_target_${task.id}'),
-      onWillAcceptWithDetails: (DragTargetDetails<TaskItem> details) {
-        final TaskItem incoming = details.data;
+      onWillAcceptWithDetails: (DragTargetDetails<TaskDragData> details) {
+        final TaskItem incoming = details.data.task;
         return task.granularity.canBeParentOf(incoming.granularity) &&
             incoming.parentId != task.id;
       },
-      onAcceptWithDetails: (DragTargetDetails<TaskItem> details) {
-        widget.onAttachChild(details.data);
+      onAcceptWithDetails: (DragTargetDetails<TaskDragData> details) {
+        widget.onAttachChild(details.data.task);
       },
       builder: (
         BuildContext context,
-        List<TaskItem?> candidateData,
+        List<TaskDragData?> candidateData,
         List<dynamic> rejectedData,
       ) {
         final bool isDropActive = candidateData.isNotEmpty;
@@ -62,7 +67,23 @@ class _UpperTaskDropRowState extends State<UpperTaskDropRow> {
           cursor: SystemMouseCursors.click,
           onEnter: (_) => setState(() => _hovered = true),
           onExit: (_) => setState(() => _hovered = false),
-          child: AnimatedContainer(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onSecondaryTapUp: (TapUpDetails details) {
+              showTaskContextMenu(
+                context: context,
+                globalPosition: details.globalPosition,
+                task: task,
+                callbacks: widget.menuCallbacks ??
+                    TaskContextMenuCallbacks(
+                      onToggleDone: widget.onToggleDone,
+                      onEdit: widget.onTap,
+                      onOpenTree: widget.onOpenTree,
+                      onDelete: widget.onDelete,
+                    ),
+              );
+            },
+            child: AnimatedContainer(
             duration: tokens.hoverDuration,
             padding: EdgeInsets.symmetric(
               horizontal: tokens.space2,
@@ -157,6 +178,7 @@ class _UpperTaskDropRowState extends State<UpperTaskDropRow> {
                   ),
               ],
             ),
+          ),
           ),
         );
       },
