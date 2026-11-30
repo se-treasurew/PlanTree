@@ -46,6 +46,10 @@ abstract class DesktopLifecycleService {
   /// calls bypass this handler, and repeated close requests are serialized.
   Future<void> setCloseRequestHandler(Future<void> Function()? handler);
 
+  /// Ensures system tray initialization has completed before code inspects
+  /// [isTrayActive] (no-op if already initialized or unsupported).
+  Future<void> ensureTrayReady();
+
   Future<void> showAndFocusWindow();
 
   Future<void> hideToTray();

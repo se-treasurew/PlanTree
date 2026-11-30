@@ -22,6 +22,9 @@ class AppDatabase extends _$AppDatabase {
         },
         beforeOpen: (OpeningDetails details) async {
           await customStatement('PRAGMA foreign_keys = ON');
+          await customStatement('PRAGMA journal_mode = WAL');
+          await customStatement('PRAGMA synchronous = NORMAL');
+          await customStatement('PRAGMA busy_timeout = 3000');
         },
       );
 }

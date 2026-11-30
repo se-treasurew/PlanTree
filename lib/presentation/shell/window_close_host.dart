@@ -54,6 +54,10 @@ class _WindowCloseHostState extends ConsumerState<WindowCloseHost> {
     }
     _handlingClose = true;
     try {
+      await _lifecycle.ensureTrayReady();
+      if (!mounted) {
+        return;
+      }
       final WindowCloseBehavior behavior = await _readCloseBehavior();
       if (!mounted) {
         return;

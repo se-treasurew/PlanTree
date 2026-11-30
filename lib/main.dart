@@ -33,6 +33,12 @@ Future<void> main(List<String> args) async {
     database,
   );
 
+  // Pre-warm Drift's background isolate and SQLite connection concurrently
+  // with initial Flutter setup so first-frame data resolves faster.
+  unawaited(
+    settingsRepository.getSettings().catchError((_) => AppSettings.defaults),
+  );
+
   final bool startMinimized = DesktopStartupPolicy.hasMinimizedArg(args);
   final DesktopLifecycleService lifecycleService = _createLifecycleService();
   final StartupLaunchService startupLaunchService =
@@ -43,38 +49,66 @@ Future<void> main(List<String> args) async {
     notificationService: notificationService,
   );
 
+  final ProviderContainer container = ProviderContainer(
+    overrides: [
+      desktopLifecycleServiceProvider.overrideWithValue(lifecycleService),
+      startupLaunchServiceProvider.overrideWithValue(startupLaunchService),
+      taskRepositoryProvider.overrideWithValue(taskRepository),
+      settingsRepositoryProvider.overrideWithValue(settingsRepository),
+    ],
+  );
+
+  bool isExiting = false;
+
   await lifecycleService.initialize(
     startMinimized: startMinimized,
     onSystemResume: () => unawaited(reminderPollingRunner.triggerResumeScan()),
     onBeforeExit: () async {
+      isExiting = true;
       await reminderPollingRunner.dispose();
+      // Cancel all Riverpod StreamProvider subscriptions (including streams
+      // automatically paused by Riverpod 3 when switching away from Day View)
+      // before closing Drift so StreamQueryStore.close() completes immediately
+      // instead of hanging until timeout.
+      container.dispose();
       await database.close();
     },
   );
 
   runApp(
-    ProviderScope(
-      overrides: [
-        desktopLifecycleServiceProvider.overrideWithValue(lifecycleService),
-        startupLaunchServiceProvider.overrideWithValue(startupLaunchService),
-        taskRepositoryProvider.overrideWithValue(taskRepository),
-        settingsRepositoryProvider.overrideWithValue(settingsRepository),
-      ],
+    UncontrolledProviderScope(
+      container: container,
       child: const PlanTreeApp(),
     ),
   );
 
-  // Initialize non-UI OS services asynchronously after runApp so WinToast/COM
-  // or registry I/O can never block or delay first window presentation.
-  unawaited(
-    _startBackgroundServices(
-      settingsRepository: settingsRepository,
-      startupLaunchService: startupLaunchService,
-      notificationService: notificationService,
-      reminderPollingRunner: reminderPollingRunner,
-      lifecycleService: lifecycleService,
-    ),
-  );
+  void launchBackgroundServices() {
+    if (isExiting) {
+      return;
+    }
+    unawaited(
+      _startBackgroundServices(
+        settingsRepository: settingsRepository,
+        startupLaunchService: startupLaunchService,
+        notificationService: notificationService,
+        reminderPollingRunner: reminderPollingRunner,
+        lifecycleService: lifecycleService,
+        shouldAbort: () => isExiting,
+      ),
+    );
+  }
+
+  // On `--minimized` launches, start reminder polling immediately.
+  // On interactive launches, defer non-UI COM/registry work (e.g., WinToast
+  // Start Menu shortcut validation on the Win32 main thread) until after the
+  // first frame settles so startup paint stays completely stutter-free.
+  if (startMinimized) {
+    launchBackgroundServices();
+  } else {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Timer(const Duration(milliseconds: 300), launchBackgroundServices);
+    });
+  }
 }
 
 Future<void> _startBackgroundServices({
@@ -83,10 +117,20 @@ Future<void> _startBackgroundServices({
   required NotificationService notificationService,
   required ReminderPollingRunner reminderPollingRunner,
   required DesktopLifecycleService lifecycleService,
+  required bool Function() shouldAbort,
 }) async {
+  if (shouldAbort()) {
+    return;
+  }
   try {
     final AppSettings initialSettings = await settingsRepository.getSettings();
+    if (shouldAbort()) {
+      return;
+    }
     await startupLaunchService.initialize();
+    if (shouldAbort()) {
+      return;
+    }
     await startupLaunchService.syncIfEnabled(
       persistedEnabled: initialSettings.launchAtStartupEnabled,
     );
@@ -94,6 +138,9 @@ Future<void> _startBackgroundServices({
     // Non-fatal: startup sync can be retried from Settings.
   }
 
+  if (shouldAbort()) {
+    return;
+  }
   try {
     await notificationService.initialize(
       onNotificationClicked: () =>
@@ -103,6 +150,9 @@ Future<void> _startBackgroundServices({
     // Non-fatal: ReminderPollingRunner retries initialization on later scans.
   }
 
+  if (shouldAbort()) {
+    return;
+  }
   await reminderPollingRunner.start();
 }
 

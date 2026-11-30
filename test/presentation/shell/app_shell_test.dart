@@ -23,10 +23,16 @@ class _TestDesktopLifecycle extends NoopDesktopLifecycleService {
     : super(isDesktopSupported: true);
 
   Future<void> Function()? _closeHandler;
+  int ensureTrayReadyCount = 0;
   int showCount = 0;
   int hideCount = 0;
   int exitCount = 0;
   Future<void> Function()? beforeAction;
+
+  @override
+  Future<void> ensureTrayReady() async {
+    ensureTrayReadyCount++;
+  }
 
   @override
   Future<void> setCloseRequestHandler(Future<void> Function()? handler) async {
@@ -572,6 +578,58 @@ void main() {
       find.byKey(const ValueKey<String>('window_close_dialog')),
       findsNothing,
     );
+    expect(lifecycle.ensureTrayReadyCount, greaterThanOrEqualTo(2));
     expect(lifecycle.exitCount, 2);
   });
+
+  testWidgets(
+    'disposing ProviderContainer before database.close prevents paused-stream exit deadlock',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1200, 780);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final AppDatabase db = AppDatabase(
+        DatabaseConnection(
+          NativeDatabase.memory(),
+          closeStreamsSynchronously: true,
+        ),
+      );
+      final _TestDesktopLifecycle lifecycle = _TestDesktopLifecycle();
+      final ProviderContainer container = ProviderContainer(
+        overrides: [
+          desktopLifecycleServiceProvider.overrideWithValue(lifecycle),
+          taskRepositoryProvider.overrideWithValue(LocalTaskRepository(db)),
+          settingsRepositoryProvider.overrideWithValue(
+            LocalSettingsRepository(db),
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const PlanTreeApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Switch from Day View to Settings View so Riverpod 3 pauses Day View's
+      // StreamProvider subscriptions (selectedDayTasksProvider / overdue).
+      await tester.tap(find.byKey(const ValueKey<String>('nav_settings')));
+      await tester.pumpAndSettle();
+
+      // Exact production exit order while the widget tree is still mounted:
+      // disposing the container cancels all paused/active subscriptions first
+      // so db.close() completes immediately without hanging.
+      final Stopwatch sw = Stopwatch()..start();
+      container.dispose();
+      await db.close().timeout(const Duration(milliseconds: 500));
+      sw.stop();
+
+      expect(sw.elapsedMilliseconds, lessThan(500));
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

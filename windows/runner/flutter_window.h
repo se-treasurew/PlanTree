@@ -23,7 +23,10 @@ inline constexpr wchar_t kPlanTreeWindowTitle[] = L"PlanTree";
 class FlutterWindow : public Win32Window {
  public:
   // Creates a new FlutterWindow hosting a Flutter view running |project|.
-  explicit FlutterWindow(const flutter::DartProject& project);
+  // When |start_minimized| is true, the window stays hidden for silent tray
+  // startup until explicitly shown by Dart.
+  explicit FlutterWindow(const flutter::DartProject& project,
+                         bool start_minimized = false);
   virtual ~FlutterWindow();
 
   // Transfers ownership of the single-instance mutex so it can be released
@@ -51,6 +54,8 @@ class FlutterWindow : public Win32Window {
   UINT activate_window_message_ = 0;
 
   // UI-mediated closing and shutdown flags avoiding plugin WndProc races.
+  bool start_minimized_ = false;
+  bool has_shown_initially_ = false;
   bool intercept_close_requests_ = false;
   bool close_request_pending_ = false;
   bool is_quitting_ = false;

@@ -7,23 +7,22 @@ import 'package:flutter/widgets.dart';
 import 'package:tray_manager/tray_manager.dart' as tray;
 import 'package:window_manager/window_manager.dart' as wm;
 
-import '../theme/app_tokens.dart';
 import 'desktop_lifecycle_service.dart';
 
 /// Windows implementation of [DesktopLifecycleService].
 ///
-/// Uses `window_manager` (`nativeapi`) only for initial sizing/centering/theme,
-/// while delegating `WM_CLOSE` interception, reliable foreground activation,
-/// hide-to-tray, and clean mutex-releasing shutdown directly to the native
-/// C++ `FlutterWindow` channel (`com.plantree.app/window_host`) so third-party
-/// WndProc subclasses can never block opening or exiting.
+/// Window sizing, monitor centering, minimum bounds (`900×620`), Crisp Light
+/// background brush, zero-flash first-frame reveal, `WM_CLOSE` interception,
+/// instant `hideForExit`, and clean mutex-releasing shutdown are handled by the
+/// native C++ `FlutterWindow` (`com.plantree.app/window_host`).
+///
+/// `tray_manager` (`cnativeapi`) is deferred post-first-frame on normal launches
+/// so GDI+ startup and `Shell_NotifyIconW` IPC never stall initial paint.
 class WindowsDesktopLifecycleService implements DesktopLifecycleService {
   static const MethodChannel _windowHostChannel = MethodChannel(
     'com.plantree.app/window_host',
   );
   static const String _trayIconAsset = 'assets/icons/app_tray.ico';
-  static const Size _defaultWindowSize = Size(1200, 780);
-  static const Size _minimumWindowSize = Size(900, 620);
 
   wm.Window? _window;
 
@@ -45,9 +44,10 @@ class WindowsDesktopLifecycleService implements DesktopLifecycleService {
     trayInitialized: false,
   );
   bool _isInitialized = false;
+  bool _trayInitAttempted = false;
   bool _isTrayActive = false;
   bool _launchedMinimized = false;
-  bool _hasShownInitialWindow = false;
+  bool _hasEnsuredInitialShow = false;
   bool _isExiting = false;
   bool _isCloseRequestPending = false;
 
@@ -83,37 +83,94 @@ class WindowsDesktopLifecycleService implements DesktopLifecycleService {
       return null;
     });
 
-    _window = await _resolveHostWindow();
-    _configureWindow(_window);
-
-    _isTrayActive = _initializeTray();
-    _policy = DesktopStartupPolicy(
-      startMinimized: startMinimized,
-      trayInitialized: _isTrayActive,
-    );
-
     if (_closeRequestHandler != null) {
       await _setNativeCloseRequestHandlerEnabled(true);
     }
 
-    if (_policy.shouldShowWindowOnStart) {
-      void ensureShownOnce() {
-        if (_hasShownInitialWindow || _isExiting) {
-          return;
-        }
-        _hasShownInitialWindow = true;
-        _startupShowFallbackTimer?.cancel();
-        _startupShowFallbackTimer = null;
-        unawaited(showAndFocusWindow());
-      }
-
-      WidgetsBinding.instance.addPostFrameCallback((_) => ensureShownOnce());
-      // Safety net: hidden Win32 windows may pause VSync before first frame.
-      _startupShowFallbackTimer = Timer(
-        const Duration(milliseconds: 120),
-        ensureShownOnce,
+    if (startMinimized) {
+      // `--minimized` must know whether tray initialization succeeded before
+      // deciding to stay hidden or fall back to showing the main window.
+      _ensureTrayInitializedSync();
+      _policy = DesktopStartupPolicy(
+        startMinimized: true,
+        trayInitialized: _isTrayActive,
       );
+      if (_policy.shouldShowWindowOnStart) {
+        _scheduleInitialWindowSafetyNet();
+      }
+      return;
     }
+
+    // Normal launch: C++ reveals the centered window on the first rendered
+    // Flutter frame (`SetNextFrameCallback`). Defer tray creation until right
+    // after first frame so GDI+ and explorer.exe IPC never delay startup paint.
+    _policy = const DesktopStartupPolicy(
+      startMinimized: false,
+      trayInitialized: false,
+    );
+    _scheduleInitialWindowSafetyNet();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Timer.run(() {
+        if (!_isExiting) {
+          _ensureTrayInitializedSync();
+        }
+      });
+    });
+  }
+
+  void _scheduleInitialWindowSafetyNet() {
+    void ensureShownOnce() {
+      if (_hasEnsuredInitialShow || _isExiting) {
+        return;
+      }
+      _hasEnsuredInitialShow = true;
+      _startupShowFallbackTimer?.cancel();
+      _startupShowFallbackTimer = null;
+      unawaited(_ensureNativeInitialWindowShown());
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) => ensureShownOnce());
+    _startupShowFallbackTimer = Timer(
+      const Duration(milliseconds: 60),
+      ensureShownOnce,
+    );
+  }
+
+  Future<void> _ensureNativeInitialWindowShown() async {
+    if (_isExiting) {
+      return;
+    }
+    try {
+      final bool? ok = await _windowHostChannel.invokeMethod<bool>(
+        'ensureInitialWindowShown',
+      );
+      if (ok == true) {
+        return;
+      }
+    } catch (_) {
+      // Fall back to explicit show below.
+    }
+    await showAndFocusWindow();
+  }
+
+  @override
+  Future<void> ensureTrayReady() async {
+    if (!_isInitialized || _isExiting || !Platform.isWindows) {
+      return;
+    }
+    _ensureTrayInitializedSync();
+  }
+
+  void _ensureTrayInitializedSync() {
+    if (_trayInitAttempted || _isExiting) {
+      return;
+    }
+    _trayInitAttempted = true;
+    _isTrayActive = _initializeTray();
+    _policy = DesktopStartupPolicy(
+      startMinimized: _launchedMinimized,
+      trayInitialized: _isTrayActive,
+    );
   }
 
   @override
@@ -180,21 +237,6 @@ class WindowsDesktopLifecycleService implements DesktopLifecycleService {
     }
   }
 
-  void _configureWindow(wm.Window? window) {
-    if (window == null) {
-      return;
-    }
-    try {
-      window.title = 'PlanTree';
-      window.backgroundColor = AppTokens.crispLight.bgCanvas.toNative();
-      window.minimumSize = _minimumWindowSize.toNative();
-      window.setSize(_defaultWindowSize.toNative(), false);
-      window.center();
-    } catch (_) {
-      // Non-fatal: keep runner defaults if any native window setter fails.
-    }
-  }
-
   bool _initializeTray() {
     try {
       if (!tray.TrayManager.instance.isSupported()) {
@@ -251,7 +293,9 @@ class WindowsDesktopLifecycleService implements DesktopLifecycleService {
       menu.addSeparator();
       menu.addItem(exitItem);
 
-      trayIcon.icon = iconImage;
+      // Set tooltip & menu BEFORE assigning icon so cnativeapi packs the
+      // tooltip into the single Shell_NotifyIconW(NIM_ADD) IPC instead of
+      // issuing a redundant follow-up NIM_MODIFY IPC.
       trayIcon.setTooltip('PlanTree');
       trayIcon.setContextMenu(menu);
       trayIcon.setContextMenuTrigger(tray.ContextMenuTrigger.rightClicked);
@@ -265,6 +309,7 @@ class WindowsDesktopLifecycleService implements DesktopLifecycleService {
         }
       });
 
+      trayIcon.icon = iconImage;
       final bool shown = trayIcon.setVisible(true);
       if (!shown) {
         _disposeTray();
@@ -307,6 +352,7 @@ class WindowsDesktopLifecycleService implements DesktopLifecycleService {
 
   @override
   Future<void> hideToTray() async {
+    await ensureTrayReady();
     if (!_isTrayActive || _isExiting) {
       return;
     }
@@ -334,12 +380,22 @@ class WindowsDesktopLifecycleService implements DesktopLifecycleService {
     _startupShowFallbackTimer = null;
 
     // Hard watchdog guarantees shutdown can never hang indefinitely.
-    Timer(const Duration(milliseconds: 2200), () => exit(0));
+    Timer(const Duration(milliseconds: 1800), () => exit(0));
+
+    // Hide the main window immediately (0ms perceived close latency) while
+    // keeping the single-instance mutex until SQLite closes cleanly below.
+    try {
+      await _windowHostChannel
+          .invokeMethod<bool>('hideForExit')
+          .timeout(const Duration(milliseconds: 100));
+    } catch (_) {
+      // Continue clean shutdown even if channel fails.
+    }
 
     try {
       await _onBeforeExit
           ?.call()
-          .timeout(const Duration(milliseconds: 1500));
+          .timeout(const Duration(milliseconds: 1000));
     } catch (_) {
       // Proceed with clean shutdown even if a cleanup hook stalls or throws.
     }
@@ -350,12 +406,18 @@ class WindowsDesktopLifecycleService implements DesktopLifecycleService {
     } catch (_) {
       // Never let tray cleanup abort application exit.
     }
+    try {
+      _window?.dispose();
+      _window = null;
+    } catch (_) {
+      // Ignore fallback wrapper cleanup errors.
+    }
 
     bool nativeQuitSent = false;
     try {
       nativeQuitSent = (await _windowHostChannel
               .invokeMethod<bool>('quitApplication')
-              .timeout(const Duration(milliseconds: 400))) ??
+              .timeout(const Duration(milliseconds: 300))) ??
           false;
     } catch (_) {
       nativeQuitSent = false;
@@ -366,7 +428,7 @@ class WindowsDesktopLifecycleService implements DesktopLifecycleService {
     }
 
     // Secondary safeguard in case any background isolate delays process exit.
-    Timer(const Duration(milliseconds: 350), () => exit(0));
+    Timer(const Duration(milliseconds: 300), () => exit(0));
   }
 
   @override
@@ -399,7 +461,8 @@ class WindowsDesktopLifecycleService implements DesktopLifecycleService {
       _exitItemListenerId = null;
     }
 
-    _trayIcon?.setVisible(false);
+    // Directly dispose TrayIcon (runs a single Shell_NotifyIconW NIM_DELETE)
+    // without calling setVisible(false) first, saving a redundant explorer IPC.
     _trayIcon?.setContextMenu(null);
     _trayIcon?.dispose();
     _trayIcon = null;

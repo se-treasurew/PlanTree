@@ -1,14 +1,21 @@
 #include "flutter_window.h"
 
 #include <flutter/standard_method_codec.h>
+#include <flutter_windows.h>
 
 #include <cstdint>
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
 
-FlutterWindow::FlutterWindow(const flutter::DartProject& project)
-    : project_(project) {}
+namespace {
+constexpr int kMinWindowWidth = 900;
+constexpr int kMinWindowHeight = 620;
+}  // namespace
+
+FlutterWindow::FlutterWindow(const flutter::DartProject& project,
+                             bool start_minimized)
+    : project_(project), start_minimized_(start_minimized) {}
 
 FlutterWindow::~FlutterWindow() {
   ReleaseSingleInstanceMutex();
@@ -31,6 +38,7 @@ void FlutterWindow::BringToFront() {
   if (hwnd == nullptr || !::IsWindow(hwnd)) {
     return;
   }
+  has_shown_initially_ = true;
   if (::IsIconic(hwnd)) {
     ::ShowWindow(hwnd, SW_RESTORE);
   } else {
@@ -63,6 +71,7 @@ bool FlutterWindow::OnCreate() {
   }
 
   // Win32Window::Create calls Destroy before creating the new window.
+  has_shown_initially_ = false;
   is_quitting_ = false;
   intercept_close_requests_ = false;
   close_request_pending_ = false;
@@ -131,9 +140,28 @@ bool FlutterWindow::OnCreate() {
           result->Success(flutter::EncodableValue(true));
           return;
         }
+        if (method == "ensureInitialWindowShown") {
+          if (!is_quitting_ && !has_shown_initially_) {
+            BringToFront();
+          }
+          result->Success(flutter::EncodableValue(true));
+          return;
+        }
         if (method == "hideToTray") {
           if (GetHandle() != nullptr) {
             ::ShowWindow(GetHandle(), SW_HIDE);
+          }
+          result->Success(flutter::EncodableValue(true));
+          return;
+        }
+        if (method == "hideForExit") {
+          is_quitting_ = true;
+          intercept_close_requests_ = false;
+          close_request_pending_ = false;
+          HWND hwnd = GetHandle();
+          if (hwnd != nullptr) {
+            ::RemovePropW(hwnd, kPlanTreeWindowPropName);
+            ::ShowWindow(hwnd, SW_HIDE);
           }
           result->Success(flutter::EncodableValue(true));
           return;
@@ -158,9 +186,18 @@ bool FlutterWindow::OnCreate() {
         result->NotImplemented();
       });
 
-  // Zero-flash startup: do not auto-show the native window on the first frame.
-  // Visibility is explicitly controlled by Dart's WindowsDesktopLifecycleService
-  // so `--minimized` launches stay completely hidden in the system tray.
+  // Zero-flash startup:
+  // - Normal launches reveal the already-rasterized window on the exact first
+  //   Flutter frame callback (0ms extra delay, zero white flash).
+  // - `--minimized` launches stay completely hidden until Dart explicitly
+  //   shows the window (e.g., tray click or tray-init failure fallback).
+  if (!start_minimized_) {
+    flutter_controller_->engine()->SetNextFrameCallback([this]() {
+      if (!is_quitting_ && !has_shown_initially_) {
+        BringToFront();
+      }
+    });
+  }
   flutter_controller_->ForceRedraw();
 
   return true;
@@ -221,6 +258,18 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case WM_GETMINMAXINFO: {
+      auto* mmi = reinterpret_cast<MINMAXINFO*>(lparam);
+      if (mmi != nullptr && hwnd != nullptr) {
+        HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
+        double scale = dpi > 0 ? (dpi / 96.0) : 1.0;
+        mmi->ptMinTrackSize.x = static_cast<LONG>(kMinWindowWidth * scale);
+        mmi->ptMinTrackSize.y = static_cast<LONG>(kMinWindowHeight * scale);
+        return 0;
+      }
+      break;
+    }
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;
