@@ -89,6 +89,8 @@ class AppShell extends ConsumerWidget {
     final AppTokens tokens = context.tokens;
     final AppSettings settings =
         ref.watch(appSettingsStreamProvider).value ?? AppSettings.defaults;
+    final bool desktopSupported =
+        ref.watch(desktopLifecycleServiceProvider).isDesktopSupported;
     final AppSection rawSection = ref.watch(shellNavigationProvider);
     final AppSection activeSection =
         AppSection.resolveForSettings(rawSection, settings);
@@ -175,6 +177,12 @@ class AppShell extends ConsumerWidget {
                 NavRailBar(
                   activeSection: activeSection,
                   settings: settings,
+                  showDesktopNoteToggle: desktopSupported,
+                  onToggleDesktopNote: () {
+                    ref
+                        .read(settingsActionsProvider)
+                        .setDesktopNoteEnabled(!settings.desktopNoteEnabled);
+                  },
                   onSelect: (AppSection section) {
                     ref.read(shellNavigationProvider.notifier).select(section);
                   },

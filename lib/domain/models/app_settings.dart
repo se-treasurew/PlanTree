@@ -16,6 +16,9 @@ class AppSettings {
     this.dayTimelineEnabled = true,
     this.launchAtStartupEnabled = false,
     this.windowCloseBehavior = WindowCloseBehavior.ask,
+    this.desktopNoteEnabled = false,
+    this.desktopNoteAlwaysOnTop = false,
+    this.desktopNoteLocked = false,
   });
 
   static const AppSettings defaults = AppSettings();
@@ -28,6 +31,9 @@ class AppSettings {
   static const String keyLaunchAtStartupEnabled = 'launch_at_startup_enabled';
   static const String keyAskBeforeClose = 'ask_before_close';
   static const String keyCloseToTray = 'close_to_tray';
+  static const String keyDesktopNoteEnabled = 'desktop_note_enabled';
+  static const String keyDesktopNoteAlwaysOnTop = 'desktop_note_always_on_top';
+  static const String keyDesktopNoteLocked = 'desktop_note_locked';
 
   final bool dayViewEnabled;
   final bool weekViewEnabled;
@@ -36,6 +42,9 @@ class AppSettings {
   final bool dayTimelineEnabled;
   final bool launchAtStartupEnabled;
   final WindowCloseBehavior windowCloseBehavior;
+  final bool desktopNoteEnabled;
+  final bool desktopNoteAlwaysOnTop;
+  final bool desktopNoteLocked;
 
   int get enabledViewCount =>
       (dayViewEnabled ? 1 : 0) +
@@ -112,6 +121,9 @@ class AppSettings {
     bool? dayTimelineEnabled,
     bool? launchAtStartupEnabled,
     WindowCloseBehavior? windowCloseBehavior,
+    bool? desktopNoteEnabled,
+    bool? desktopNoteAlwaysOnTop,
+    bool? desktopNoteLocked,
   }) {
     return AppSettings(
       dayViewEnabled: dayViewEnabled ?? this.dayViewEnabled,
@@ -122,6 +134,10 @@ class AppSettings {
       launchAtStartupEnabled:
           launchAtStartupEnabled ?? this.launchAtStartupEnabled,
       windowCloseBehavior: windowCloseBehavior ?? this.windowCloseBehavior,
+      desktopNoteEnabled: desktopNoteEnabled ?? this.desktopNoteEnabled,
+      desktopNoteAlwaysOnTop:
+          desktopNoteAlwaysOnTop ?? this.desktopNoteAlwaysOnTop,
+      desktopNoteLocked: desktopNoteLocked ?? this.desktopNoteLocked,
     );
   }
 
@@ -135,7 +151,10 @@ class AppSettings {
             yearViewEnabled == other.yearViewEnabled &&
             dayTimelineEnabled == other.dayTimelineEnabled &&
             launchAtStartupEnabled == other.launchAtStartupEnabled &&
-            windowCloseBehavior == other.windowCloseBehavior);
+            windowCloseBehavior == other.windowCloseBehavior &&
+            desktopNoteEnabled == other.desktopNoteEnabled &&
+            desktopNoteAlwaysOnTop == other.desktopNoteAlwaysOnTop &&
+            desktopNoteLocked == other.desktopNoteLocked);
   }
 
   @override
@@ -147,5 +166,8 @@ class AppSettings {
         dayTimelineEnabled,
         launchAtStartupEnabled,
         windowCloseBehavior,
+        desktopNoteEnabled,
+        desktopNoteAlwaysOnTop,
+        desktopNoteLocked,
       );
 }

@@ -191,6 +191,12 @@ class SettingsActionsController {
         .setWindowCloseBehavior(behavior);
   }
 
+  Future<AppSettings> setDesktopNoteEnabled(bool enabled) {
+    return _ref
+        .read(settingsRepositoryProvider)
+        .setDesktopNoteEnabled(enabled);
+  }
+
   /// Registers or removes the OS login autostart entry (`--minimized`) first,
   /// persisting `launch_at_startup_enabled` only when the OS change succeeds.
   Future<AppSettings> setLaunchAtStartupEnabled(bool enabled) async {

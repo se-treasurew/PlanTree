@@ -9,6 +9,7 @@
 
 #include <memory>
 
+#include "desktop_note_window.h"
 #include "win32_window.h"
 
 inline constexpr wchar_t kPlanTreeMutexName[] =
@@ -64,6 +65,9 @@ class FlutterWindow : public Win32Window {
   // Channel bridging native HWND lifecycle commands & resume events with Dart.
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       window_host_channel_;
+
+  // Optional secondary frameless Desktop Today Note window (lazy-created).
+  std::unique_ptr<DesktopNoteWindow> desktop_note_window_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

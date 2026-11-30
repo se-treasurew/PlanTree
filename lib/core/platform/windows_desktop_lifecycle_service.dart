@@ -30,14 +30,18 @@ class WindowsDesktopLifecycleService implements DesktopLifecycleService {
   tray.Image? _trayImage;
   tray.Menu? _trayMenu;
   tray.MenuItem? _showMenuItem;
+  tray.MenuItem? _noteMenuItem;
   tray.MenuItem? _exitMenuItem;
   tray.ListenerId? _trayListenerId;
   tray.ListenerId? _showItemListenerId;
+  tray.ListenerId? _noteItemListenerId;
   tray.ListenerId? _exitItemListenerId;
 
   Future<void> Function()? _onBeforeExit;
   Future<void> Function()? _closeRequestHandler;
   VoidCallback? _onSystemResume;
+  VoidCallback? _onToggleDesktopNote;
+  Future<bool> Function(MethodCall call)? _extraHostMethodHandler;
   Timer? _startupShowFallbackTimer;
   DesktopStartupPolicy _policy = const DesktopStartupPolicy(
     startMinimized: false,
@@ -60,11 +64,20 @@ class WindowsDesktopLifecycleService implements DesktopLifecycleService {
   @override
   bool get launchedMinimized => _launchedMinimized;
 
+  /// Registers an auxiliary handler for desktop-note events sent over the
+  /// shared `com.plantree.app/window_host` channel.
+  void setExtraHostMethodHandler(
+    Future<bool> Function(MethodCall call)? handler,
+  ) {
+    _extraHostMethodHandler = handler;
+  }
+
   @override
   Future<void> initialize({
     required bool startMinimized,
     Future<void> Function()? onBeforeExit,
     VoidCallback? onSystemResume,
+    VoidCallback? onToggleDesktopNote,
   }) async {
     if (_isInitialized || !Platform.isWindows) {
       return;
@@ -73,12 +86,15 @@ class WindowsDesktopLifecycleService implements DesktopLifecycleService {
     _launchedMinimized = startMinimized;
     _onBeforeExit = onBeforeExit;
     _onSystemResume = onSystemResume;
+    _onToggleDesktopNote = onToggleDesktopNote;
 
     _windowHostChannel.setMethodCallHandler((MethodCall call) async {
       if (call.method == 'onSystemResume') {
         _onSystemResume?.call();
       } else if (call.method == 'onCloseRequested') {
         await _handleCloseRequested();
+      } else if (_extraHostMethodHandler != null) {
+        await _extraHostMethodHandler!(call);
       }
       return null;
     });
@@ -261,13 +277,21 @@ class WindowsDesktopLifecycleService implements DesktopLifecycleService {
         '显示主窗口',
         tray.MenuItemType.normal,
       );
+      final tray.MenuItem? noteItem = tray.MenuItem.createWithLabelAndType(
+        '显示/隐藏桌面便笺',
+        tray.MenuItemType.normal,
+      );
       final tray.MenuItem? exitItem = tray.MenuItem.createWithLabelAndType(
         '退出 PlanTree',
         tray.MenuItemType.normal,
       );
-      if (menu == null || showItem == null || exitItem == null) {
+      if (menu == null ||
+          showItem == null ||
+          noteItem == null ||
+          exitItem == null) {
         menu?.dispose();
         showItem?.dispose();
+        noteItem?.dispose();
         exitItem?.dispose();
         _disposeTray();
         return false;
@@ -275,11 +299,17 @@ class WindowsDesktopLifecycleService implements DesktopLifecycleService {
 
       _trayMenu = menu;
       _showMenuItem = showItem;
+      _noteMenuItem = noteItem;
       _exitMenuItem = exitItem;
 
       _showItemListenerId = showItem.addListener((tray.MenuEvent event) {
         if (event is tray.MenuItemClickedEvent) {
           Timer.run(() => unawaited(showAndFocusWindow()));
+        }
+      });
+      _noteItemListenerId = noteItem.addListener((tray.MenuEvent event) {
+        if (event is tray.MenuItemClickedEvent) {
+          Timer.run(() => _onToggleDesktopNote?.call());
         }
       });
       _exitItemListenerId = exitItem.addListener((tray.MenuEvent event) {
@@ -290,6 +320,7 @@ class WindowsDesktopLifecycleService implements DesktopLifecycleService {
       });
 
       menu.addItem(showItem);
+      menu.addItem(noteItem);
       menu.addSeparator();
       menu.addItem(exitItem);
 
@@ -455,6 +486,12 @@ class WindowsDesktopLifecycleService implements DesktopLifecycleService {
       _showItemListenerId = null;
     }
 
+    final tray.ListenerId? noteListenerId = _noteItemListenerId;
+    if (noteListenerId != null) {
+      _noteMenuItem?.removeListener(noteListenerId);
+      _noteItemListenerId = null;
+    }
+
     final tray.ListenerId? exitListenerId = _exitItemListenerId;
     if (exitListenerId != null) {
       _exitMenuItem?.removeListener(exitListenerId);
@@ -469,6 +506,8 @@ class WindowsDesktopLifecycleService implements DesktopLifecycleService {
 
     _showMenuItem?.dispose();
     _showMenuItem = null;
+    _noteMenuItem?.dispose();
+    _noteMenuItem = null;
     _exitMenuItem?.dispose();
     _exitMenuItem = null;
     _trayMenu?.dispose();

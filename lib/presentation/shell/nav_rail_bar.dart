@@ -16,6 +16,8 @@ class NavRailBar extends StatelessWidget {
     required this.activeSection,
     required this.onSelect,
     this.settings = AppSettings.defaults,
+    this.showDesktopNoteToggle = false,
+    this.onToggleDesktopNote,
   });
 
   static const double railWidth = 60.0;
@@ -23,6 +25,8 @@ class NavRailBar extends StatelessWidget {
   final AppSection activeSection;
   final ValueChanged<AppSection> onSelect;
   final AppSettings settings;
+  final bool showDesktopNoteToggle;
+  final VoidCallback? onToggleDesktopNote;
 
   @override
   Widget build(BuildContext context) {
@@ -108,6 +112,21 @@ class NavRailBar extends StatelessWidget {
             onTap: () => onSelect(AppSection.treeReview),
           ),
           const Spacer(),
+          if (showDesktopNoteToggle && onToggleDesktopNote != null) ...<Widget>[
+            NavRailItem(
+              key: const ValueKey<String>('nav_desktop_note'),
+              icon: settings.desktopNoteEnabled
+                  ? Icons.sticky_note_2_rounded
+                  : Icons.sticky_note_2_outlined,
+              label: '便笺',
+              tooltip: settings.desktopNoteEnabled
+                  ? '隐藏桌面当日便笺'
+                  : '打开桌面当日便笺',
+              selected: settings.desktopNoteEnabled,
+              onTap: onToggleDesktopNote!,
+            ),
+            SizedBox(height: tokens.space1),
+          ],
           NavRailItem(
             key: const ValueKey<String>('nav_settings'),
             icon: Icons.settings_outlined,

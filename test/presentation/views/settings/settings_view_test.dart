@@ -87,6 +87,15 @@ void main() {
       expect(settings.windowCloseBehavior, behavior);
       expect(selected(), behavior);
     }
+
+    // Toggle desktop today note switch in Settings -> 桌面与后台
+    final Finder noteToggle = find.byKey(
+      const ValueKey<String>('setting_toggle_desktop_note'),
+    );
+    await tester.ensureVisible(noteToggle);
+    await tester.tap(noteToggle);
+    await tester.pumpAndSettle();
+    expect((await repository.getSettings()).desktopNoteEnabled, isTrue);
   });
 
   testWidgets(

@@ -38,6 +38,7 @@ abstract class DesktopLifecycleService {
     required bool startMinimized,
     Future<void> Function()? onBeforeExit,
     VoidCallback? onSystemResume,
+    VoidCallback? onToggleDesktopNote,
   });
 
   /// Registers the UI's close-request policy after its dialog host is ready.

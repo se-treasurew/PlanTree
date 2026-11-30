@@ -11,6 +11,34 @@
 namespace {
 constexpr int kMinWindowWidth = 900;
 constexpr int kMinWindowHeight = 620;
+
+int ReadMapInt(const flutter::EncodableMap& map,
+               const char* key,
+               int fallback) {
+  auto it = map.find(flutter::EncodableValue(key));
+  if (it == map.end()) return fallback;
+  if (std::holds_alternative<int32_t>(it->second)) {
+    return std::get<int32_t>(it->second);
+  }
+  if (std::holds_alternative<int64_t>(it->second)) {
+    return static_cast<int>(std::get<int64_t>(it->second));
+  }
+  if (std::holds_alternative<double>(it->second)) {
+    return static_cast<int>(std::get<double>(it->second));
+  }
+  return fallback;
+}
+
+bool ReadMapBool(const flutter::EncodableMap& map,
+                 const char* key,
+                 bool fallback) {
+  auto it = map.find(flutter::EncodableValue(key));
+  if (it == map.end()) return fallback;
+  if (std::holds_alternative<bool>(it->second)) {
+    return std::get<bool>(it->second);
+  }
+  return fallback;
+}
 }  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project,
@@ -154,10 +182,103 @@ bool FlutterWindow::OnCreate() {
           result->Success(flutter::EncodableValue(true));
           return;
         }
+        if (method == "openDesktopNote") {
+          if (is_quitting_ || call.arguments() == nullptr ||
+              !std::holds_alternative<flutter::EncodableMap>(
+                  *call.arguments())) {
+            result->Success(flutter::EncodableValue(false));
+            return;
+          }
+          const auto& args =
+              std::get<flutter::EncodableMap>(*call.arguments());
+          DesktopNoteConfig config;
+          config.has_position = ReadMapBool(args, "hasPosition", false);
+          config.x = ReadMapInt(args, "x", 0);
+          config.y = ReadMapInt(args, "y", 0);
+          config.width_dp = ReadMapInt(args, "width", 320);
+          config.height_dp = ReadMapInt(args, "height", 440);
+          config.always_on_top = ReadMapBool(args, "alwaysOnTop", false);
+          config.locked = ReadMapBool(args, "locked", false);
+          config.opacity_percent = ReadMapInt(args, "opacityPercent", 96);
+
+          const flutter::EncodableValue* snapshot_ptr = nullptr;
+          auto snap_it = args.find(flutter::EncodableValue("snapshot"));
+          if (snap_it != args.end() && !snap_it->second.IsNull()) {
+            snapshot_ptr = &snap_it->second;
+          }
+
+          if (!desktop_note_window_) {
+            desktop_note_window_ = std::make_unique<DesktopNoteWindow>(
+                [this](const flutter::EncodableMap& payload) {
+                  if (!is_quitting_ && window_host_channel_) {
+                    window_host_channel_->InvokeMethod(
+                        "onDesktopNoteAction",
+                        std::make_unique<flutter::EncodableValue>(payload));
+                  }
+                },
+                [this](int x, int y, int width_dp, int height_dp) {
+                  if (!is_quitting_ && window_host_channel_) {
+                    flutter::EncodableMap bounds;
+                    bounds[flutter::EncodableValue("x")] =
+                        flutter::EncodableValue(x);
+                    bounds[flutter::EncodableValue("y")] =
+                        flutter::EncodableValue(y);
+                    bounds[flutter::EncodableValue("width")] =
+                        flutter::EncodableValue(width_dp);
+                    bounds[flutter::EncodableValue("height")] =
+                        flutter::EncodableValue(height_dp);
+                    window_host_channel_->InvokeMethod(
+                        "onDesktopNoteBoundsChanged",
+                        std::make_unique<flutter::EncodableValue>(bounds));
+                  }
+                },
+                [this]() {
+                  if (!is_quitting_ && window_host_channel_) {
+                    window_host_channel_->InvokeMethod("onDesktopNoteReady",
+                                                       nullptr);
+                  }
+                });
+          }
+
+          const bool ok = desktop_note_window_->OpenOrShow(config, snapshot_ptr);
+          result->Success(flutter::EncodableValue(ok));
+          return;
+        }
+        if (method == "hideDesktopNote") {
+          if (desktop_note_window_) {
+            desktop_note_window_->Hide();
+          }
+          result->Success(flutter::EncodableValue(true));
+          return;
+        }
+        if (method == "updateDesktopNoteWindow") {
+          if (desktop_note_window_ && call.arguments() != nullptr &&
+              std::holds_alternative<flutter::EncodableMap>(
+                  *call.arguments())) {
+            const auto& args =
+                std::get<flutter::EncodableMap>(*call.arguments());
+            desktop_note_window_->UpdateWindowStyle(
+                ReadMapBool(args, "alwaysOnTop", false),
+                ReadMapBool(args, "locked", false),
+                ReadMapInt(args, "opacityPercent", 96));
+          }
+          result->Success(flutter::EncodableValue(true));
+          return;
+        }
+        if (method == "pushDesktopNoteSnapshot") {
+          if (desktop_note_window_ && call.arguments() != nullptr) {
+            desktop_note_window_->PushSnapshot(*call.arguments());
+          }
+          result->Success(flutter::EncodableValue(true));
+          return;
+        }
         if (method == "hideForExit") {
           is_quitting_ = true;
           intercept_close_requests_ = false;
           close_request_pending_ = false;
+          if (desktop_note_window_) {
+            desktop_note_window_->Hide();
+          }
           HWND hwnd = GetHandle();
           if (hwnd != nullptr) {
             ::RemovePropW(hwnd, kPlanTreeWindowPropName);
@@ -170,6 +291,10 @@ bool FlutterWindow::OnCreate() {
           is_quitting_ = true;
           intercept_close_requests_ = false;
           close_request_pending_ = false;
+          if (desktop_note_window_) {
+            desktop_note_window_->Destroy();
+            desktop_note_window_.reset();
+          }
           HWND hwnd = GetHandle();
           if (hwnd != nullptr) {
             ::RemovePropW(hwnd, kPlanTreeWindowPropName);
@@ -205,6 +330,10 @@ bool FlutterWindow::OnCreate() {
 
 void FlutterWindow::OnDestroy() {
   is_quitting_ = true;
+  if (desktop_note_window_) {
+    desktop_note_window_->Destroy();
+    desktop_note_window_.reset();
+  }
   window_host_channel_.reset();
   if (GetHandle() != nullptr) {
     ::RemovePropW(GetHandle(), kPlanTreeWindowPropName);

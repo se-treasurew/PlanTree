@@ -74,6 +74,30 @@ class LocalSettingsRepository implements SettingsRepository {
     });
   }
 
+  @override
+  Future<AppSettings> setDesktopNoteEnabled(bool enabled) {
+    return _db.transaction(() async {
+      await _upsertBool(AppSettings.keyDesktopNoteEnabled, enabled);
+      return getSettings();
+    });
+  }
+
+  @override
+  Future<AppSettings> setDesktopNoteAlwaysOnTop(bool alwaysOnTop) {
+    return _db.transaction(() async {
+      await _upsertBool(AppSettings.keyDesktopNoteAlwaysOnTop, alwaysOnTop);
+      return getSettings();
+    });
+  }
+
+  @override
+  Future<AppSettings> setDesktopNoteLocked(bool locked) {
+    return _db.transaction(() async {
+      await _upsertBool(AppSettings.keyDesktopNoteLocked, locked);
+      return getSettings();
+    });
+  }
+
   Future<void> _upsertBool(String key, bool value) {
     return _db.into(_db.appSettingsEntries).insert(
           AppSettingsEntriesCompanion.insert(
@@ -112,6 +136,12 @@ class LocalSettingsRepository implements SettingsRepository {
       launchAtStartupEnabled: map[AppSettings.keyLaunchAtStartupEnabled] ??
           AppSettings.defaults.launchAtStartupEnabled,
       windowCloseBehavior: closeBehavior,
+      desktopNoteEnabled: map[AppSettings.keyDesktopNoteEnabled] ??
+          AppSettings.defaults.desktopNoteEnabled,
+      desktopNoteAlwaysOnTop: map[AppSettings.keyDesktopNoteAlwaysOnTop] ??
+          AppSettings.defaults.desktopNoteAlwaysOnTop,
+      desktopNoteLocked: map[AppSettings.keyDesktopNoteLocked] ??
+          AppSettings.defaults.desktopNoteLocked,
     );
   }
 }

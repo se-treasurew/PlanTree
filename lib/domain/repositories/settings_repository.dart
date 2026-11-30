@@ -16,4 +16,10 @@ abstract class SettingsRepository {
   Future<AppSettings> setLaunchAtStartupEnabled(bool enabled);
 
   Future<AppSettings> setWindowCloseBehavior(WindowCloseBehavior behavior);
+
+  Future<AppSettings> setDesktopNoteEnabled(bool enabled);
+
+  Future<AppSettings> setDesktopNoteAlwaysOnTop(bool alwaysOnTop);
+
+  Future<AppSettings> setDesktopNoteLocked(bool locked);
 }

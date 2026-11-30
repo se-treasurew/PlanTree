@@ -14,6 +14,8 @@ class DesktopStatusPanel extends StatelessWidget {
     required this.lifecycle,
     required this.windowCloseBehavior,
     required this.onWindowCloseBehaviorChanged,
+    this.desktopNoteEnabled,
+    this.onDesktopNoteEnabledChanged,
     this.launchAtStartupEnabled,
     this.launchAtStartupSupported = false,
     this.onLaunchAtStartupChanged,
@@ -22,6 +24,8 @@ class DesktopStatusPanel extends StatelessWidget {
   final DesktopLifecycleService lifecycle;
   final WindowCloseBehavior windowCloseBehavior;
   final ValueChanged<WindowCloseBehavior> onWindowCloseBehaviorChanged;
+  final bool? desktopNoteEnabled;
+  final ValueChanged<bool>? onDesktopNoteEnabledChanged;
   final bool? launchAtStartupEnabled;
   final bool launchAtStartupSupported;
   final ValueChanged<bool>? onLaunchAtStartupChanged;
@@ -99,6 +103,14 @@ class DesktopStatusPanel extends StatelessWidget {
                   ),
                 )
               : null,
+        ),
+      if (lifecycle.isDesktopSupported && desktopNoteEnabled != null)
+        SettingsToggleRow(
+          key: const ValueKey<String>('setting_toggle_desktop_note'),
+          label: '桌面当日便笺',
+          description: '在桌面显示独立轻量便笺卡片（仅展示今日任务，支持固定桌面底层或悬浮置顶）',
+          value: desktopNoteEnabled!,
+          onChanged: onDesktopNoteEnabledChanged,
         ),
       if (launchAtStartupEnabled != null)
         SettingsToggleRow(

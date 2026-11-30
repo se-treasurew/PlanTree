@@ -26,6 +26,7 @@ class NoopDesktopLifecycleService implements DesktopLifecycleService {
     required bool startMinimized,
     Future<void> Function()? onBeforeExit,
     VoidCallback? onSystemResume,
+    VoidCallback? onToggleDesktopNote,
   }) async {
     _launchedMinimized = startMinimized;
   }

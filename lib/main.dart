@@ -7,11 +7,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app.dart';
 import 'core/platform/desktop_lifecycle_service.dart';
+import 'core/platform/desktop_note_bounds_store.dart';
+import 'core/platform/desktop_note_coordinator.dart';
+import 'core/platform/desktop_note_service.dart';
 import 'core/platform/noop_desktop_lifecycle_service.dart';
 import 'core/platform/notification_service.dart';
 import 'core/platform/reminder_polling_runner.dart';
 import 'core/platform/startup_launch_service.dart';
 import 'core/platform/windows_desktop_lifecycle_service.dart';
+import 'core/platform/windows_desktop_note_service.dart';
 import 'core/platform/windows_notification_service.dart';
 import 'core/platform/windows_startup_launch_service.dart';
 import 'data/local/app_database.dart';
@@ -20,9 +24,19 @@ import 'data/repositories/local_task_repository.dart';
 import 'domain/models/app_settings.dart';
 import 'domain/repositories/settings_repository.dart';
 import 'domain/repositories/task_repository.dart';
+import 'presentation/desktop_note/desktop_note_app.dart';
+import 'presentation/providers/day_view_providers.dart';
 import 'presentation/providers/repository_providers.dart';
 import 'presentation/providers/shell_navigation_provider.dart';
 import 'presentation/providers/workspace_providers.dart';
+
+/// Custom Dart entrypoint executed inside the secondary Win32
+/// `DesktopNoteWindow` Flutter engine.
+@pragma('vm:entry-point')
+Future<void> desktopNoteMain() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const DesktopNoteApp());
+}
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -41,6 +55,8 @@ Future<void> main(List<String> args) async {
 
   final bool startMinimized = DesktopStartupPolicy.hasMinimizedArg(args);
   final DesktopLifecycleService lifecycleService = _createLifecycleService();
+  final DesktopNoteService desktopNoteService = _createDesktopNoteService();
+  final DesktopNoteBoundsStore boundsStore = _createBoundsStore();
   final StartupLaunchService startupLaunchService =
       _createStartupLaunchService();
   final NotificationService notificationService = _createNotificationService();
@@ -48,6 +64,13 @@ Future<void> main(List<String> args) async {
     taskRepository: taskRepository,
     notificationService: notificationService,
   );
+
+  if (lifecycleService is WindowsDesktopLifecycleService &&
+      desktopNoteService is WindowsDesktopNoteService) {
+    lifecycleService.setExtraHostMethodHandler(
+      desktopNoteService.handleHostMethodCall,
+    );
+  }
 
   final ProviderContainer container = ProviderContainer(
     overrides: [
@@ -58,13 +81,38 @@ Future<void> main(List<String> args) async {
     ],
   );
 
+  final DesktopNoteCoordinator desktopNoteCoordinator = DesktopNoteCoordinator(
+    taskRepository: taskRepository,
+    settingsRepository: settingsRepository,
+    noteService: desktopNoteService,
+    boundsStore: boundsStore,
+    lifecycleService: lifecycleService,
+    onOpenDayViewInMainPanel: () {
+      container.read(selectedDateProvider.notifier).goToToday();
+      final AppSettings current =
+          container.read(appSettingsStreamProvider).value ??
+              AppSettings.defaults;
+      final AppSection target = AppSection.resolveForSettings(
+        AppSection.day,
+        current,
+      );
+      container.read(shellNavigationProvider.notifier).select(target);
+    },
+  );
+
   bool isExiting = false;
 
   await lifecycleService.initialize(
     startMinimized: startMinimized,
-    onSystemResume: () => unawaited(reminderPollingRunner.triggerResumeScan()),
+    onSystemResume: () {
+      unawaited(reminderPollingRunner.triggerResumeScan());
+      unawaited(desktopNoteCoordinator.checkDateRollover());
+    },
+    onToggleDesktopNote: () =>
+        unawaited(desktopNoteCoordinator.toggleNoteEnabled()),
     onBeforeExit: () async {
       isExiting = true;
+      await desktopNoteCoordinator.dispose();
       await reminderPollingRunner.dispose();
       // Cancel all Riverpod StreamProvider subscriptions (including streams
       // automatically paused by Riverpod 3 when switching away from Day View)
@@ -86,6 +134,7 @@ Future<void> main(List<String> args) async {
     if (isExiting) {
       return;
     }
+    unawaited(desktopNoteCoordinator.start());
     unawaited(
       _startBackgroundServices(
         settingsRepository: settingsRepository,
@@ -98,15 +147,33 @@ Future<void> main(List<String> args) async {
     );
   }
 
-  // On `--minimized` launches, start reminder polling immediately.
-  // On interactive launches, defer non-UI COM/registry work (e.g., WinToast
-  // Start Menu shortcut validation on the Win32 main thread) until after the
-  // first frame settles so startup paint stays completely stutter-free.
+  // On `--minimized` launches, start desktop note & reminder polling right away
+  // so enabled desktop notes appear on Windows login while main panel stays in
+  // the tray. On interactive launches, defer non-UI COM/note engine startup
+  // until right after the first frame settles.
   if (startMinimized) {
     launchBackgroundServices();
   } else {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      Timer(const Duration(milliseconds: 300), launchBackgroundServices);
+      Timer(const Duration(milliseconds: 120), () {
+        if (!isExiting) {
+          unawaited(desktopNoteCoordinator.start());
+        }
+      });
+      Timer(const Duration(milliseconds: 300), () {
+        if (!isExiting) {
+          unawaited(
+            _startBackgroundServices(
+              settingsRepository: settingsRepository,
+              startupLaunchService: startupLaunchService,
+              notificationService: notificationService,
+              reminderPollingRunner: reminderPollingRunner,
+              lifecycleService: lifecycleService,
+              shouldAbort: () => isExiting,
+            ),
+          );
+        }
+      });
     });
   }
 }
@@ -161,6 +228,20 @@ DesktopLifecycleService _createLifecycleService() {
     return WindowsDesktopLifecycleService();
   }
   return NoopDesktopLifecycleService();
+}
+
+DesktopNoteService _createDesktopNoteService() {
+  if (!kIsWeb && Platform.isWindows) {
+    return WindowsDesktopNoteService();
+  }
+  return NoopDesktopNoteService();
+}
+
+DesktopNoteBoundsStore _createBoundsStore() {
+  if (!kIsWeb && Platform.isWindows) {
+    return FileDesktopNoteBoundsStore();
+  }
+  return InMemoryDesktopNoteBoundsStore();
 }
 
 StartupLaunchService _createStartupLaunchService() {

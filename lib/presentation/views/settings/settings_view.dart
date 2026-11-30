@@ -128,6 +128,11 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
                             (WindowCloseBehavior next) => _runSettingOp(
                           () => controller.setWindowCloseBehavior(next),
                         ),
+                        desktopNoteEnabled: settings.desktopNoteEnabled,
+                        onDesktopNoteEnabledChanged: (bool next) =>
+                            _runSettingOp(
+                          () => controller.setDesktopNoteEnabled(next),
+                        ),
                         launchAtStartupEnabled: settings.launchAtStartupEnabled,
                         launchAtStartupSupported: startupService.isSupported,
                         onLaunchAtStartupChanged: (bool next) => _runSettingOp(
