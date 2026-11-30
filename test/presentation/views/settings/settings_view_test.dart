@@ -17,9 +17,6 @@ import 'package:plantree/presentation/widgets/desktop_status_panel.dart';
 const ValueKey<String> _closeSelectorKey = ValueKey<String>(
   'setting_window_close_behavior',
 );
-const ValueKey<String> _moreActionsKey = ValueKey<String>(
-  'desktop_actions_menu',
-);
 
 void main() {
   setUpAll(() {
@@ -45,7 +42,10 @@ void main() {
       await db.close();
     });
     final LocalSettingsRepository repository = LocalSettingsRepository(db);
-    final _DesktopActions lifecycle = _DesktopActions(isTrayActive: true);
+    final NoopDesktopLifecycleService lifecycle = NoopDesktopLifecycleService(
+      isDesktopSupported: true,
+      isTrayActive: true,
+    );
 
     await tester.pumpWidget(
       ProviderScope(
@@ -60,6 +60,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+
+    expect(find.textContaining('托盘已就绪'), findsNothing);
+    expect(find.byKey(const ValueKey<String>('desktop_actions_menu')), findsNothing);
 
     final Finder selector = find.byKey(_closeSelectorKey);
     WindowCloseBehavior selected() => tester
@@ -84,33 +87,20 @@ void main() {
       expect(settings.windowCloseBehavior, behavior);
       expect(selected(), behavior);
     }
-
-    // Instant 0ms desktop actions menu (no Material PopupMenuButton stagger)
-    final Finder more = find.byKey(_moreActionsKey);
-    await tester.ensureVisible(more);
-    await tester.tap(more);
-    await tester.pump();
-
-    expect(find.text('隐藏至托盘'), findsOneWidget);
-    expect(find.text('安全退出'), findsOneWidget);
-    await tester.tap(find.text('隐藏至托盘'));
-    await tester.pumpAndSettle();
-    expect(lifecycle.hideCalls, 1);
-    expect(
-      (await repository.getSettings()).windowCloseBehavior,
-      WindowCloseBehavior.ask,
-    );
   });
 
   testWidgets(
-    'wraps cleanly at narrow width & 2x text scale and omits hide without tray',
+    'wraps cleanly at narrow width & 2x text scale and shows tray warning',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(320, 640);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      final _DesktopActions lifecycle = _DesktopActions(isTrayActive: false);
+      final NoopDesktopLifecycleService lifecycle = NoopDesktopLifecycleService(
+        isDesktopSupported: true,
+        isTrayActive: false,
+      );
 
       await tester.pumpWidget(
         MaterialApp(
@@ -138,34 +128,7 @@ void main() {
         greaterThan(tester.getBottomLeft(find.text('关闭窗口时')).dy),
       );
       expect(find.text('托盘不可用时，关闭窗口可选择退出或取消。'), findsOneWidget);
-
-      await tester.tap(find.byKey(_moreActionsKey));
-      await tester.pump();
-      expect(find.text('隐藏至托盘'), findsNothing);
-      expect(find.text('安全退出'), findsOneWidget);
-      await tester.tap(find.text('安全退出'));
-      await tester.pumpAndSettle();
-
-      expect(tester.takeException(), isNull);
-      expect(lifecycle.exitCalls, 1);
+      expect(find.textContaining('托盘不可用 ·'), findsNothing);
     },
   );
-}
-
-class _DesktopActions extends NoopDesktopLifecycleService {
-  _DesktopActions({required super.isTrayActive})
-    : super(isDesktopSupported: true);
-
-  int hideCalls = 0;
-  int exitCalls = 0;
-
-  @override
-  Future<void> hideToTray() async {
-    hideCalls++;
-  }
-
-  @override
-  Future<void> exitApplication() async {
-    exitCalls++;
-  }
 }
