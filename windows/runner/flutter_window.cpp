@@ -102,6 +102,14 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;
+    case WM_POWERBROADCAST:
+      if (wparam == PBT_APMRESUMEAUTOMATIC ||
+          wparam == PBT_APMRESUMESUSPEND) {
+        if (window_host_channel_) {
+          window_host_channel_->InvokeMethod("onSystemResume", nullptr);
+        }
+      }
+      break;
   }
 
   return Win32Window::MessageHandler(hwnd, message, wparam, lparam);

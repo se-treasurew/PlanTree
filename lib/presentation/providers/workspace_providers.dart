@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/platform/backup_file_service.dart';
+import '../../core/platform/startup_launch_service.dart';
 import '../../core/utils/period_key_utils.dart';
 import '../../domain/models/app_settings.dart';
 import '../../domain/models/domain_exception.dart';
@@ -63,6 +64,10 @@ final backupFileServiceProvider = Provider<BackupFileService>(
   (Ref ref) => const FileSelectorBackupFileService(),
 );
 
+final startupLaunchServiceProvider = Provider<StartupLaunchService>(
+  (Ref ref) => NoopStartupLaunchService(),
+);
+
 final taskForestProvider = Provider<List<TaskTreeNode>>((Ref ref) {
   final List<TaskItem> liveTasks =
       ref.watch(allLiveTasksProvider).value ?? const <TaskItem>[];
@@ -111,6 +116,17 @@ class SettingsActionsController {
     return _ref
         .read(settingsRepositoryProvider)
         .setDayTimelineEnabled(enabled);
+  }
+
+  /// Registers or removes the OS login autostart entry (`--minimized`) first,
+  /// persisting `launch_at_startup_enabled` only when the OS change succeeds.
+  Future<AppSettings> setLaunchAtStartupEnabled(bool enabled) async {
+    final StartupLaunchService startupService =
+        _ref.read(startupLaunchServiceProvider);
+    await startupService.setEnabled(enabled);
+    return _ref
+        .read(settingsRepositoryProvider)
+        .setLaunchAtStartupEnabled(enabled);
   }
 
   Future<BackupOperationResult> exportJsonBackup() async {

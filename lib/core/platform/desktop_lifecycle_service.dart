@@ -40,6 +40,7 @@ abstract class DesktopLifecycleService {
   Future<void> initialize({
     required bool startMinimized,
     Future<void> Function()? onBeforeExit,
+    VoidCallback? onSystemResume,
   });
 
   Future<void> showAndFocusWindow();

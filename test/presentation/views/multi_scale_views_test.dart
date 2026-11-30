@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:plantree/app.dart';
 import 'package:plantree/core/platform/backup_file_service.dart';
 import 'package:plantree/core/platform/noop_desktop_lifecycle_service.dart';
+import 'package:plantree/core/platform/startup_launch_service.dart';
 import 'package:plantree/data/local/app_database.dart';
 import 'package:plantree/data/repositories/local_settings_repository.dart';
 import 'package:plantree/data/repositories/local_task_repository.dart';
@@ -49,6 +50,31 @@ class _FakeBackupFileService implements BackupFileService {
   }
 }
 
+class _FakeStartupLaunchService implements StartupLaunchService {
+  @override
+  bool get isSupported => true;
+
+  bool enabled = false;
+  bool shouldFail = false;
+
+  @override
+  Future<void> initialize() async {}
+
+  @override
+  Future<bool> isEnabled() async => enabled;
+
+  @override
+  Future<void> setEnabled(bool nextEnabled) async {
+    if (shouldFail) {
+      throw StateError('注册表写入被拒绝');
+    }
+    enabled = nextEnabled;
+  }
+
+  @override
+  Future<void> syncIfEnabled({required bool persistedEnabled}) async {}
+}
+
 void main() {
   setUpAll(() {
     driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -65,6 +91,7 @@ void main() {
     WidgetTester tester, {
     AppDatabase? existingDb,
     _FakeBackupFileService? backupFiles,
+    _FakeStartupLaunchService? startupService,
     Future<void> Function(
       LocalTaskRepository taskRepo,
       LocalSettingsRepository settingsRepo,
@@ -107,6 +134,9 @@ void main() {
           taskRepositoryProvider.overrideWithValue(taskRepo),
           settingsRepositoryProvider.overrideWithValue(settingsRepo),
           backupFileServiceProvider.overrideWithValue(fakeFiles),
+          startupLaunchServiceProvider.overrideWithValue(
+            startupService ?? _FakeStartupLaunchService(),
+          ),
           localClockProvider.overrideWithValue(() => fixedNow),
         ],
         child: const PlanTreeApp(),
@@ -510,5 +540,36 @@ void main() {
       (TaskItem t) => t.granularity == Granularity.day,
     );
     expect(restoredDay.parentId, restoredYear.id);
+  });
+
+  testWidgets(
+      'Settings launch-at-startup switch syncs OS service and leaves DB clean on OS error',
+      (WidgetTester tester) async {
+    final _FakeStartupLaunchService fakeStartup = _FakeStartupLaunchService();
+    final env = await pumpWorkspace(
+      tester,
+      startupService: fakeStartup,
+    );
+
+    await tester.tap(find.byKey(const ValueKey<String>('nav_settings')));
+    await tester.pumpAndSettle();
+
+    final Finder autostartToggle = find.byKey(
+      const ValueKey<String>('setting_toggle_launch_at_startup'),
+    );
+    await tester.ensureVisible(autostartToggle);
+    await tester.tap(autostartToggle);
+    await tester.pumpAndSettle();
+
+    expect(fakeStartup.enabled, isTrue);
+    expect((await env.settingsRepo.getSettings()).launchAtStartupEnabled, isTrue);
+
+    // Simulate OS failure when disabling -> DB stays consistent with OS
+    fakeStartup.shouldFail = true;
+    await tester.tap(autostartToggle);
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('注册表写入被拒绝'), findsOneWidget);
+    expect((await env.settingsRepo.getSettings()).launchAtStartupEnabled, isTrue);
   });
 }

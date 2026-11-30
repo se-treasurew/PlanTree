@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import 'desktop_lifecycle_service.dart';
 
 /// Safe fallback implementation for non-desktop platforms (Android V2.0)
@@ -23,6 +25,7 @@ class NoopDesktopLifecycleService implements DesktopLifecycleService {
   Future<void> initialize({
     required bool startMinimized,
     Future<void> Function()? onBeforeExit,
+    VoidCallback? onSystemResume,
   }) async {
     _launchedMinimized = startMinimized;
   }

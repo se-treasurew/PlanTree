@@ -33,6 +33,7 @@ class WindowsDesktopLifecycleService implements DesktopLifecycleService {
   tray.ListenerId? _exitItemListenerId;
 
   Future<void> Function()? _onBeforeExit;
+  VoidCallback? _onSystemResume;
   DesktopStartupPolicy _policy = const DesktopStartupPolicy(
     startMinimized: false,
     trayInitialized: false,
@@ -55,6 +56,7 @@ class WindowsDesktopLifecycleService implements DesktopLifecycleService {
   Future<void> initialize({
     required bool startMinimized,
     Future<void> Function()? onBeforeExit,
+    VoidCallback? onSystemResume,
   }) async {
     if (_isInitialized || !Platform.isWindows) {
       return;
@@ -62,6 +64,14 @@ class WindowsDesktopLifecycleService implements DesktopLifecycleService {
     _isInitialized = true;
     _launchedMinimized = startMinimized;
     _onBeforeExit = onBeforeExit;
+    _onSystemResume = onSystemResume;
+
+    _windowHostChannel.setMethodCallHandler((MethodCall call) async {
+      if (call.method == 'onSystemResume') {
+        _onSystemResume?.call();
+      }
+      return null;
+    });
 
     _window = await _resolveHostWindow();
     _configureWindow(_window);
@@ -255,6 +265,7 @@ class WindowsDesktopLifecycleService implements DesktopLifecycleService {
       // Proceed with clean shutdown even if a cleanup hook throws.
     }
 
+    _windowHostChannel.setMethodCallHandler(null);
     _disposeTray();
     _removeWindowListener();
 
@@ -266,6 +277,7 @@ class WindowsDesktopLifecycleService implements DesktopLifecycleService {
 
   @override
   Future<void> dispose() async {
+    _windowHostChannel.setMethodCallHandler(null);
     _disposeTray();
     _removeWindowListener();
     _window?.dispose();
