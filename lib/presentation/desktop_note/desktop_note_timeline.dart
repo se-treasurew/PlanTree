@@ -53,6 +53,7 @@ class _DesktopNoteTimelineState extends State<DesktopNoteTimeline> {
 
   Timer? _clockTimer;
   late DateTime _localNow;
+  TimelineSlotRange? _hoverRange;
   TimelineSlotRange? _dropPreview;
   TimelineSlotRange? _dragCreatePreview;
   TimelineSlotRange? _pendingCreateRange;
@@ -194,10 +195,13 @@ class _DesktopNoteTimelineState extends State<DesktopNoteTimeline> {
                     layoutService: _layout,
                     blocks: blocks,
                     previewRange: preview,
+                    hoverRange: _hoverRange,
                     resizingTaskId: _resizingTaskId,
                     resizePreviewRange: _resizePreviewRange,
                     isViewingToday: widget.isViewingToday,
                     localNow: _localNow,
+                    onHoverRangeChanged: (TimelineSlotRange? r) =>
+                        setState(() => _hoverRange = r),
                     onDragPreviewChanged: (TimelineSlotRange? r) =>
                         setState(() => _dragCreatePreview = r),
                     onSlotSelected: _openCreate,

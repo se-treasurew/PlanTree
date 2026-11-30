@@ -16,7 +16,7 @@ class DesktopNoteDragData {
   final bool fromTimeline;
 }
 
-/// Sleek 36px inline quick-add input bar for the Desktop Note.
+/// Inset rounded inline quick-add input pill for the Desktop Note list pane.
 class DesktopNoteQuickAddBar extends StatelessWidget {
   const DesktopNoteQuickAddBar({
     super.key,
@@ -37,57 +37,59 @@ class DesktopNoteQuickAddBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppTokens tokens = context.tokens;
     final TextTheme textTheme = Theme.of(context).textTheme;
-    return AnimatedContainer(
-      duration: tokens.hoverDuration,
-      height: 36,
-      padding: EdgeInsets.symmetric(horizontal: tokens.space3),
-      decoration: BoxDecoration(
-        color: focused ? tokens.bgSelected : tokens.bgSurface,
-        border: Border(
-          bottom: BorderSide(
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 4),
+      child: AnimatedContainer(
+        duration: tokens.hoverDuration,
+        height: 32,
+        padding: const EdgeInsets.symmetric(horizontal: 9),
+        decoration: BoxDecoration(
+          color: focused ? tokens.bgSurface : tokens.bgCanvas,
+          borderRadius: BorderRadius.circular(tokens.radiusMd),
+          border: Border.all(
             color: focused ? tokens.accentPrimary : tokens.borderSubtle,
             width: tokens.borderWidth,
           ),
         ),
-      ),
-      child: Row(
-        children: <Widget>[
-          Icon(
-            Icons.add_rounded,
-            size: 16,
-            color: focused ? tokens.accentPrimary : tokens.textMuted,
-          ),
-          SizedBox(width: tokens.space2),
-          Expanded(
-            child: TextField(
-              key: const ValueKey<String>('note_quick_add_input'),
-              controller: controller,
-              focusNode: focusNode,
-              style: textTheme.bodyMedium?.copyWith(fontSize: 13),
-              textInputAction: TextInputAction.done,
-              onSubmitted: (_) => onSubmitted(),
-              decoration: InputDecoration(
-                isDense: true,
-                filled: false,
-                hintText: hintText,
-                hintStyle: textTheme.bodyMedium?.copyWith(
-                  fontSize: 12.5,
-                  color: tokens.textMuted,
+        child: Row(
+          children: <Widget>[
+            Icon(
+              Icons.add_rounded,
+              size: 15,
+              color: focused ? tokens.accentPrimary : tokens.textMuted,
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: TextField(
+                key: const ValueKey<String>('note_quick_add_input'),
+                controller: controller,
+                focusNode: focusNode,
+                style: textTheme.bodyMedium?.copyWith(fontSize: 12.5),
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => onSubmitted(),
+                decoration: InputDecoration(
+                  isDense: true,
+                  filled: false,
+                  hintText: hintText,
+                  hintStyle: textTheme.bodyMedium?.copyWith(
+                    fontSize: 12,
+                    color: tokens.textMuted,
+                  ),
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 7),
                 ),
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                contentPadding: const EdgeInsets.symmetric(vertical: 8),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 }
 
-/// Compact 30px footer bar with local completed-task toggle and overdue badge.
+/// Compact 28px quiet footer bar with completed-task filter & overdue link.
 class DesktopNoteFooterBar extends StatelessWidget {
   const DesktopNoteFooterBar({
     super.key,
@@ -112,7 +114,7 @@ class DesktopNoteFooterBar extends StatelessWidget {
     final TextStyle baseLabel =
         Theme.of(context).textTheme.labelSmall ?? const TextStyle();
     return Container(
-      height: 30,
+      height: 28,
       padding: EdgeInsets.symmetric(horizontal: tokens.space3),
       decoration: BoxDecoration(
         color: tokens.bgCanvas,
@@ -125,34 +127,47 @@ class DesktopNoteFooterBar extends StatelessWidget {
       ),
       child: Row(
         children: <Widget>[
-          if (doneCount > 0)
-            MouseRegion(
-              cursor: SystemMouseCursors.click,
-              child: GestureDetector(
-                key: const ValueKey<String>('note_toggle_completed'),
-                behavior: HitTestBehavior.opaque,
-                onTap: onToggleHideCompleted,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Text(
-                    hideCompleted ? '显示已完成 ($doneCount)' : '隐藏已完成',
-                    style: AppTheme.tabular(
-                      baseLabel.copyWith(
-                        fontSize: 11,
-                        color: tokens.textSecondary,
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: doneCount > 0
+                  ? MouseRegion(
+                      cursor: SystemMouseCursors.click,
+                      child: GestureDetector(
+                        key: const ValueKey<String>('note_toggle_completed'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: onToggleHideCompleted,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Text(
+                            hideCompleted ? '显示已完成 ($doneCount)' : '隐藏已完成',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTheme.tabular(
+                              baseLabel.copyWith(
+                                fontSize: 11,
+                                color: tokens.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    )
+                  : Text(
+                      statusLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTheme.tabular(
+                        baseLabel.copyWith(
+                          fontSize: 10.5,
+                          color: tokens.textMuted,
+                        ),
                       ),
                     ),
-                  ),
-                ),
-              ),
-            )
-          else
-            Text(
-              statusLabel,
-              style: baseLabel.copyWith(fontSize: 11, color: tokens.textMuted),
             ),
-          const Spacer(),
-          if (overdueCount > 0)
+          ),
+          if (overdueCount > 0) ...<Widget>[
+            const SizedBox(width: 8),
             MouseRegion(
               cursor: SystemMouseCursors.click,
               child: GestureDetector(
@@ -162,7 +177,7 @@ class DesktopNoteFooterBar extends StatelessWidget {
                 child: Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 6,
-                    vertical: 2,
+                    vertical: 1.5,
                   ),
                   decoration: BoxDecoration(
                     color: tokens.semanticOverdueBg,
@@ -172,7 +187,7 @@ class DesktopNoteFooterBar extends StatelessWidget {
                     '逾期 $overdueCount 项 →',
                     style: AppTheme.tabular(
                       baseLabel.copyWith(
-                        fontSize: 11,
+                        fontSize: 10.5,
                         fontWeight: FontWeight.w500,
                         color: tokens.semanticOverdue,
                       ),
@@ -181,6 +196,7 @@ class DesktopNoteFooterBar extends StatelessWidget {
                 ),
               ),
             ),
+          ],
         ],
       ),
     );

@@ -3,7 +3,98 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../domain/models/desktop_note_snapshot.dart';
 
-/// Compact Linear three-segment view-mode switcher (`list` / `timeline` / `split`).
+/// Shows a calm soft-indigo `今天` status pill when viewing today, and a clear
+/// neutral bordered `↩ 今日` action button when browsing any other date.
+class DesktopNoteTodayPill extends StatefulWidget {
+  const DesktopNoteTodayPill({
+    super.key,
+    required this.isViewingToday,
+    required this.compact,
+    required this.baseLabel,
+    required this.onTap,
+  });
+
+  final bool isViewingToday;
+  final bool compact;
+  final TextStyle baseLabel;
+  final VoidCallback onTap;
+
+  @override
+  State<DesktopNoteTodayPill> createState() => _DesktopNoteTodayPillState();
+}
+
+class _DesktopNoteTodayPillState extends State<DesktopNoteTodayPill> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppTokens tokens = context.tokens;
+    if (widget.isViewingToday) {
+      return Tooltip(
+        message: '当前正在查看今日',
+        waitDuration: const Duration(milliseconds: 350),
+        child: Container(
+          padding: EdgeInsets.symmetric(horizontal: widget.compact ? 5.5 : 6.5, vertical: 2.5),
+          decoration: BoxDecoration(
+            color: tokens.bgSelected,
+            borderRadius: BorderRadius.circular(tokens.radiusSm),
+          ),
+          child: Text(
+            widget.compact ? '今' : '今天',
+            style: widget.baseLabel.copyWith(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w600,
+              color: tokens.accentPrimary,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Tooltip(
+      message: '返回今日 (Ctrl+T)',
+      waitDuration: const Duration(milliseconds: 350),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: tokens.hoverDuration,
+            padding: const EdgeInsets.symmetric(horizontal: 5.5, vertical: 2),
+            decoration: BoxDecoration(
+              color: _hovered ? tokens.bgHover : tokens.bgSurface,
+              borderRadius: BorderRadius.circular(tokens.radiusSm),
+              border: Border.all(
+                color: _hovered ? tokens.textSecondary : tokens.borderStrong,
+                width: tokens.borderWidth,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Icon(Icons.undo_rounded, size: 11, color: _hovered ? tokens.accentPrimary : tokens.textSecondary),
+                const SizedBox(width: 2.5),
+                Text(
+                  widget.compact ? '今' : '今日',
+                  style: widget.baseLabel.copyWith(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w500,
+                    color: tokens.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Borderless recessed Linear three-segment view-mode switcher.
 class DesktopNoteModeSwitch extends StatelessWidget {
   const DesktopNoteModeSwitch({
     super.key,
@@ -24,12 +115,8 @@ class DesktopNoteModeSwitch extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
-        color: tokens.bgCanvas,
+        color: tokens.bgHover,
         borderRadius: BorderRadius.circular(tokens.radiusMd),
-        border: Border.all(
-          color: tokens.borderSubtle,
-          width: tokens.borderWidth,
-        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -104,13 +191,16 @@ class _ModeSegmentState extends State<_ModeSegment> {
     final AppTokens tokens = context.tokens;
     final TextStyle baseLabel =
         Theme.of(context).textTheme.labelSmall ?? const TextStyle();
-    final Color bg = widget.selected
-        ? tokens.bgSurface
-        : (_hovered && !widget.disabled ? tokens.bgHover : tokens.bgCanvas);
-    final Color fg = widget.disabled
+    final Color bg = widget.selected ? tokens.bgSurface : tokens.bgHover;
+    final Color iconColor = widget.disabled
         ? tokens.textMuted
         : (widget.selected
             ? tokens.accentPrimary
+            : (_hovered ? tokens.textPrimary : tokens.textSecondary));
+    final Color textColor = widget.disabled
+        ? tokens.textMuted
+        : (widget.selected
+            ? tokens.textPrimary
             : (_hovered ? tokens.textPrimary : tokens.textSecondary));
 
     return Tooltip(
@@ -128,29 +218,25 @@ class _ModeSegmentState extends State<_ModeSegment> {
           child: AnimatedContainer(
             duration: tokens.hoverDuration,
             height: 20,
-            padding: EdgeInsets.symmetric(horizontal: widget.showLabel ? 6 : 5),
+            padding: EdgeInsets.symmetric(horizontal: widget.showLabel ? 6.5 : 5.5),
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: bg,
               borderRadius: BorderRadius.circular(tokens.radiusSm),
-              border: Border.all(
-                color: widget.selected ? tokens.borderSubtle : bg,
-                width: tokens.borderWidth,
-              ),
+              border: Border.all(color: widget.selected ? tokens.borderSubtle : bg, width: tokens.borderWidth),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                Icon(widget.icon, size: 12.5, color: fg),
+                Icon(widget.icon, size: 12.5, color: iconColor),
                 if (widget.showLabel) ...<Widget>[
                   const SizedBox(width: 3),
                   Text(
                     widget.label,
                     style: baseLabel.copyWith(
                       fontSize: 10.5,
-                      fontWeight:
-                          widget.selected ? FontWeight.w600 : FontWeight.w500,
-                      color: fg,
+                      fontWeight: widget.selected ? FontWeight.w600 : FontWeight.w500,
+                      color: textColor,
                     ),
                   ),
                 ],

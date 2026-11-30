@@ -6,7 +6,7 @@ import '../../core/theme/app_tokens.dart';
 import '../../domain/models/desktop_note_snapshot.dart';
 import '../shell/brand_mark.dart';
 
-/// Compact 36px draggable Linear window chrome bar for the Desktop Note.
+/// Seamless 32px draggable top chrome band of the unified Desktop Note header.
 class DesktopNoteHeader extends StatelessWidget {
   const DesktopNoteHeader({
     super.key,
@@ -31,6 +31,9 @@ class DesktopNoteHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppTokens tokens = context.tokens;
     final TextTheme textTheme = Theme.of(context).textTheme;
+    final TextStyle baseLabel = textTheme.labelSmall ?? const TextStyle();
+    final bool allDone = snapshot.activeTotalCount > 0 &&
+        snapshot.doneCount == snapshot.activeTotalCount;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -42,17 +45,9 @@ class DesktopNoteHeader extends StatelessWidget {
           color: snapshot.alwaysOnTop ? tokens.accentPrimary : tokens.bgCanvas,
         ),
         Container(
-          height: 34,
-          padding: EdgeInsets.symmetric(horizontal: tokens.space2 + 2),
-          decoration: BoxDecoration(
-            color: tokens.bgCanvas,
-            border: Border(
-              bottom: BorderSide(
-                color: tokens.borderSubtle,
-                width: tokens.borderWidth,
-              ),
-            ),
-          ),
+          height: 30,
+          padding: const EdgeInsets.fromLTRB(12, 2, 8, 0),
+          color: tokens.bgCanvas,
           child: Row(
             children: <Widget>[
               Expanded(
@@ -68,50 +63,43 @@ class DesktopNoteHeader extends StatelessWidget {
                         ? SystemMouseCursors.basic
                         : SystemMouseCursors.grab,
                     child: SizedBox(
-                      height: 34,
+                      height: 28,
                       child: Row(
                         children: <Widget>[
-                          const PlanTreeBrandMark(size: 15),
-                          SizedBox(width: tokens.space2),
+                          const PlanTreeBrandMark(size: 14),
+                          const SizedBox(width: 6),
                           Flexible(
                             child: Text(
                               'PlanTree',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: (textTheme.titleMedium ?? const TextStyle())
-                                  .copyWith(
-                                fontSize: 12.5,
+                              style: baseLabel.copyWith(
+                                fontSize: 12,
                                 fontWeight: FontWeight.w600,
-                                color: tokens.textPrimary,
+                                color: tokens.textSecondary,
                               ),
                             ),
                           ),
-                          SizedBox(width: tokens.space2),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 5.5,
-                              vertical: 1,
-                            ),
-                            decoration: BoxDecoration(
-                              color: tokens.bgSurface,
-                              borderRadius: BorderRadius.circular(
-                                tokens.radiusSm,
-                              ),
-                              border: Border.all(
-                                color: tokens.borderSubtle,
-                                width: tokens.borderWidth,
-                              ),
-                            ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 5),
                             child: Text(
-                              '${snapshot.doneCount}/${snapshot.activeTotalCount}',
-                              key: const ValueKey<String>('note_count_badge'),
-                              style: AppTheme.tabular(
-                                (textTheme.labelSmall ?? const TextStyle())
-                                    .copyWith(
-                                  fontSize: 10.5,
-                                  color: tokens.textSecondary,
-                                  fontWeight: FontWeight.w500,
-                                ),
+                              '·',
+                              style: baseLabel.copyWith(
+                                fontSize: 11,
+                                color: tokens.textMuted,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            '${snapshot.doneCount}/${snapshot.activeTotalCount}',
+                            key: const ValueKey<String>('note_count_badge'),
+                            style: AppTheme.tabular(
+                              baseLabel.copyWith(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w500,
+                                color: allDone
+                                    ? tokens.semanticDone
+                                    : tokens.textMuted,
                               ),
                             ),
                           ),
@@ -161,7 +149,7 @@ class DesktopNoteHeader extends StatelessWidget {
               _HeaderIconButton(
                 key: const ValueKey<String>('note_close_button'),
                 icon: Icons.close_rounded,
-                tooltip: '隐藏桌面便笺（保留后台与托盘）',
+                tooltip: '关闭桌面便笺（保留主程序与托盘）',
                 onTap: onCloseNote,
               ),
             ],

@@ -253,18 +253,19 @@ void main() {
       await tester.pump();
 
       expect(tester.takeException(), isNull);
-      // Wide mode shows full Chinese mode labels + interactive 回今日 pill.
+      // Wide mode shows full Chinese mode labels + neutral return-to-today action (undo icon + 今日).
       expect(find.text('清单'), findsOneWidget);
       expect(find.text('时间轴'), findsOneWidget);
       expect(find.text('双栏'), findsOneWidget);
-      expect(find.text('回今日'), findsOneWidget);
+      expect(find.byIcon(Icons.undo_rounded), findsOneWidget);
+      expect(find.text('今日'), findsOneWidget);
       // Both left list pane and right timeline pane are mounted simultaneously.
       expect(find.byKey(const ValueKey<String>('note_split_list_drop_target')), findsOneWidget);
       expect(find.byKey(const ValueKey<String>('note_timeline_scroll')), findsOneWidget);
       expect(find.byKey(const ValueKey<String>('note_task_t_todo')), findsOneWidget);
       expect(find.byKey(const ValueKey<String>('note_timeline_block_t_sched')), findsOneWidget);
 
-      // Clicking 回今日 triggers goToday.
+      // Clicking return-to-today triggers goToday.
       await tester.tap(find.byKey(const ValueKey<String>('note_go_today')));
       await tester.pump();
       expect(events, contains('goToday'));
@@ -280,6 +281,49 @@ void main() {
 
       expect(events, containsAllInOrder(<String>['goToday', 'shift:-1', 'goToday']));
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'DesktopNoteView today status pill is non-interactive on today and empty timeline hides unscheduled banner',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(340, 460);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final List<String> events = <String>[];
+      const DesktopNoteSnapshot emptyTodayTimeline = DesktopNoteSnapshot(
+        todayKey: '2026-11-30',
+        selectedDateKey: '2026-11-30',
+        dateLabel: '11月30日',
+        weekdayLabel: '周一',
+        tasks: <DesktopNoteTaskEntry>[],
+        overdueCount: 0,
+        alwaysOnTop: false,
+        locked: false,
+        opacityPercent: 100,
+        viewMode: DesktopNoteViewMode.timeline,
+      );
+
+      await tester.pumpWidget(
+        _wrapNote(snapshot: emptyTodayTimeline, events: events),
+      );
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      // Viewing today shows calm 今天 status badge with no undo icon, and tapping does not dispatch goToday.
+      expect(find.text('今天'), findsOneWidget);
+      expect(find.byIcon(Icons.undo_rounded), findsNothing);
+      await tester.tap(find.byKey(const ValueKey<String>('note_go_today')));
+      await tester.pump();
+      expect(events, isNot(contains('goToday')));
+
+      // Unscheduled tray collapses cleanly to zero height when there are no unscheduled tasks.
+      expect(
+        tester.getSize(find.byKey(const ValueKey<String>('note_unscheduled_tray'))).height,
+        0.0,
+      );
     },
   );
 }

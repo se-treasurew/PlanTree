@@ -6,7 +6,8 @@ import '../../core/theme/app_tokens.dart';
 import '../../domain/models/desktop_note_snapshot.dart';
 import 'desktop_note_mode_switch.dart';
 
-/// Compact 34px date-navigation and view-mode switcher bar for the Desktop Note.
+/// Unified lower band of the Desktop Note header providing date switching,
+/// clear Today status vs return-to-today action, and the view-mode switch.
 class DesktopNoteNavBar extends StatelessWidget {
   const DesktopNoteNavBar({
     super.key,
@@ -28,10 +29,10 @@ class DesktopNoteNavBar extends StatelessWidget {
     final TextStyle baseLabel = textTheme.labelSmall ?? const TextStyle();
 
     return Container(
-      height: 34,
-      padding: EdgeInsets.symmetric(horizontal: tokens.space2 + 2),
+      height: 36,
+      padding: const EdgeInsets.fromLTRB(8, 0, 10, 2),
       decoration: BoxDecoration(
-        color: tokens.bgSurface,
+        color: tokens.bgCanvas,
         border: Border(
           bottom: BorderSide(
             color: tokens.borderSubtle,
@@ -42,14 +43,11 @@ class DesktopNoteNavBar extends StatelessWidget {
       child: LayoutBuilder(
         builder: (BuildContext context, BoxConstraints constraints) {
           final double width = constraints.maxWidth;
-          final bool showModeLabels = width >= 410;
-          final bool compactTodayPill = width < 305;
+          final bool showModeLabels = width >= 415;
+          final bool compactReturnPill = width < 310;
           final bool splitBlocked = snapshot.locked &&
               width < DesktopNoteWindowState.minSplitWidth &&
               snapshot.viewMode != DesktopNoteViewMode.split;
-          final String fullDateText = snapshot.weekdayLabel.isEmpty
-              ? snapshot.dateLabel
-              : '${snapshot.dateLabel} ${snapshot.weekdayLabel}';
 
           return Row(
             children: <Widget>[
@@ -59,26 +57,39 @@ class DesktopNoteNavBar extends StatelessWidget {
                 tooltip: '前一天 (Alt+←)',
                 onTap: () => onShiftDate(-1),
               ),
-              const SizedBox(width: 2),
               Flexible(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 2),
-                  child: Text(
-                    fullDateText,
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  child: Text.rich(
+                    TextSpan(
+                      children: <InlineSpan>[
+                        TextSpan(
+                          text: snapshot.dateLabel,
+                          style: AppTheme.tabular(
+                            (textTheme.bodyMedium ?? const TextStyle()).copyWith(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: tokens.textPrimary,
+                            ),
+                          ),
+                        ),
+                        if (snapshot.weekdayLabel.isNotEmpty)
+                          TextSpan(
+                            text: ' ${snapshot.weekdayLabel}',
+                            style: baseLabel.copyWith(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w500,
+                              color: tokens.textSecondary,
+                            ),
+                          ),
+                      ],
+                    ),
                     key: const ValueKey<String>('note_date_label'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AppTheme.tabular(
-                      (textTheme.bodyMedium ?? const TextStyle()).copyWith(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: tokens.textPrimary,
-                      ),
-                    ),
                   ),
                 ),
               ),
-              const SizedBox(width: 2),
               _NavArrowButton(
                 key: const ValueKey<String>('note_next_day'),
                 icon: Icons.chevron_right_rounded,
@@ -86,14 +97,14 @@ class DesktopNoteNavBar extends StatelessWidget {
                 onTap: () => onShiftDate(1),
               ),
               const SizedBox(width: 4),
-              _TodayPillButton(
+              DesktopNoteTodayPill(
                 key: const ValueKey<String>('note_go_today'),
                 isViewingToday: snapshot.isViewingToday,
-                compact: compactTodayPill,
+                compact: compactReturnPill,
                 baseLabel: baseLabel,
                 onTap: onGoToday,
               ),
-              SizedBox(width: tokens.space2),
+              const SizedBox(width: 8),
               DesktopNoteModeSwitch(
                 activeMode: snapshot.viewMode,
                 showLabels: showModeLabels,
@@ -146,80 +157,13 @@ class _NavArrowButtonState extends State<_NavArrowButton> {
             height: 22,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: _hovered ? tokens.bgHover : tokens.bgSurface,
+              color: _hovered ? tokens.bgHover : tokens.bgCanvas,
               borderRadius: BorderRadius.circular(tokens.radiusMd),
             ),
             child: Icon(
               widget.icon,
               size: 16,
               color: _hovered ? tokens.textPrimary : tokens.textSecondary,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _TodayPillButton extends StatefulWidget {
-  const _TodayPillButton({
-    super.key,
-    required this.isViewingToday,
-    required this.compact,
-    required this.baseLabel,
-    required this.onTap,
-  });
-
-  final bool isViewingToday;
-  final bool compact;
-  final TextStyle baseLabel;
-  final VoidCallback onTap;
-
-  @override
-  State<_TodayPillButton> createState() => _TodayPillButtonState();
-}
-
-class _TodayPillButtonState extends State<_TodayPillButton> {
-  bool _hovered = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final AppTokens tokens = context.tokens;
-    final bool isToday = widget.isViewingToday;
-    final String label = isToday
-        ? (widget.compact ? '今' : '今日')
-        : (widget.compact ? '今' : '回今日');
-
-    return Tooltip(
-      message: isToday ? '当前正在查看今日' : '返回今日 (Ctrl+T)',
-      waitDuration: const Duration(milliseconds: 350),
-      child: MouseRegion(
-        cursor: isToday ? SystemMouseCursors.basic : SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: isToday ? null : widget.onTap,
-          child: AnimatedContainer(
-            duration: tokens.hoverDuration,
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-            decoration: BoxDecoration(
-              color: isToday
-                  ? tokens.bgCanvas
-                  : (_hovered ? tokens.bgSelected : tokens.bgSurface),
-              borderRadius: BorderRadius.circular(tokens.radiusSm),
-              border: Border.all(
-                color: isToday ? tokens.borderSubtle : tokens.accentPrimary,
-                width: tokens.borderWidth,
-              ),
-            ),
-            child: Text(
-              label,
-              style: widget.baseLabel.copyWith(
-                fontSize: 10.5,
-                fontWeight: isToday ? FontWeight.w400 : FontWeight.w600,
-                color: isToday ? tokens.textMuted : tokens.accentPrimary,
-              ),
             ),
           ),
         ),

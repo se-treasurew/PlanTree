@@ -303,12 +303,25 @@ void main() {
         contains('明日计划'),
       );
 
-      // Close note from note header -> persists disabled & hides note.
+      // Close note from note header -> immediately hides native window & persists disabled.
       await coordinator.handleClientAction(const <String, Object?>{
         'action': 'closeNote',
       });
       await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(noteService.hideCount, 1);
       expect((await settings.getSettings()).desktopNoteEnabled, isFalse);
+
+      // Re-enabling after closeNote reopens cleanly and immediately resumes button updates.
+      await coordinator.toggleNoteEnabled();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(noteService.openCount, 2);
+      final int snapshotsBeforePin = noteService.pushedSnapshots.length;
+      await coordinator.handleClientAction(const <String, Object?>{
+        'action': 'toggleAlwaysOnTop',
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(noteService.pushedSnapshots.length, greaterThan(snapshotsBeforePin));
+      expect(noteService.pushedSnapshots.last.alwaysOnTop, isFalse);
     },
   );
 

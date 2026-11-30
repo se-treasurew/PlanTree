@@ -114,12 +114,14 @@ class _DesktopNoteTimelineBlockState extends State<DesktopNoteTimelineBlock> {
       child: AnimatedContainer(
         duration: tokens.hoverDuration,
         decoration: BoxDecoration(
-          color: _hovered
-              ? tokens.bgSelected
-              : (muted ? tokens.bgCanvas : tokens.bgSurface),
+          color: muted
+              ? (_hovered ? tokens.bgHover : tokens.bgCanvas)
+              : tokens.bgSelected.withValues(alpha: _hovered ? 0.95 : 0.62),
           borderRadius: BorderRadius.circular(tokens.radiusMd),
           border: Border.all(
-            color: _hovered ? tokens.accentPrimary : tokens.borderStrong,
+            color: muted
+                ? (_hovered ? tokens.borderStrong : tokens.borderSubtle)
+                : tokens.accentPrimary.withValues(alpha: _hovered ? 0.72 : 0.28),
             width: tokens.borderWidth,
           ),
         ),

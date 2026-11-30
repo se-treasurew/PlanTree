@@ -5,11 +5,9 @@ import '../../core/theme/app_tokens.dart';
 import '../../domain/models/desktop_note_snapshot.dart';
 import 'desktop_note_chrome.dart';
 
-/// Compact horizontal tray shown above the single-column Desktop Note timeline.
-///
-/// Renders draggable chips for unscheduled TODO tasks so narrow-width note users
-/// can still drag tasks directly onto the `00:00–24:00` timeline, and doubles as
-/// a drop target to unschedule timeline blocks dragged upward.
+/// Compact horizontal tray shown above the single-column Desktop Note timeline
+/// only when unscheduled TODO tasks exist (or while dragging a block upward to
+/// unschedule), keeping the empty timeline clean and uncluttered.
 class DesktopNoteUnscheduledTray extends StatelessWidget {
   const DesktopNoteUnscheduledTray({
     super.key,
@@ -23,8 +21,8 @@ class DesktopNoteUnscheduledTray extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppTokens tokens = context.tokens;
-    final TextTheme textTheme = Theme.of(context).textTheme;
-    final TextStyle baseLabel = textTheme.labelSmall ?? const TextStyle();
+    final TextStyle baseLabel =
+        Theme.of(context).textTheme.labelSmall ?? const TextStyle();
     final List<DesktopNoteTaskEntry> todoUnscheduled = unscheduledTasks
         .where((DesktopNoteTaskEntry t) => !t.isDone)
         .toList();
@@ -43,10 +41,13 @@ class DesktopNoteUnscheduledTray extends StatelessWidget {
         _,
       ) {
         final bool isDropHovered = candidateData.isNotEmpty;
+        if (todoUnscheduled.isEmpty && !isDropHovered) {
+          return const SizedBox.shrink();
+        }
         return AnimatedContainer(
           duration: tokens.hoverDuration,
-          height: todoUnscheduled.isEmpty && !isDropHovered ? 28 : 36,
-          padding: EdgeInsets.symmetric(horizontal: tokens.space2 + 2),
+          height: 34,
+          padding: EdgeInsets.symmetric(horizontal: tokens.space3),
           decoration: BoxDecoration(
             color: isDropHovered ? tokens.bgSelected : tokens.bgCanvas,
             border: Border(
@@ -69,58 +70,35 @@ class DesktopNoteUnscheduledTray extends StatelessWidget {
                     ),
                   ),
                 )
-              : todoUnscheduled.isEmpty
-                  ? Row(
-                      children: <Widget>[
-                        Icon(
-                          Icons.touch_app_outlined,
-                          size: 12,
-                          color: tokens.textMuted,
+              : Row(
+                  children: <Widget>[
+                    Text(
+                      '待排 ${todoUnscheduled.length}',
+                      style: AppTheme.tabular(
+                        baseLabel.copyWith(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          color: tokens.textSecondary,
                         ),
-                        const SizedBox(width: 5),
-                        Expanded(
-                          child: Text(
-                            '单击或框选空白新建排期 · 拖块至此取消排期',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: baseLabel.copyWith(
-                              fontSize: 10.5,
-                              color: tokens.textMuted,
-                            ),
-                          ),
-                        ),
-                      ],
-                    )
-                  : Row(
-                      children: <Widget>[
-                        Text(
-                          '待排 ${todoUnscheduled.length}',
-                          style: AppTheme.tabular(
-                            baseLabel.copyWith(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w600,
-                              color: tokens.textSecondary,
-                            ),
-                          ),
-                        ),
-                        SizedBox(width: tokens.space2),
-                        Expanded(
-                          child: ListView.separated(
-                            scrollDirection: Axis.horizontal,
-                            itemCount: todoUnscheduled.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(width: 6),
-                            itemBuilder: (BuildContext context, int index) {
-                              return Center(
-                                child: _UnscheduledChip(
-                                  task: todoUnscheduled[index],
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
+                    SizedBox(width: tokens.space2),
+                    Expanded(
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: todoUnscheduled.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 6),
+                        itemBuilder: (BuildContext context, int index) {
+                          return Center(
+                            child: _UnscheduledChip(
+                              task: todoUnscheduled[index],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
         );
       },
     );

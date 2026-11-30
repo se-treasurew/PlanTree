@@ -69,8 +69,12 @@ class _DesktopNoteTaskRowState extends State<DesktopNoteTaskRow> {
         ),
         child: AnimatedContainer(
           duration: tokens.hoverDuration,
-          padding: EdgeInsets.symmetric(horizontal: tokens.space3, vertical: 7),
-          color: _hovered ? tokens.bgHover : tokens.bgSurface,
+          margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6.5),
+          decoration: BoxDecoration(
+            color: _hovered ? tokens.bgHover : tokens.bgSurface,
+            borderRadius: BorderRadius.circular(tokens.radiusMd),
+          ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[

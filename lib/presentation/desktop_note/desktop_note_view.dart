@@ -132,10 +132,8 @@ class _DesktopNoteViewState extends State<DesktopNoteView> {
                 onToggleAlwaysOnTop: widget.onToggleAlwaysOnTop,
                 onToggleLocked: widget.onToggleLocked,
                 onCycleOpacity: widget.onCycleOpacity,
-                onOpenMainPanel: () => widget.onOpenMainPanel(
-                  jumpToDay: true,
-                  openToday: false,
-                ),
+                onOpenMainPanel: () =>
+                    widget.onOpenMainPanel(jumpToDay: true, openToday: false),
                 onCloseNote: widget.onCloseNote,
               ),
               DesktopNoteNavBar(
@@ -171,11 +169,7 @@ class _DesktopNoteViewState extends State<DesktopNoteView> {
                           children: <Widget>[
                             SizedBox(
                               width: (constraints.maxWidth * 0.45).clamp(220.0, 320.0),
-                              child: _buildList(
-                                scheduled,
-                                unscheduled,
-                                enableTimelineDrag: true,
-                              ),
+                              child: _buildList(scheduled, unscheduled, enableTimelineDrag: true),
                             ),
                             Container(width: tokens.borderWidth, color: tokens.borderSubtle),
                             Expanded(child: _buildTimeline(scheduled)),
@@ -189,7 +183,7 @@ class _DesktopNoteViewState extends State<DesktopNoteView> {
                 doneCount: snapshot.doneCount,
                 overdueCount: snapshot.overdueCount,
                 hideCompleted: _hideCompleted,
-                statusLabel: snapshot.isViewingToday ? '今日任务' : '浏览 ${snapshot.dateLabel}',
+                statusLabel: _footerStatusLabel(snapshot, scheduled.length),
                 onToggleHideCompleted: () => setState(() => _hideCompleted = !_hideCompleted),
                 onOpenOverdueInMainPanel: () =>
                     widget.onOpenMainPanel(jumpToDay: true, openToday: true),
@@ -199,6 +193,16 @@ class _DesktopNoteViewState extends State<DesktopNoteView> {
         ),
       ),
     );
+  }
+
+  String _footerStatusLabel(DesktopNoteSnapshot s, int schedCount) {
+    if (s.viewMode == DesktopNoteViewMode.timeline) {
+      return schedCount == 0 ? '单击或框选空白新建排期' : '已排 $schedCount 项 · 单击空白新建';
+    }
+    if (s.activeTotalCount == 0) {
+      return s.isViewingToday ? '回车快速添加今日任务' : '回车添加到 ${s.dateLabel}';
+    }
+    return '共 ${s.activeTotalCount} 项';
   }
 
   Widget _buildList(

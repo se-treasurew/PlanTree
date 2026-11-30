@@ -339,12 +339,16 @@ class DesktopNoteCoordinator {
             _activeSelectedDateKey(),
             deltaDays,
           );
-          await noteService.pushSnapshot(buildSnapshot());
+          if (_isNoteVisible) {
+            await noteService.pushSnapshot(buildSnapshot());
+          }
         case 'goToday':
           final String todayKey = PeriodKeyUtils.formatDayKey(_localClock());
           _currentTodayKey = todayKey;
           _selectedDateKey = todayKey;
-          await noteService.pushSnapshot(buildSnapshot());
+          if (_isNoteVisible) {
+            await noteService.pushSnapshot(buildSnapshot());
+          }
         case 'setViewMode':
           final DesktopNoteViewMode targetMode =
               DesktopNoteViewMode.fromWireValue(payload['mode'] as String?);
@@ -370,10 +374,12 @@ class DesktopNoteCoordinator {
             width: resizeTargetWidth ?? _windowState.width,
           );
           await boundsStore.save(_windowState);
-          if (resizeTargetWidth != null) {
-            await noteService.resizeWidth(resizeTargetWidth);
+          if (_isNoteVisible) {
+            if (resizeTargetWidth != null) {
+              await noteService.resizeWidth(resizeTargetWidth);
+            }
+            await noteService.pushSnapshot(buildSnapshot());
           }
-          await noteService.pushSnapshot(buildSnapshot());
         case 'quickAdd':
           final String title = ((payload['title'] as String?) ?? '').trim();
           if (title.isEmpty) return;
@@ -471,12 +477,14 @@ class DesktopNoteCoordinator {
             opacityPercent: _windowState.nextOpacityPercent(),
           );
           await boundsStore.save(_windowState);
-          await noteService.updateWindowStyle(
-            alwaysOnTop: _settings.desktopNoteAlwaysOnTop,
-            locked: _settings.desktopNoteLocked,
-            opacityPercent: _windowState.opacityPercent,
-          );
-          await noteService.pushSnapshot(buildSnapshot());
+          if (_isNoteVisible) {
+            await noteService.updateWindowStyle(
+              alwaysOnTop: _settings.desktopNoteAlwaysOnTop,
+              locked: _settings.desktopNoteLocked,
+              opacityPercent: _windowState.opacityPercent,
+            );
+            await noteService.pushSnapshot(buildSnapshot());
+          }
         case 'openMainPanel':
           final bool jumpToDay = (payload['jumpToDay'] as bool?) ?? false;
           final bool openToday = (payload['openToday'] as bool?) ?? false;
@@ -489,6 +497,7 @@ class DesktopNoteCoordinator {
           await lifecycleService.showAndFocusWindow();
         case 'closeNote':
           _isNoteVisible = false;
+          await noteService.hide();
           await settingsRepository.setDesktopNoteEnabled(false);
       }
     } catch (_) {
