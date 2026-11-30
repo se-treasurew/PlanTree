@@ -6,11 +6,10 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/minute_utils.dart';
 import '../../domain/models/desktop_note_snapshot.dart';
-import '../widgets/instant_context_menu.dart';
+import 'desktop_note_chrome.dart';
+import 'desktop_note_timeline_parts.dart';
 
-enum _NoteTaskAction { toggleDone, openMain, deferTomorrow, cancel, delete }
-
-/// Compact Linear Crisp Light task row tailored for the Desktop Today Note.
+/// Compact Linear Crisp Light task row tailored for the Desktop Note.
 class DesktopNoteTaskRow extends StatefulWidget {
   const DesktopNoteTaskRow({
     super.key,
@@ -20,6 +19,8 @@ class DesktopNoteTaskRow extends StatefulWidget {
     required this.onDeferTomorrow,
     required this.onCancel,
     required this.onDelete,
+    this.onUnschedule,
+    this.enableTimelineDrag = false,
   });
 
   final DesktopNoteTaskEntry task;
@@ -28,6 +29,8 @@ class DesktopNoteTaskRow extends StatefulWidget {
   final VoidCallback onDeferTomorrow;
   final VoidCallback onCancel;
   final VoidCallback onDelete;
+  final VoidCallback? onUnschedule;
+  final bool enableTimelineDrag;
 
   @override
   State<DesktopNoteTaskRow> createState() => _DesktopNoteTaskRowState();
@@ -35,53 +38,6 @@ class DesktopNoteTaskRow extends StatefulWidget {
 
 class _DesktopNoteTaskRowState extends State<DesktopNoteTaskRow> {
   bool _hovered = false;
-
-  Future<void> _showContextMenu(Offset globalPosition) async {
-    final DesktopNoteTaskEntry task = widget.task;
-    final _NoteTaskAction? selected =
-        await showInstantContextMenu<_NoteTaskAction>(
-      context: context,
-      globalPosition: globalPosition,
-      entries: <InstantMenuEntry<_NoteTaskAction>>[
-        InstantMenuActionItem<_NoteTaskAction>(
-          value: _NoteTaskAction.toggleDone,
-          icon: task.isDone ? Icons.replay_rounded : Icons.check_rounded,
-          label: task.isDone ? '恢复为待办' : '标记完成',
-        ),
-        const InstantMenuActionItem<_NoteTaskAction>(
-          value: _NoteTaskAction.openMain,
-          icon: Icons.open_in_new_rounded,
-          label: '在主面板查看',
-        ),
-        if (!task.isDone)
-          const InstantMenuActionItem<_NoteTaskAction>(
-            value: _NoteTaskAction.deferTomorrow,
-            icon: Icons.schedule_send_outlined,
-            label: '顺延至明天',
-          ),
-        const InstantMenuDivider<_NoteTaskAction>(),
-        const InstantMenuActionItem<_NoteTaskAction>(
-          value: _NoteTaskAction.cancel,
-          icon: Icons.block_outlined,
-          label: '取消任务',
-        ),
-        const InstantMenuActionItem<_NoteTaskAction>(
-          value: _NoteTaskAction.delete,
-          icon: Icons.delete_outline,
-          label: '删除任务',
-          isDanger: true,
-        ),
-      ],
-    );
-    if (!mounted || selected == null) return;
-    switch (selected) {
-      case _NoteTaskAction.toggleDone: widget.onToggleDone();
-      case _NoteTaskAction.openMain: widget.onOpenInMainPanel();
-      case _NoteTaskAction.deferTomorrow: widget.onDeferTomorrow();
-      case _NoteTaskAction.cancel: widget.onCancel();
-      case _NoteTaskAction.delete: widget.onDelete();
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -92,14 +48,25 @@ class _DesktopNoteTaskRowState extends State<DesktopNoteTaskRow> {
         task.parentTitle != null && task.parentTitle!.isNotEmpty;
     final TextStyle baseLabel = textTheme.labelSmall ?? const TextStyle();
 
-    return MouseRegion(
+    final Widget rowContent = MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.onToggleDone,
-        onSecondaryTapUp: (TapUpDetails d) =>
-            unawaited(_showContextMenu(d.globalPosition)),
+        onSecondaryTapUp: (TapUpDetails d) => unawaited(
+          showDesktopNoteTaskMenu(
+            context: context,
+            globalPosition: d.globalPosition,
+            task: task,
+            onToggleDone: widget.onToggleDone,
+            onUnschedule: widget.onUnschedule,
+            onOpenInMainPanel: widget.onOpenInMainPanel,
+            onDeferNext: widget.onDeferTomorrow,
+            onCancel: widget.onCancel,
+            onDelete: widget.onDelete,
+          ),
+        ),
         child: AnimatedContainer(
           duration: tokens.hoverDuration,
           padding: EdgeInsets.symmetric(horizontal: tokens.space3, vertical: 7),
@@ -214,6 +181,17 @@ class _DesktopNoteTaskRowState extends State<DesktopNoteTaskRow> {
           ),
         ),
       ),
+    );
+
+    if (!widget.enableTimelineDrag) {
+      return rowContent;
+    }
+    return Draggable<DesktopNoteDragData>(
+      data: DesktopNoteDragData(task: task, fromTimeline: false),
+      dragAnchorStrategy: pointerDragAnchorStrategy,
+      feedback: DesktopNoteDragFeedback(text: task.title),
+      childWhenDragging: Opacity(opacity: 0.35, child: rowContent),
+      child: rowContent,
     );
   }
 }

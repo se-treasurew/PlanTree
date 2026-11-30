@@ -30,6 +30,7 @@ class _FakeDesktopNoteService implements DesktopNoteService {
   bool lastAlwaysOnTop = false;
   bool lastLocked = false;
   int lastOpacity = 100;
+  final List<int> resizedWidths = <int>[];
   final List<DesktopNoteSnapshot> pushedSnapshots = <DesktopNoteSnapshot>[];
 
   @override
@@ -79,6 +80,11 @@ class _FakeDesktopNoteService implements DesktopNoteService {
   }
 
   @override
+  Future<void> resizeWidth(int widthDp, {bool anchorNearestEdge = true}) async {
+    resizedWidths.add(widthDp);
+  }
+
+  @override
   Future<void> pushSnapshot(DesktopNoteSnapshot snapshot) async {
     pushedSnapshots.add(snapshot);
   }
@@ -102,8 +108,9 @@ void main() {
   test('DesktopNoteSnapshot encodes and decodes cleanly via Map', () {
     const DesktopNoteSnapshot original = DesktopNoteSnapshot(
       todayKey: '2026-11-30',
-      dateLabel: '11月30日',
-      weekdayLabel: '周一',
+      selectedDateKey: '2026-12-01',
+      dateLabel: '12月1日',
+      weekdayLabel: '周二',
       tasks: <DesktopNoteTaskEntry>[
         DesktopNoteTaskEntry(
           id: 't1',
@@ -119,13 +126,17 @@ void main() {
       alwaysOnTop: true,
       locked: true,
       opacityPercent: 92,
+      viewMode: DesktopNoteViewMode.split,
     );
 
     final DesktopNoteSnapshot decoded =
         DesktopNoteSnapshot.fromMap(original.toMap());
     expect(decoded.todayKey, '2026-11-30');
-    expect(decoded.dateLabel, '11月30日');
-    expect(decoded.weekdayLabel, '周一');
+    expect(decoded.selectedDateKey, '2026-12-01');
+    expect(decoded.isViewingToday, isFalse);
+    expect(decoded.viewMode, DesktopNoteViewMode.split);
+    expect(decoded.dateLabel, '12月1日');
+    expect(decoded.weekdayLabel, '周二');
     expect(decoded.overdueCount, 2);
     expect(decoded.alwaysOnTop, isTrue);
     expect(decoded.locked, isTrue);
@@ -156,7 +167,7 @@ void main() {
       final _TrackingLifecycle lifecycle = _TrackingLifecycle();
 
       DateTime now = DateTime(2026, 11, 30, 10, 0);
-      int openDayPanelCount = 0;
+      final List<DateTime?> openedDates = <DateTime?>[];
 
       // Seed: upper WEEK goal, scheduled today task, unscheduled today task,
       // yesterday overdue task, tomorrow task.
@@ -206,7 +217,7 @@ void main() {
         boundsStore: boundsStore,
         lifecycleService: lifecycle,
         localClock: () => now,
-        onOpenDayViewInMainPanel: () => openDayPanelCount++,
+        onOpenDayViewInMainPanel: (DateTime? target) => openedDates.add(target),
       );
       addTearDown(coordinator.dispose);
 
@@ -278,13 +289,15 @@ void main() {
         'jumpToDay': true,
       });
       expect(lifecycle.showMainCount, 1);
-      expect(openDayPanelCount, 1);
+      expect(openedDates, <DateTime?>[DateTime(2026, 11, 30)]);
 
-      // Midnight rollover to Dec 1 -> '明日计划' becomes today's task.
+      // Midnight rollover to Dec 1 while following today -> follows Dec 1.
       now = DateTime(2026, 12, 1, 0, 1);
       await coordinator.checkDateRollover();
       final DesktopNoteSnapshot nextDay = noteService.pushedSnapshots.last;
       expect(nextDay.todayKey, '2026-12-01');
+      expect(nextDay.selectedDateKey, '2026-12-01');
+      expect(nextDay.isViewingToday, isTrue);
       expect(
         nextDay.tasks.map((DesktopNoteTaskEntry e) => e.title),
         contains('明日计划'),
@@ -296,6 +309,156 @@ void main() {
       });
       await Future<void>.delayed(const Duration(milliseconds: 20));
       expect((await settings.getSettings()).desktopNoteEnabled, isFalse);
+    },
+  );
+
+  test(
+    'DesktopNoteCoordinator handles date switching, goToday, timeline actions, split resize, and lock guard',
+    () async {
+      final AppDatabase db = AppDatabase(
+        DatabaseConnection(
+          NativeDatabase.memory(),
+          closeStreamsSynchronously: true,
+        ),
+      );
+      addTearDown(db.close);
+
+      final LocalTaskRepository tasks = LocalTaskRepository(db);
+      final LocalSettingsRepository settings = LocalSettingsRepository(db);
+      final _FakeDesktopNoteService noteService = _FakeDesktopNoteService();
+      final InMemoryDesktopNoteBoundsStore boundsStore =
+          InMemoryDesktopNoteBoundsStore();
+      final _TrackingLifecycle lifecycle = _TrackingLifecycle();
+
+      DateTime now = DateTime(2026, 12, 31, 9, 0);
+      final List<DateTime?> openedDates = <DateTime?>[];
+
+      final TaskItem dec31Task = await tasks.createTask(
+        const CreateTaskInput(
+          title: '年终总结',
+          granularity: Granularity.day,
+          periodKey: '2026-12-31',
+        ),
+      );
+
+      final DesktopNoteCoordinator coordinator = DesktopNoteCoordinator(
+        taskRepository: tasks,
+        settingsRepository: settings,
+        noteService: noteService,
+        boundsStore: boundsStore,
+        lifecycleService: lifecycle,
+        localClock: () => now,
+        onOpenDayViewInMainPanel: (DateTime? d) => openedDates.add(d),
+      );
+      addTearDown(coordinator.dispose);
+
+      await coordinator.start();
+      await coordinator.toggleNoteEnabled();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      // Schedule & unschedule via timeline actions on today (2026-12-31).
+      await coordinator.handleClientAction(<String, Object?>{
+        'action': 'scheduleTask',
+        'taskId': dec31Task.id,
+        'startMinute': 600,
+        'endMinute': 660,
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(noteService.pushedSnapshots.last.scheduledTasks.length, 1);
+      expect(noteService.pushedSnapshots.last.scheduledTasks.first.startMinute, 600);
+
+      await coordinator.handleClientAction(<String, Object?>{
+        'action': 'unscheduleTask',
+        'taskId': dec31Task.id,
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(noteService.pushedSnapshots.last.scheduledTasks, isEmpty);
+
+      // Shift to next day across year boundary (2027-01-01).
+      await coordinator.handleClientAction(const <String, Object?>{
+        'action': 'shiftDate',
+        'deltaDays': 1,
+      });
+      final DesktopNoteSnapshot jan1 = noteService.pushedSnapshots.last;
+      expect(jan1.selectedDateKey, '2027-01-01');
+      expect(jan1.todayKey, '2026-12-31');
+      expect(jan1.isViewingToday, isFalse);
+      expect(jan1.dateLabel, '2027年1月1日');
+
+      // Quick-add & createScheduledTask write into selected date (2027-01-01).
+      await coordinator.handleClientAction(const <String, Object?>{
+        'action': 'quickAdd',
+        'title': '元旦待办',
+      });
+      await coordinator.handleClientAction(const <String, Object?>{
+        'action': 'createScheduledTask',
+        'title': '新年晨跑',
+        'startMinute': 480,
+        'endMinute': 540,
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      final DesktopNoteSnapshot jan1Updated = noteService.pushedSnapshots.last;
+      expect(
+        jan1Updated.tasks.map((DesktopNoteTaskEntry e) => e.title),
+        containsAll(<String>['新年晨跑', '元旦待办']),
+      );
+      expect(jan1Updated.scheduledTasks.first.startMinute, 480);
+
+      // Open main panel jumps to selected date; overdue badge jumps to today (null).
+      await coordinator.handleClientAction(const <String, Object?>{
+        'action': 'openMainPanel',
+        'jumpToDay': true,
+        'openToday': false,
+      });
+      await coordinator.handleClientAction(const <String, Object?>{
+        'action': 'openMainPanel',
+        'jumpToDay': true,
+        'openToday': true,
+      });
+      expect(openedDates, <DateTime?>[DateTime(2027, 1, 1), null]);
+
+      // Midnight rollover while viewing 2027-01-01 preserves selected date (now 2027-01-01 too -> shift to Jan 2 first).
+      await coordinator.handleClientAction(const <String, Object?>{
+        'action': 'shiftDate',
+        'deltaDays': 1,
+      });
+      expect(coordinator.selectedDateKey, '2027-01-02');
+      now = DateTime(2027, 1, 1, 0, 5);
+      await coordinator.checkDateRollover();
+      expect(coordinator.selectedDateKey, '2027-01-02');
+      expect(noteService.pushedSnapshots.last.todayKey, '2027-01-01');
+
+      // Go back to today (2027-01-01).
+      await coordinator.handleClientAction(const <String, Object?>{
+        'action': 'goToday',
+      });
+      expect(noteService.pushedSnapshots.last.selectedDateKey, '2027-01-01');
+      expect(noteService.pushedSnapshots.last.isViewingToday, isTrue);
+
+      // View mode transitions: list -> split widens to 600, split -> list restores 320.
+      await coordinator.handleClientAction(const <String, Object?>{
+        'action': 'setViewMode',
+        'mode': 'split',
+      });
+      expect(noteService.pushedSnapshots.last.viewMode, DesktopNoteViewMode.split);
+      expect(noteService.resizedWidths, <int>[600]);
+
+      // Manual drag narrow below 480px auto-collapses split back to list.
+      noteService.onBoundsChanged?.call(900, 40, 350, 440);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(noteService.pushedSnapshots.last.viewMode, DesktopNoteViewMode.list);
+
+      // Locking prevents entering split when narrow.
+      await coordinator.handleClientAction(const <String, Object?>{
+        'action': 'toggleLocked',
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await coordinator.handleClientAction(const <String, Object?>{
+        'action': 'setViewMode',
+        'mode': 'split',
+      });
+      expect(noteService.pushedSnapshots.last.viewMode, DesktopNoteViewMode.list);
+      expect(noteService.resizedWidths, <int>[600]);
     },
   );
 

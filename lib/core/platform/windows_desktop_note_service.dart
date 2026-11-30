@@ -142,6 +142,24 @@ class WindowsDesktopNoteService implements DesktopNoteService {
   }
 
   @override
+  Future<void> resizeWidth(int widthDp, {bool anchorNearestEdge = true}) async {
+    if (!Platform.isWindows) {
+      return;
+    }
+    try {
+      await _windowHostChannel.invokeMethod<bool>(
+        'resizeDesktopNoteWidth',
+        <String, Object?>{
+          'width': widthDp,
+          'anchorNearestEdge': anchorNearestEdge,
+        },
+      );
+    } catch (_) {
+      // Ignore if note window is not active.
+    }
+  }
+
+  @override
   Future<void> pushSnapshot(DesktopNoteSnapshot snapshot) async {
     if (!Platform.isWindows) {
       return;

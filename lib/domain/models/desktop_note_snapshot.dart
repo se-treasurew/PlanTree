@@ -1,7 +1,26 @@
 import 'task_status.dart';
 
-/// Compact immutable projection of a single today (`DAY`) task sent over the
-/// in-process bridge from the main engine to the Desktop Today Note window.
+/// Display layout mode for the Desktop Note companion window.
+enum DesktopNoteViewMode {
+  list('list'),
+  timeline('timeline'),
+  split('split');
+
+  const DesktopNoteViewMode(this.wireValue);
+
+  final String wireValue;
+
+  static DesktopNoteViewMode fromWireValue(String? raw) {
+    return switch (raw) {
+      'timeline' => DesktopNoteViewMode.timeline,
+      'split' => DesktopNoteViewMode.split,
+      _ => DesktopNoteViewMode.list,
+    };
+  }
+}
+
+/// Compact immutable projection of a single day (`DAY`) task sent over the
+/// IPC bridge from the main engine to the Desktop Note child process.
 class DesktopNoteTaskEntry {
   const DesktopNoteTaskEntry({
     required this.id,
@@ -50,10 +69,11 @@ class DesktopNoteTaskEntry {
   }
 }
 
-/// Complete immutable state snapshot rendered by the Desktop Today Note.
+/// Complete immutable state snapshot rendered by the Desktop Note.
 class DesktopNoteSnapshot {
   const DesktopNoteSnapshot({
     required this.todayKey,
+    this.selectedDateKey = '',
     required this.dateLabel,
     required this.weekdayLabel,
     required this.tasks,
@@ -61,10 +81,12 @@ class DesktopNoteSnapshot {
     required this.alwaysOnTop,
     required this.locked,
     required this.opacityPercent,
+    this.viewMode = DesktopNoteViewMode.list,
   });
 
   static const DesktopNoteSnapshot empty = DesktopNoteSnapshot(
     todayKey: '',
+    selectedDateKey: '',
     dateLabel: '今日',
     weekdayLabel: '',
     tasks: <DesktopNoteTaskEntry>[],
@@ -72,9 +94,11 @@ class DesktopNoteSnapshot {
     alwaysOnTop: false,
     locked: false,
     opacityPercent: 96,
+    viewMode: DesktopNoteViewMode.list,
   );
 
   final String todayKey;
+  final String selectedDateKey;
   final String dateLabel;
   final String weekdayLabel;
   final List<DesktopNoteTaskEntry> tasks;
@@ -82,6 +106,15 @@ class DesktopNoteSnapshot {
   final bool alwaysOnTop;
   final bool locked;
   final int opacityPercent;
+  final DesktopNoteViewMode viewMode;
+
+  /// Effective `YYYY-MM-DD` date currently displayed in the note.
+  String get effectiveDateKey =>
+      selectedDateKey.isEmpty ? todayKey : selectedDateKey;
+
+  /// Whether the note is currently viewing real local today.
+  bool get isViewingToday =>
+      selectedDateKey.isEmpty || selectedDateKey == todayKey;
 
   List<DesktopNoteTaskEntry> get scheduledTasks =>
       tasks.where((DesktopNoteTaskEntry t) => t.isScheduled).toList();
@@ -98,6 +131,7 @@ class DesktopNoteSnapshot {
   Map<String, Object?> toMap() {
     return <String, Object?>{
       'todayKey': todayKey,
+      'selectedDateKey': effectiveDateKey,
       'dateLabel': dateLabel,
       'weekdayLabel': weekdayLabel,
       'tasks': tasks.map((DesktopNoteTaskEntry t) => t.toMap()).toList(),
@@ -105,6 +139,7 @@ class DesktopNoteSnapshot {
       'alwaysOnTop': alwaysOnTop,
       'locked': locked,
       'opacityPercent': opacityPercent,
+      'viewMode': viewMode.wireValue,
     };
   }
 
@@ -115,9 +150,12 @@ class DesktopNoteSnapshot {
       for (final Object? item in rawTasks)
         if (item is Map<Object?, Object?>) DesktopNoteTaskEntry.fromMap(item),
     ];
+    final String todayKey = (raw['todayKey'] as String?) ?? '';
+    final String rawSelected = (raw['selectedDateKey'] as String?) ?? '';
 
     return DesktopNoteSnapshot(
-      todayKey: (raw['todayKey'] as String?) ?? '',
+      todayKey: todayKey,
+      selectedDateKey: rawSelected.isEmpty ? todayKey : rawSelected,
       dateLabel: (raw['dateLabel'] as String?) ?? '今日',
       weekdayLabel: (raw['weekdayLabel'] as String?) ?? '',
       tasks: List<DesktopNoteTaskEntry>.unmodifiable(parsedTasks),
@@ -125,6 +163,7 @@ class DesktopNoteSnapshot {
       alwaysOnTop: (raw['alwaysOnTop'] as bool?) ?? false,
       locked: (raw['locked'] as bool?) ?? false,
       opacityPercent: (raw['opacityPercent'] as num?)?.toInt() ?? 96,
+      viewMode: DesktopNoteViewMode.fromWireValue(raw['viewMode'] as String?),
     );
   }
 }

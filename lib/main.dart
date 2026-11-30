@@ -87,8 +87,12 @@ Future<void> main(List<String> args) async {
     noteService: desktopNoteService,
     boundsStore: boundsStore,
     lifecycleService: lifecycleService,
-    onOpenDayViewInMainPanel: () {
-      container.read(selectedDateProvider.notifier).goToToday();
+    onOpenDayViewInMainPanel: (DateTime? targetDate) {
+      if (targetDate != null) {
+        container.read(selectedDateProvider.notifier).selectDate(targetDate);
+      } else {
+        container.read(selectedDateProvider.notifier).goToToday();
+      }
       final AppSettings current =
           container.read(appSettingsStreamProvider).value ??
               AppSettings.defaults;

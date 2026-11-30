@@ -19,8 +19,8 @@ constexpr UINT_PTR kHostWatchTimerId = 0x5055;
 constexpr UINT kHostWatchIntervalMs = 2000;
 constexpr int kMinNoteWidth = 260;
 constexpr int kMinNoteHeight = 280;
-constexpr int kMaxNoteWidth = 560;
-constexpr int kMaxNoteHeight = 900;
+constexpr int kMaxNoteWidth = 860;
+constexpr int kMaxNoteHeight = 960;
 constexpr int kResizeEdgeLogicalPx = 6;
 constexpr int kDefaultEdgeMarginLogicalPx = 24;
 
@@ -246,6 +246,42 @@ void DesktopNoteWindow::HandleUpdateStyle(const DesktopNoteStyle& style) {
   }
 }
 
+void DesktopNoteWindow::HandleResizeNote(const DesktopNoteResizeMsg& msg) {
+  if (!IsCreated()) {
+    return;
+  }
+  RECT rect = {};
+  if (!::GetWindowRect(hwnd_, &rect)) {
+    return;
+  }
+  HMONITOR monitor = ::MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST);
+  const double scale = GetScaleForMonitor(monitor);
+  int new_phys_w = ScalePx(
+      std::clamp<int>(msg.width_dp, kMinNoteWidth, kMaxNoteWidth), scale);
+  int new_left = rect.left;
+  const int cur_h = rect.bottom - rect.top;
+
+  MONITORINFO mi = {};
+  mi.cbSize = sizeof(mi);
+  if (::GetMonitorInfoW(monitor, &mi)) {
+    const RECT& work = mi.rcWork;
+    new_phys_w = std::min(new_phys_w, std::max<int>(work.right - work.left, 200));
+    if (msg.anchor_nearest_edge != 0) {
+      const int note_center = (rect.left + rect.right) / 2;
+      const int work_center = (work.left + work.right) / 2;
+      if (note_center >= work_center) {
+        new_left = rect.right - new_phys_w;
+      }
+    }
+    new_left = std::clamp(new_left, static_cast<int>(work.left),
+                          static_cast<int>(work.right - new_phys_w));
+  }
+
+  ::SetWindowPos(hwnd_, nullptr, new_left, rect.top, new_phys_w, cur_h,
+                 SWP_NOZORDER | SWP_NOACTIVATE);
+  NotifyBoundsChanged();
+}
+
 void DesktopNoteWindow::HandlePushSnapshot(const std::string& snapshot_json) {
   last_snapshot_json_ = snapshot_json;
   FlushPendingSnapshot();
@@ -460,6 +496,15 @@ LRESULT DesktopNoteWindow::HandleCopyData(const COPYDATASTRUCT* cds) {
         DesktopNoteStyle style;
         std::memcpy(&style, cds->lpData, sizeof(style));
         HandleUpdateStyle(style);
+        return TRUE;
+      }
+      return FALSE;
+    case kCopyDataResizeNote:
+      if (cds->cbData == sizeof(DesktopNoteResizeMsg) &&
+          cds->lpData != nullptr) {
+        DesktopNoteResizeMsg resize_msg;
+        std::memcpy(&resize_msg, cds->lpData, sizeof(resize_msg));
+        HandleResizeNote(resize_msg);
         return TRUE;
       }
       return FALSE;

@@ -1,21 +1,30 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/theme/app_theme.dart';
+import '../../core/platform/desktop_note_bounds_store.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../domain/models/desktop_note_snapshot.dart';
 import 'desktop_note_chrome.dart';
 import 'desktop_note_header.dart';
-import 'desktop_note_task_row.dart';
+import 'desktop_note_list_pane.dart';
+import 'desktop_note_nav_bar.dart';
+import 'desktop_note_timeline.dart';
+import 'desktop_note_unscheduled_tray.dart';
 
-/// Complete bespoke Desktop Today Note card view rendering strictly today's
-/// tasks with inline quick-add, scheduled/unscheduled separation, local
-/// completed-task filtering, and a compact overdue badge linking to Main Panel.
+/// Complete bespoke Desktop Note view supporting date switching, jump-to-today,
+/// and three responsive layouts (`list` / `timeline` / `split`).
 class DesktopNoteView extends StatefulWidget {
   const DesktopNoteView({
     super.key,
     required this.snapshot,
     required this.onStartDrag,
+    required this.onShiftDate,
+    required this.onGoToday,
+    required this.onSelectViewMode,
     required this.onQuickAdd,
+    required this.onCreateScheduledTask,
+    required this.onScheduleTask,
+    required this.onUnscheduleTask,
     required this.onToggleDone,
     required this.onDeferTomorrow,
     required this.onCancelTask,
@@ -25,11 +34,20 @@ class DesktopNoteView extends StatefulWidget {
     required this.onCycleOpacity,
     required this.onOpenMainPanel,
     required this.onCloseNote,
+    this.localClock,
   });
 
   final DesktopNoteSnapshot snapshot;
   final VoidCallback onStartDrag;
+  final ValueChanged<int> onShiftDate;
+  final VoidCallback onGoToday;
+  final ValueChanged<DesktopNoteViewMode> onSelectViewMode;
   final ValueChanged<String> onQuickAdd;
+  final void Function(String title, int startMinute, int endMinute)
+      onCreateScheduledTask;
+  final void Function(String taskId, int startMinute, int endMinute)
+      onScheduleTask;
+  final ValueChanged<String> onUnscheduleTask;
   final void Function(DesktopNoteTaskEntry task) onToggleDone;
   final ValueChanged<String> onDeferTomorrow;
   final ValueChanged<String> onCancelTask;
@@ -37,8 +55,9 @@ class DesktopNoteView extends StatefulWidget {
   final VoidCallback onToggleAlwaysOnTop;
   final VoidCallback onToggleLocked;
   final VoidCallback onCycleOpacity;
-  final void Function({bool jumpToDay}) onOpenMainPanel;
+  final void Function({bool jumpToDay, bool openToday}) onOpenMainPanel;
   final VoidCallback onCloseNote;
+  final DateTime Function()? localClock;
 
   @override
   State<DesktopNoteView> createState() => _DesktopNoteViewState();
@@ -54,9 +73,7 @@ class _DesktopNoteViewState extends State<DesktopNoteView> {
   void initState() {
     super.initState();
     _quickAddFocus.addListener(() {
-      if (mounted) {
-        setState(() => _inputFocused = _quickAddFocus.hasFocus);
-      }
+      if (mounted) setState(() => _inputFocused = _quickAddFocus.hasFocus);
     });
   }
 
@@ -69,9 +86,7 @@ class _DesktopNoteViewState extends State<DesktopNoteView> {
 
   void _submitQuickAdd() {
     final String text = _quickAddController.text.trim();
-    if (text.isEmpty) {
-      return;
-    }
+    if (text.isEmpty) return;
     widget.onQuickAdd(text);
     _quickAddController.clear();
     _quickAddFocus.requestFocus();
@@ -80,7 +95,6 @@ class _DesktopNoteViewState extends State<DesktopNoteView> {
   @override
   Widget build(BuildContext context) {
     final AppTokens tokens = context.tokens;
-    final TextTheme textTheme = Theme.of(context).textTheme;
     final DesktopNoteSnapshot snapshot = widget.snapshot;
 
     final List<DesktopNoteTaskEntry> scheduled = snapshot.scheduledTasks
@@ -89,150 +103,144 @@ class _DesktopNoteViewState extends State<DesktopNoteView> {
     final List<DesktopNoteTaskEntry> unscheduled = snapshot.unscheduledTasks
         .where((DesktopNoteTaskEntry t) => !_hideCompleted || !t.isDone)
         .toList();
-    final bool hasVisibleTasks = scheduled.isNotEmpty || unscheduled.isNotEmpty;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: tokens.bgSurface,
-        border: Border.all(
-          color: tokens.borderSubtle,
-          width: tokens.borderWidth,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          DesktopNoteHeader(
-            snapshot: snapshot,
-            onStartDrag: widget.onStartDrag,
-            onToggleAlwaysOnTop: widget.onToggleAlwaysOnTop,
-            onToggleLocked: widget.onToggleLocked,
-            onCycleOpacity: widget.onCycleOpacity,
-            onOpenMainPanel: () => widget.onOpenMainPanel(jumpToDay: false),
-            onCloseNote: widget.onCloseNote,
-          ),
-          DesktopNoteQuickAddBar(
-            controller: _quickAddController,
-            focusNode: _quickAddFocus,
-            focused: _inputFocused,
-            onSubmitted: _submitQuickAdd,
-          ),
-          Expanded(
-            child: hasVisibleTasks
-                ? _buildTaskList(tokens, textTheme, scheduled, unscheduled)
-                : _buildEmptyState(tokens, textTheme),
-          ),
-          DesktopNoteFooterBar(
-            doneCount: snapshot.doneCount,
-            overdueCount: snapshot.overdueCount,
-            hideCompleted: _hideCompleted,
-            onToggleHideCompleted: () =>
-                setState(() => _hideCompleted = !_hideCompleted),
-            onOpenOverdueInMainPanel: () =>
-                widget.onOpenMainPanel(jumpToDay: true),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTaskList(
-    AppTokens tokens,
-    TextTheme textTheme,
-    List<DesktopNoteTaskEntry> scheduled,
-    List<DesktopNoteTaskEntry> unscheduled,
-  ) {
-    final bool showSectionHeader =
-        scheduled.isNotEmpty && unscheduled.isNotEmpty;
-    return ListView(
-      padding: EdgeInsets.symmetric(vertical: tokens.space1),
-      children: <Widget>[
-        if (showSectionHeader)
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              tokens.space3,
-              tokens.space1,
-              tokens.space3,
-              2,
-            ),
-            child: Text(
-              '已排期',
-              style: textTheme.labelSmall?.copyWith(
-                fontSize: 11,
-                color: tokens.textMuted,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        for (final DesktopNoteTaskEntry task in scheduled) _buildRow(task),
-        if (showSectionHeader)
-          Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: tokens.space3,
-              vertical: tokens.space1,
-            ),
-            child: Divider(
-              height: tokens.borderWidth,
-              thickness: tokens.borderWidth,
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.arrowLeft, alt: true): () =>
+            widget.onShiftDate(-1),
+        const SingleActivator(LogicalKeyboardKey.arrowRight, alt: true): () =>
+            widget.onShiftDate(1),
+        const SingleActivator(LogicalKeyboardKey.keyT, control: true):
+            widget.onGoToday,
+      },
+      child: Focus(
+        autofocus: true,
+        child: Container(
+          decoration: BoxDecoration(
+            color: tokens.bgSurface,
+            border: Border.all(
               color: tokens.borderSubtle,
+              width: tokens.borderWidth,
             ),
           ),
-        for (final DesktopNoteTaskEntry task in unscheduled) _buildRow(task),
-      ],
-    );
-  }
-
-  Widget _buildRow(DesktopNoteTaskEntry task) {
-    return DesktopNoteTaskRow(
-      key: ValueKey<String>('note_task_${task.id}'),
-      task: task,
-      onToggleDone: () => widget.onToggleDone(task),
-      onOpenInMainPanel: () => widget.onOpenMainPanel(jumpToDay: true),
-      onDeferTomorrow: () => widget.onDeferTomorrow(task.id),
-      onCancel: () => widget.onCancelTask(task.id),
-      onDelete: () => widget.onDeleteTask(task.id),
-    );
-  }
-
-  Widget _buildEmptyState(AppTokens tokens, TextTheme textTheme) {
-    final bool allDoneHidden =
-        _hideCompleted && widget.snapshot.doneCount > 0;
-    final TextStyle baseBody = textTheme.bodyMedium ?? const TextStyle();
-    return Center(
-      child: Padding(
-        padding: EdgeInsets.all(tokens.space4),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Icon(
-              allDoneHidden
-                  ? Icons.check_circle_outline_rounded
-                  : Icons.wb_sunny_outlined,
-              size: 24,
-              color: allDoneHidden ? tokens.semanticDone : tokens.textMuted,
-            ),
-            SizedBox(height: tokens.space2),
-            Text(
-              allDoneHidden
-                  ? '今日 ${widget.snapshot.doneCount} 项任务已全部完成'
-                  : '今日暂无任务',
-              textAlign: TextAlign.center,
-              style: AppTheme.tabular(
-                baseBody.copyWith(
-                  color: tokens.textSecondary,
-                  fontWeight: FontWeight.w500,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              DesktopNoteHeader(
+                snapshot: snapshot,
+                onStartDrag: widget.onStartDrag,
+                onToggleAlwaysOnTop: widget.onToggleAlwaysOnTop,
+                onToggleLocked: widget.onToggleLocked,
+                onCycleOpacity: widget.onCycleOpacity,
+                onOpenMainPanel: () => widget.onOpenMainPanel(
+                  jumpToDay: true,
+                  openToday: false,
+                ),
+                onCloseNote: widget.onCloseNote,
+              ),
+              DesktopNoteNavBar(
+                snapshot: snapshot,
+                onShiftDate: widget.onShiftDate,
+                onGoToday: widget.onGoToday,
+                onSelectViewMode: widget.onSelectViewMode,
+              ),
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (BuildContext context, BoxConstraints constraints) {
+                    final DesktopNoteViewMode effectiveMode =
+                        (snapshot.viewMode == DesktopNoteViewMode.split &&
+                                constraints.maxWidth <
+                                    DesktopNoteWindowState.splitCollapseThresholdWidth)
+                            ? DesktopNoteViewMode.list
+                            : snapshot.viewMode;
+                    return switch (effectiveMode) {
+                      DesktopNoteViewMode.list =>
+                        _buildList(scheduled, unscheduled, enableTimelineDrag: false),
+                      DesktopNoteViewMode.timeline => Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            DesktopNoteUnscheduledTray(
+                              unscheduledTasks: unscheduled,
+                              onUnscheduleTask: widget.onUnscheduleTask,
+                            ),
+                            Expanded(child: _buildTimeline(scheduled)),
+                          ],
+                        ),
+                      DesktopNoteViewMode.split => Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            SizedBox(
+                              width: (constraints.maxWidth * 0.45).clamp(220.0, 320.0),
+                              child: _buildList(
+                                scheduled,
+                                unscheduled,
+                                enableTimelineDrag: true,
+                              ),
+                            ),
+                            Container(width: tokens.borderWidth, color: tokens.borderSubtle),
+                            Expanded(child: _buildTimeline(scheduled)),
+                          ],
+                        ),
+                    };
+                  },
                 ),
               ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              allDoneHidden ? '可在左下角切换显示已完成项' : '在上方输入标题，回车即可记录',
-              textAlign: TextAlign.center,
-              style: textTheme.labelSmall?.copyWith(color: tokens.textMuted),
-            ),
-          ],
+              DesktopNoteFooterBar(
+                doneCount: snapshot.doneCount,
+                overdueCount: snapshot.overdueCount,
+                hideCompleted: _hideCompleted,
+                statusLabel: snapshot.isViewingToday ? '今日任务' : '浏览 ${snapshot.dateLabel}',
+                onToggleHideCompleted: () => setState(() => _hideCompleted = !_hideCompleted),
+                onOpenOverdueInMainPanel: () =>
+                    widget.onOpenMainPanel(jumpToDay: true, openToday: true),
+              ),
+            ],
+          ),
         ),
       ),
+    );
+  }
+
+  Widget _buildList(
+    List<DesktopNoteTaskEntry> scheduled,
+    List<DesktopNoteTaskEntry> unscheduled, {
+    required bool enableTimelineDrag,
+  }) {
+    return DesktopNoteListPane(
+      snapshot: widget.snapshot,
+      scheduled: scheduled,
+      unscheduled: unscheduled,
+      hideCompleted: _hideCompleted,
+      quickAddController: _quickAddController,
+      quickAddFocus: _quickAddFocus,
+      inputFocused: _inputFocused,
+      enableTimelineDrag: enableTimelineDrag,
+      onSubmitQuickAdd: _submitQuickAdd,
+      onToggleDone: widget.onToggleDone,
+      onUnscheduleTask: widget.onUnscheduleTask,
+      onOpenInMainPanel: () =>
+          widget.onOpenMainPanel(jumpToDay: true, openToday: false),
+      onDeferTomorrow: widget.onDeferTomorrow,
+      onCancelTask: widget.onCancelTask,
+      onDeleteTask: widget.onDeleteTask,
+    );
+  }
+
+  Widget _buildTimeline(List<DesktopNoteTaskEntry> scheduled) {
+    return DesktopNoteTimeline(
+      selectedDateKey: widget.snapshot.effectiveDateKey,
+      isViewingToday: widget.snapshot.isViewingToday,
+      scheduledTasks: scheduled,
+      onScheduleTask: widget.onScheduleTask,
+      onCreateScheduledTask: widget.onCreateScheduledTask,
+      onUnscheduleTask: widget.onUnscheduleTask,
+      onToggleDone: widget.onToggleDone,
+      onOpenInMainPanel: () =>
+          widget.onOpenMainPanel(jumpToDay: true, openToday: false),
+      onDeferNext: widget.onDeferTomorrow,
+      onCancelTask: widget.onCancelTask,
+      onDeleteTask: widget.onDeleteTask,
+      localClock: widget.localClock,
     );
   }
 }

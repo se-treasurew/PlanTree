@@ -2,20 +2,35 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
+import '../../domain/models/desktop_note_snapshot.dart';
 
-/// Sleek 36px inline quick-add input bar for the Desktop Today Note.
+/// Shared drag payload between the Desktop Note task list, unscheduled chip
+/// tray, and `00:00–24:00` timeline.
+class DesktopNoteDragData {
+  const DesktopNoteDragData({
+    required this.task,
+    required this.fromTimeline,
+  });
+
+  final DesktopNoteTaskEntry task;
+  final bool fromTimeline;
+}
+
+/// Sleek 36px inline quick-add input bar for the Desktop Note.
 class DesktopNoteQuickAddBar extends StatelessWidget {
   const DesktopNoteQuickAddBar({
     super.key,
     required this.controller,
     required this.focusNode,
     required this.focused,
+    required this.hintText,
     required this.onSubmitted,
   });
 
   final TextEditingController controller;
   final FocusNode focusNode;
   final bool focused;
+  final String hintText;
   final VoidCallback onSubmitted;
 
   @override
@@ -54,7 +69,7 @@ class DesktopNoteQuickAddBar extends StatelessWidget {
               decoration: InputDecoration(
                 isDense: true,
                 filled: false,
-                hintText: '添加今日任务，回车保存…',
+                hintText: hintText,
                 hintStyle: textTheme.bodyMedium?.copyWith(
                   fontSize: 12.5,
                   color: tokens.textMuted,
@@ -79,6 +94,7 @@ class DesktopNoteFooterBar extends StatelessWidget {
     required this.doneCount,
     required this.overdueCount,
     required this.hideCompleted,
+    required this.statusLabel,
     required this.onToggleHideCompleted,
     required this.onOpenOverdueInMainPanel,
   });
@@ -86,6 +102,7 @@ class DesktopNoteFooterBar extends StatelessWidget {
   final int doneCount;
   final int overdueCount;
   final bool hideCompleted;
+  final String statusLabel;
   final VoidCallback onToggleHideCompleted;
   final VoidCallback onOpenOverdueInMainPanel;
 
@@ -131,7 +148,7 @@ class DesktopNoteFooterBar extends StatelessWidget {
             )
           else
             Text(
-              '仅显示今日任务',
+              statusLabel,
               style: baseLabel.copyWith(fontSize: 11, color: tokens.textMuted),
             ),
           const Spacer(),

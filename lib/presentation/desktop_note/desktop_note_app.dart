@@ -40,9 +40,7 @@ class _DesktopNoteAppState extends State<DesktopNoteApp> {
   }
 
   void _notifyReadyOnce() {
-    if (_readySent) {
-      return;
-    }
+    if (_readySent) return;
     _readySent = true;
     unawaited(
       _clientChannel.invokeMethod<bool>('ready').catchError((_) => false),
@@ -90,9 +88,40 @@ class _DesktopNoteAppState extends State<DesktopNoteApp> {
         body: DesktopNoteView(
           snapshot: _snapshot,
           onStartDrag: _startDrag,
+          onShiftDate: (int deltaDays) => _dispatchAction(<String, Object?>{
+            'action': 'shiftDate',
+            'deltaDays': deltaDays,
+          }),
+          onGoToday: () => _dispatchAction(const <String, Object?>{
+            'action': 'goToday',
+          }),
+          onSelectViewMode: (DesktopNoteViewMode mode) =>
+              _dispatchAction(<String, Object?>{
+            'action': 'setViewMode',
+            'mode': mode.wireValue,
+          }),
           onQuickAdd: (String title) => _dispatchAction(<String, Object?>{
             'action': 'quickAdd',
             'title': title,
+          }),
+          onCreateScheduledTask: (String title, int start, int end) =>
+              _dispatchAction(<String, Object?>{
+            'action': 'createScheduledTask',
+            'title': title,
+            'startMinute': start,
+            'endMinute': end,
+          }),
+          onScheduleTask: (String taskId, int start, int end) =>
+              _dispatchAction(<String, Object?>{
+            'action': 'scheduleTask',
+            'taskId': taskId,
+            'startMinute': start,
+            'endMinute': end,
+          }),
+          onUnscheduleTask: (String taskId) =>
+              _dispatchAction(<String, Object?>{
+            'action': 'unscheduleTask',
+            'taskId': taskId,
           }),
           onToggleDone: (DesktopNoteTaskEntry task) =>
               _dispatchAction(<String, Object?>{
@@ -100,8 +129,7 @@ class _DesktopNoteAppState extends State<DesktopNoteApp> {
             'taskId': task.id,
             'currentlyDone': task.isDone,
           }),
-          onDeferTomorrow: (String taskId) =>
-              _dispatchAction(<String, Object?>{
+          onDeferTomorrow: (String taskId) => _dispatchAction(<String, Object?>{
             'action': 'deferTomorrow',
             'taskId': taskId,
           }),
@@ -113,21 +141,22 @@ class _DesktopNoteAppState extends State<DesktopNoteApp> {
             'action': 'deleteTask',
             'taskId': taskId,
           }),
-          onToggleAlwaysOnTop: () => _dispatchAction(<String, Object?>{
+          onToggleAlwaysOnTop: () => _dispatchAction(const <String, Object?>{
             'action': 'toggleAlwaysOnTop',
           }),
-          onToggleLocked: () => _dispatchAction(<String, Object?>{
+          onToggleLocked: () => _dispatchAction(const <String, Object?>{
             'action': 'toggleLocked',
           }),
-          onCycleOpacity: () => _dispatchAction(<String, Object?>{
+          onCycleOpacity: () => _dispatchAction(const <String, Object?>{
             'action': 'cycleOpacity',
           }),
-          onOpenMainPanel: ({bool jumpToDay = false}) =>
+          onOpenMainPanel: ({bool jumpToDay = false, bool openToday = false}) =>
               _dispatchAction(<String, Object?>{
             'action': 'openMainPanel',
             'jumpToDay': jumpToDay,
+            'openToday': openToday,
           }),
-          onCloseNote: () => _dispatchAction(<String, Object?>{
+          onCloseNote: () => _dispatchAction(const <String, Object?>{
             'action': 'closeNote',
           }),
         ),

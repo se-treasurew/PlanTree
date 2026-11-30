@@ -1,4 +1,5 @@
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:plantree/core/theme/app_theme.dart';
@@ -6,9 +7,88 @@ import 'package:plantree/domain/models/desktop_note_snapshot.dart';
 import 'package:plantree/domain/models/task_status.dart';
 import 'package:plantree/presentation/desktop_note/desktop_note_view.dart';
 
+DesktopNoteSnapshot _buildSampleSnapshot({
+  String selectedDateKey = '2026-11-30',
+  String dateLabel = '11月30日',
+  String weekdayLabel = '周一',
+  DesktopNoteViewMode viewMode = DesktopNoteViewMode.list,
+  bool locked = false,
+}) {
+  return DesktopNoteSnapshot(
+    todayKey: '2026-11-30',
+    selectedDateKey: selectedDateKey,
+    dateLabel: dateLabel,
+    weekdayLabel: weekdayLabel,
+    tasks: const <DesktopNoteTaskEntry>[
+      DesktopNoteTaskEntry(
+        id: 't_sched',
+        title: '产品需求评审会议',
+        status: TaskStatus.todo,
+        deferCount: 0,
+        startMinute: 540,
+        endMinute: 600,
+        parentTitle: 'Q4 规划',
+      ),
+      DesktopNoteTaskEntry(
+        id: 't_done',
+        title: '已完成晨间整理',
+        status: TaskStatus.done,
+        deferCount: 0,
+      ),
+      DesktopNoteTaskEntry(
+        id: 't_todo',
+        title: '回复邮件并确认发布时间',
+        status: TaskStatus.todo,
+        deferCount: 2,
+      ),
+    ],
+    overdueCount: 3,
+    alwaysOnTop: false,
+    locked: locked,
+    opacityPercent: 100,
+    viewMode: viewMode,
+  );
+}
+
+Widget _wrapNote({
+  required DesktopNoteSnapshot snapshot,
+  required List<String> events,
+}) {
+  return MaterialApp(
+    theme: AppTheme.crispLight(),
+    home: Scaffold(
+      body: DesktopNoteView(
+        snapshot: snapshot,
+        localClock: () => DateTime(2026, 11, 30, 10, 30),
+        onStartDrag: () => events.add('drag'),
+        onShiftDate: (int delta) => events.add('shift:$delta'),
+        onGoToday: () => events.add('goToday'),
+        onSelectViewMode: (DesktopNoteViewMode m) =>
+            events.add('mode:${m.wireValue}'),
+        onQuickAdd: (String title) => events.add('add:$title'),
+        onCreateScheduledTask: (String title, int s, int e) =>
+            events.add('createSched:$title:$s-$e'),
+        onScheduleTask: (String id, int s, int e) =>
+            events.add('sched:$id:$s-$e'),
+        onUnscheduleTask: (String id) => events.add('unsched:$id'),
+        onToggleDone: (DesktopNoteTaskEntry t) => events.add('toggle:${t.id}'),
+        onDeferTomorrow: (String id) => events.add('defer:$id'),
+        onCancelTask: (String id) => events.add('cancel:$id'),
+        onDeleteTask: (String id) => events.add('delete:$id'),
+        onToggleAlwaysOnTop: () => events.add('pin'),
+        onToggleLocked: () => events.add('lock'),
+        onCycleOpacity: () => events.add('opacity'),
+        onOpenMainPanel: ({bool jumpToDay = false, bool openToday = false}) =>
+            events.add('openMain:$jumpToDay:$openToday'),
+        onCloseNote: () => events.add('close'),
+      ),
+    ),
+  );
+}
+
 void main() {
   testWidgets(
-    'DesktopNoteView renders cleanly at min size 260x300 and handles all interactions',
+    'DesktopNoteView renders cleanly at min size 260x300 with date nav & task actions',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(260, 300);
       tester.view.devicePixelRatio = 1.0;
@@ -16,70 +96,27 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       final List<String> events = <String>[];
-
-      const DesktopNoteSnapshot snapshot = DesktopNoteSnapshot(
-        todayKey: '2026-11-30',
-        dateLabel: '11月30日',
-        weekdayLabel: '周一',
-        tasks: <DesktopNoteTaskEntry>[
-          DesktopNoteTaskEntry(
-            id: 't_sched',
-            title: '产品需求评审会议',
-            status: TaskStatus.todo,
-            deferCount: 0,
-            startMinute: 540,
-            endMinute: 600,
-            parentTitle: 'Q4 规划',
-          ),
-          DesktopNoteTaskEntry(
-            id: 't_done',
-            title: '已完成晨间整理',
-            status: TaskStatus.done,
-            deferCount: 0,
-          ),
-          DesktopNoteTaskEntry(
-            id: 't_todo',
-            title: '回复邮件并确认发布时间',
-            status: TaskStatus.todo,
-            deferCount: 2,
-          ),
-        ],
-        overdueCount: 3,
-        alwaysOnTop: false,
-        locked: false,
-        opacityPercent: 100,
-      );
-
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.crispLight(),
-          home: Scaffold(
-            body: DesktopNoteView(
-              snapshot: snapshot,
-              onStartDrag: () => events.add('drag'),
-              onQuickAdd: (String title) => events.add('add:$title'),
-              onToggleDone: (DesktopNoteTaskEntry t) =>
-                  events.add('toggle:${t.id}'),
-              onDeferTomorrow: (String id) => events.add('defer:$id'),
-              onCancelTask: (String id) => events.add('cancel:$id'),
-              onDeleteTask: (String id) => events.add('delete:$id'),
-              onToggleAlwaysOnTop: () => events.add('pin'),
-              onToggleLocked: () => events.add('lock'),
-              onCycleOpacity: () => events.add('opacity'),
-              onOpenMainPanel: ({bool jumpToDay = false}) =>
-                  events.add('openMain:$jumpToDay'),
-              onCloseNote: () => events.add('close'),
-            ),
-          ),
-        ),
+        _wrapNote(snapshot: _buildSampleSnapshot(), events: events),
       );
 
       expect(tester.takeException(), isNull);
-      expect(find.text('11月30日'), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('note_date_label')), findsOneWidget);
       expect(find.text('1/3'), findsOneWidget);
       expect(find.text('09:00–10:00'), findsOneWidget);
       expect(find.text('↳ Q4 规划'), findsOneWidget);
       expect(find.text('逾期 3 项 →'), findsOneWidget);
+
+      // Date nav prev/next and mode switch buttons
+      await tester.tap(find.byKey(const ValueKey<String>('note_prev_day')));
+      await tester.tap(find.byKey(const ValueKey<String>('note_next_day')));
+      await tester.tap(find.byKey(const ValueKey<String>('note_mode_timeline')));
+      await tester.tap(find.byKey(const ValueKey<String>('note_mode_split')));
+      await tester.pump();
+      expect(
+        events,
+        containsAllInOrder(<String>['shift:-1', 'shift:1', 'mode:timeline', 'mode:split']),
+      );
 
       // Quick add via Enter
       await tester.enterText(
@@ -95,16 +132,17 @@ void main() {
       await tester.pump();
       expect(events, contains('toggle:t_sched'));
 
-      // Right-click 0ms context menu -> defer tomorrow
+      // Right-click 0ms context menu -> unschedule & defer
       final Offset pos = tester.getCenter(
         find.byKey(const ValueKey<String>('note_task_t_sched')),
       );
       await tester.tapAt(pos, buttons: kSecondaryButton);
       await tester.pump();
-      expect(find.text('顺延至明天'), findsOneWidget);
-      await tester.tap(find.text('顺延至明天'));
+      expect(find.text('取消排期'), findsOneWidget);
+      expect(find.text('顺延至次日'), findsOneWidget);
+      await tester.tap(find.text('取消排期'));
       await tester.pump();
-      expect(events, contains('defer:t_sched'));
+      expect(events, contains('unsched:t_sched'));
 
       // Toggle hide completed filter
       await tester.tap(
@@ -117,9 +155,7 @@ void main() {
       // Header actions + overdue deep link
       await tester.tap(find.byKey(const ValueKey<String>('note_pin_toggle')));
       await tester.tap(find.byKey(const ValueKey<String>('note_lock_toggle')));
-      await tester.tap(
-        find.byKey(const ValueKey<String>('note_opacity_cycle')),
-      );
+      await tester.tap(find.byKey(const ValueKey<String>('note_opacity_cycle')));
       await tester.tap(find.byKey(const ValueKey<String>('note_open_main')));
       await tester.tap(find.byKey(const ValueKey<String>('note_overdue_link')));
       await tester.tap(find.byKey(const ValueKey<String>('note_close_button')));
@@ -131,11 +167,118 @@ void main() {
           'pin',
           'lock',
           'opacity',
-          'openMain:false',
-          'openMain:true',
+          'openMain:true:false',
+          'openMain:true:true',
           'close',
         ]),
       );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'DesktopNoteView timeline mode renders unscheduled tray, blocks, and inline blank-slot creation',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(320, 460);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final List<String> events = <String>[];
+      await tester.pumpWidget(
+        _wrapNote(
+          snapshot: _buildSampleSnapshot(viewMode: DesktopNoteViewMode.timeline),
+          events: events,
+        ),
+      );
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const ValueKey<String>('note_unscheduled_tray')), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('note_tray_chip_t_todo')), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('note_timeline_block_t_sched')), findsOneWidget);
+
+      // Right-click timeline block -> 取消排期
+      final Offset blockCenter = tester.getCenter(
+        find.byKey(const ValueKey<String>('note_timeline_block_t_sched')),
+      );
+      await tester.tapAt(blockCenter, buttons: kSecondaryButton);
+      await tester.pump();
+      await tester.tap(find.text('取消排期'));
+      await tester.pump();
+      expect(events, contains('unsched:t_sched'));
+
+      // Tap blank timeline canvas below the block -> opens inline scheduled create bar
+      final Rect blockRect = tester.getRect(
+        find.byKey(const ValueKey<String>('note_timeline_block_t_sched')),
+      );
+      await tester.tapAt(Offset(blockRect.center.dx, blockRect.bottom + 36));
+      await tester.pump();
+
+      expect(find.byKey(const ValueKey<String>('note_timeline_create_input')), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('note_timeline_create_input')),
+        '下午对焦会',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      expect(
+        events.any((String e) => e.startsWith('createSched:下午对焦会:')),
+        isTrue,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'DesktopNoteView split mode renders dual panes and non-today jump-to-today controls & shortcuts',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(640, 480);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final List<String> events = <String>[];
+      await tester.pumpWidget(
+        _wrapNote(
+          snapshot: _buildSampleSnapshot(
+            selectedDateKey: '2026-12-01',
+            dateLabel: '12月1日',
+            weekdayLabel: '周二',
+            viewMode: DesktopNoteViewMode.split,
+          ),
+          events: events,
+        ),
+      );
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      // Wide mode shows full Chinese mode labels + interactive 回今日 pill.
+      expect(find.text('清单'), findsOneWidget);
+      expect(find.text('时间轴'), findsOneWidget);
+      expect(find.text('双栏'), findsOneWidget);
+      expect(find.text('回今日'), findsOneWidget);
+      // Both left list pane and right timeline pane are mounted simultaneously.
+      expect(find.byKey(const ValueKey<String>('note_split_list_drop_target')), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('note_timeline_scroll')), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('note_task_t_todo')), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('note_timeline_block_t_sched')), findsOneWidget);
+
+      // Clicking 回今日 triggers goToday.
+      await tester.tap(find.byKey(const ValueKey<String>('note_go_today')));
+      await tester.pump();
+      expect(events, contains('goToday'));
+
+      // Window shortcuts Alt+Left / Alt+Right / Ctrl+T work directly.
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyT);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+
+      expect(events, containsAllInOrder(<String>['goToday', 'shift:-1', 'goToday']));
       expect(tester.takeException(), isNull);
     },
   );

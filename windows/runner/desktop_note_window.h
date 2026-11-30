@@ -38,6 +38,7 @@ class DesktopNoteWindow {
  private:
   void HandleOpenNote(const DesktopNoteConfig& config);
   void HandleUpdateStyle(const DesktopNoteStyle& style);
+  void HandleResizeNote(const DesktopNoteResizeMsg& msg);
   void HandlePushSnapshot(const std::string& snapshot_json);
   void ApplyPlacement(const DesktopNoteConfig& config);
   void ApplyZOrder(bool lift_above_desktop_if_needed);

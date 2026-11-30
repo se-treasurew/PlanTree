@@ -6,7 +6,7 @@ import '../../core/theme/app_tokens.dart';
 import '../../domain/models/desktop_note_snapshot.dart';
 import '../shell/brand_mark.dart';
 
-/// Compact 42px draggable Linear header for the Desktop Today Note window.
+/// Compact 36px draggable Linear window chrome bar for the Desktop Note.
 class DesktopNoteHeader extends StatelessWidget {
   const DesktopNoteHeader({
     super.key,
@@ -39,11 +39,10 @@ class DesktopNoteHeader extends StatelessWidget {
         AnimatedContainer(
           duration: tokens.hoverDuration,
           height: 2,
-          color:
-              snapshot.alwaysOnTop ? tokens.accentPrimary : tokens.bgCanvas,
+          color: snapshot.alwaysOnTop ? tokens.accentPrimary : tokens.bgCanvas,
         ),
         Container(
-          height: 40,
+          height: 34,
           padding: EdgeInsets.symmetric(horizontal: tokens.space2 + 2),
           decoration: BoxDecoration(
             color: tokens.bgCanvas,
@@ -69,41 +68,29 @@ class DesktopNoteHeader extends StatelessWidget {
                         ? SystemMouseCursors.basic
                         : SystemMouseCursors.grab,
                     child: SizedBox(
-                      height: 40,
+                      height: 34,
                       child: Row(
                         children: <Widget>[
-                          const PlanTreeBrandMark(size: 16),
+                          const PlanTreeBrandMark(size: 15),
                           SizedBox(width: tokens.space2),
                           Flexible(
                             child: Text(
-                              snapshot.dateLabel,
+                              'PlanTree',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: AppTheme.tabular(
-                                (textTheme.titleMedium ?? const TextStyle())
-                                    .copyWith(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: tokens.textPrimary,
-                                ),
+                              style: (textTheme.titleMedium ?? const TextStyle())
+                                  .copyWith(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: tokens.textPrimary,
                               ),
                             ),
                           ),
-                          if (snapshot.weekdayLabel.isNotEmpty) ...<Widget>[
-                            SizedBox(width: tokens.space1),
-                            Text(
-                              snapshot.weekdayLabel,
-                              style: textTheme.labelSmall?.copyWith(
-                                color: tokens.textSecondary,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
                           SizedBox(width: tokens.space2),
                           Container(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 1.5,
+                              horizontal: 5.5,
+                              vertical: 1,
                             ),
                             decoration: BoxDecoration(
                               color: tokens.bgSurface,
@@ -121,7 +108,7 @@ class DesktopNoteHeader extends StatelessWidget {
                               style: AppTheme.tabular(
                                 (textTheme.labelSmall ?? const TextStyle())
                                     .copyWith(
-                                  fontSize: 11,
+                                  fontSize: 10.5,
                                   color: tokens.textSecondary,
                                   fontWeight: FontWeight.w500,
                                 ),
@@ -167,7 +154,7 @@ class DesktopNoteHeader extends StatelessWidget {
               _HeaderIconButton(
                 key: const ValueKey<String>('note_open_main'),
                 icon: Icons.open_in_new_rounded,
-                tooltip: '打开 PlanTree 主面板',
+                tooltip: '在 PlanTree 主面板查看当日',
                 onTap: onOpenMainPanel,
               ),
               const SizedBox(width: 2),
@@ -228,14 +215,14 @@ class _HeaderIconButtonState extends State<_HeaderIconButton> {
           onTap: widget.onTap,
           child: AnimatedContainer(
             duration: tokens.hoverDuration,
-            width: 24,
-            height: 24,
+            width: 22,
+            height: 22,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: bg,
               borderRadius: BorderRadius.circular(tokens.radiusMd),
             ),
-            child: Icon(widget.icon, size: 14, color: fg),
+            child: Icon(widget.icon, size: 13.5, color: fg),
           ),
         ),
       ),

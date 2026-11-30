@@ -435,6 +435,25 @@ bool FlutterWindow::OnCreate() {
           result->Success(flutter::EncodableValue(true));
           return;
         }
+        if (method == "resizeDesktopNoteWidth") {
+          if (call.arguments() != nullptr &&
+              std::holds_alternative<flutter::EncodableMap>(
+                  *call.arguments())) {
+            const auto& args =
+                std::get<flutter::EncodableMap>(*call.arguments());
+            DesktopNoteResizeMsg msg = {};
+            msg.width_dp = ReadMapInt(args, "width", 320);
+            msg.anchor_nearest_edge =
+                ReadMapBool(args, "anchorNearestEdge", true) ? 1 : 0;
+            pending_note_config_.width_dp = msg.width_dp;
+            if (note_hwnd_ != nullptr && ::IsWindow(note_hwnd_)) {
+              SendCopyDataTimeout(note_hwnd_, GetHandle(), kCopyDataResizeNote,
+                                  &msg, sizeof(msg), 500);
+            }
+          }
+          result->Success(flutter::EncodableValue(true));
+          return;
+        }
         if (method == "pushDesktopNoteSnapshot") {
           if (call.arguments() != nullptr &&
               std::holds_alternative<std::string>(*call.arguments())) {

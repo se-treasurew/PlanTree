@@ -1,4 +1,5 @@
 import '../../core/utils/minute_utils.dart';
+import '../models/desktop_note_snapshot.dart';
 import '../models/task_item.dart';
 
 /// Validated minute interval on the `00:00–24:00` day timeline.
@@ -27,6 +28,23 @@ class TimelineSlotRange {
   @override
   String toString() =>
       'TimelineSlotRange($startMinute..$endMinute)';
+}
+
+/// Generic side-by-side column geometry for any scheduled timeline entry.
+class TimelinePositionedItem<T> {
+  const TimelinePositionedItem({
+    required this.item,
+    required this.startMinute,
+    required this.endMinute,
+    required this.columnIndex,
+    required this.columnCount,
+  });
+
+  final T item;
+  final int startMinute;
+  final int endMinute;
+  final int columnIndex;
+  final int columnCount;
 }
 
 /// Positioned side-by-side column geometry for a scheduled task block.
@@ -218,48 +236,96 @@ class TimelineLayoutService {
         .toList()
       ..sort(_compareForLayout);
 
-    if (scheduled.isEmpty) {
-      return const <TimelineBlockLayout>[];
+    final List<TimelinePositionedItem<TaskItem>> positioned = _layoutIntervals(
+      scheduled,
+      startOf: (TaskItem t) => t.startMinute!,
+      endOf: (TaskItem t) => t.endMinute!,
+    );
+    return List<TimelineBlockLayout>.unmodifiable(<TimelineBlockLayout>[
+      for (final TimelinePositionedItem<TaskItem> p in positioned)
+        TimelineBlockLayout(
+          task: p.item,
+          columnIndex: p.columnIndex,
+          columnCount: p.columnCount,
+        ),
+    ]);
+  }
+
+  /// Assigns side-by-side columns to overlapping Desktop Note scheduled entries.
+  List<TimelinePositionedItem<DesktopNoteTaskEntry>> layoutNoteBlocks(
+    List<DesktopNoteTaskEntry> entries,
+  ) {
+    final List<DesktopNoteTaskEntry> scheduled = entries
+        .where((DesktopNoteTaskEntry e) => !e.isCancelled && e.isScheduled)
+        .toList()
+      ..sort(_compareNoteEntryForLayout);
+
+    return _layoutIntervals(
+      scheduled,
+      startOf: (DesktopNoteTaskEntry e) => e.startMinute!,
+      endOf: (DesktopNoteTaskEntry e) => e.endMinute!,
+    );
+  }
+
+  List<TimelinePositionedItem<T>> _layoutIntervals<T>(
+    List<T> sortedItems, {
+    required int Function(T item) startOf,
+    required int Function(T item) endOf,
+  }) {
+    if (sortedItems.isEmpty) {
+      return const <Never>[];
     }
 
-    final List<TimelineBlockLayout> result = <TimelineBlockLayout>[];
-    final List<TaskItem> cluster = <TaskItem>[];
+    final List<TimelinePositionedItem<T>> result = <TimelinePositionedItem<T>>[];
+    final List<T> cluster = <T>[];
     int clusterMaxEnd = -1;
 
-    for (final TaskItem task in scheduled) {
-      final int start = task.startMinute!;
-      final int end = task.endMinute!;
+    for (final T item in sortedItems) {
+      final int start = startOf(item);
+      final int end = endOf(item);
       if (cluster.isEmpty || start < clusterMaxEnd) {
-        cluster.add(task);
+        cluster.add(item);
         if (end > clusterMaxEnd) {
           clusterMaxEnd = end;
         }
       } else {
-        _assignClusterColumns(cluster, result);
+        _assignClusterColumnsGeneric(
+          cluster,
+          result,
+          startOf: startOf,
+          endOf: endOf,
+        );
         cluster
           ..clear()
-          ..add(task);
+          ..add(item);
         clusterMaxEnd = end;
       }
     }
     if (cluster.isNotEmpty) {
-      _assignClusterColumns(cluster, result);
+      _assignClusterColumnsGeneric(
+        cluster,
+        result,
+        startOf: startOf,
+        endOf: endOf,
+      );
     }
 
-    return List<TimelineBlockLayout>.unmodifiable(result);
+    return List<TimelinePositionedItem<T>>.unmodifiable(result);
   }
 
-  void _assignClusterColumns(
-    List<TaskItem> cluster,
-    List<TimelineBlockLayout> out,
-  ) {
+  void _assignClusterColumnsGeneric<T>(
+    List<T> cluster,
+    List<TimelinePositionedItem<T>> out, {
+    required int Function(T item) startOf,
+    required int Function(T item) endOf,
+  }) {
     final List<int> columnEndMinutes = <int>[];
-    final List<({TaskItem task, int col})> assigned =
-        <({TaskItem task, int col})>[];
+    final List<({T item, int start, int end, int col})> assigned =
+        <({T item, int start, int end, int col})>[];
 
-    for (final TaskItem task in cluster) {
-      final int start = task.startMinute!;
-      final int end = task.endMinute!;
+    for (final T item in cluster) {
+      final int start = startOf(item);
+      final int end = endOf(item);
       int targetCol = -1;
       for (int c = 0; c < columnEndMinutes.length; c++) {
         if (columnEndMinutes[c] <= start) {
@@ -273,19 +339,36 @@ class TimelineLayoutService {
       } else {
         columnEndMinutes[targetCol] = end;
       }
-      assigned.add((task: task, col: targetCol));
+      assigned.add((item: item, start: start, end: end, col: targetCol));
     }
 
     final int columnCount = columnEndMinutes.length;
-    for (final ({TaskItem task, int col}) entry in assigned) {
+    for (final ({T item, int start, int end, int col}) entry in assigned) {
       out.add(
-        TimelineBlockLayout(
-          task: entry.task,
+        TimelinePositionedItem<T>(
+          item: entry.item,
+          startMinute: entry.start,
+          endMinute: entry.end,
           columnIndex: entry.col,
           columnCount: columnCount,
         ),
       );
     }
+  }
+
+  static int _compareNoteEntryForLayout(
+    DesktopNoteTaskEntry a,
+    DesktopNoteTaskEntry b,
+  ) {
+    final int startCmp = a.startMinute!.compareTo(b.startMinute!);
+    if (startCmp != 0) {
+      return startCmp;
+    }
+    final int endCmp = b.endMinute!.compareTo(a.endMinute!);
+    if (endCmp != 0) {
+      return endCmp;
+    }
+    return a.id.compareTo(b.id);
   }
 
   static int _compareForLayout(TaskItem a, TaskItem b) {

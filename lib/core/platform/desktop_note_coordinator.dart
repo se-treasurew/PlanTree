@@ -1,7 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
-
 import '../../domain/models/app_settings.dart';
 import '../../domain/models/desktop_note_snapshot.dart';
 import '../../domain/models/granularity.dart';
@@ -39,7 +37,7 @@ class DesktopNoteCoordinator {
   final DesktopNoteBoundsStore boundsStore;
   final DesktopLifecycleService lifecycleService;
   final DateTime Function() _localClock;
-  final VoidCallback? onOpenDayViewInMainPanel;
+  final void Function(DateTime? targetDate)? onOpenDayViewInMainPanel;
 
   StreamSubscription<AppSettings>? _settingsSub;
   StreamSubscription<List<TaskItem>>? _tasksSub;
@@ -49,9 +47,12 @@ class DesktopNoteCoordinator {
   List<TaskItem> _liveTasks = const <TaskItem>[];
   DesktopNoteWindowState _windowState = const DesktopNoteWindowState();
   String _currentTodayKey = '';
+  String _selectedDateKey = '';
   bool _isNoteVisible = false;
   bool _started = false;
   bool _disposed = false;
+
+  String get selectedDateKey => _selectedDateKey;
 
   Future<void> start() async {
     if (_started || _disposed || !noteService.isSupported) {
@@ -59,7 +60,12 @@ class DesktopNoteCoordinator {
     }
     _started = true;
     _windowState = await boundsStore.load();
+    if (_windowState.viewMode == DesktopNoteViewMode.split &&
+        _windowState.width < DesktopNoteWindowState.splitCollapseThresholdWidth) {
+      _windowState = _windowState.copyWith(viewMode: DesktopNoteViewMode.list);
+    }
     _currentTodayKey = PeriodKeyUtils.formatDayKey(_localClock());
+    _selectedDateKey = _currentTodayKey;
 
     noteService.setCallbacks(
       onAction: handleClientAction,
@@ -118,8 +124,8 @@ class DesktopNoteCoordinator {
     });
   }
 
-  /// Checks whether local calendar date has rolled over; pushes a fresh
-  /// snapshot when a new day begins.
+  /// Checks whether local calendar date has rolled over; automatically follows
+  /// the new day only when the user was viewing the previous local today.
   Future<void> checkDateRollover() async {
     if (_disposed) {
       return;
@@ -128,7 +134,12 @@ class DesktopNoteCoordinator {
     if (latestKey == _currentTodayKey) {
       return;
     }
+    final bool wasViewingToday =
+        _selectedDateKey.isEmpty || _selectedDateKey == _currentTodayKey;
     _currentTodayKey = latestKey;
+    if (wasViewingToday) {
+      _selectedDateKey = latestKey;
+    }
     if (_isNoteVisible) {
       await noteService.pushSnapshot(buildSnapshot());
     }
@@ -142,36 +153,54 @@ class DesktopNoteCoordinator {
     await settingsRepository.setDesktopNoteEnabled(!current.desktopNoteEnabled);
   }
 
+  String _activeSelectedDateKey() {
+    if (_selectedDateKey.isNotEmpty) {
+      return _selectedDateKey;
+    }
+    return PeriodKeyUtils.formatDayKey(_localClock());
+  }
+
   DesktopNoteSnapshot buildSnapshot() {
     final DateTime localNow = _localClock();
     final DateTime today = PeriodKeyUtils.dateOnly(localNow);
     final String todayKey = PeriodKeyUtils.formatDayKey(today);
-    _currentTodayKey = todayKey;
+    if (_currentTodayKey.isEmpty) {
+      _currentTodayKey = todayKey;
+    }
+    if (_selectedDateKey.isEmpty) {
+      _selectedDateKey = todayKey;
+    }
+    final DateTime selectedDate =
+        PeriodKeyUtils.tryParseDayKey(_selectedDateKey) ?? today;
+    final String effectiveSelectedKey =
+        PeriodKeyUtils.formatDayKey(selectedDate);
+    _selectedDateKey = effectiveSelectedKey;
 
     final Map<String, String> titlesById = <String, String>{
       for (final TaskItem t in _liveTasks) t.id: t.title,
     };
 
-    final List<TaskItem> todayTasks = <TaskItem>[];
+    final List<TaskItem> dayTasks = <TaskItem>[];
     int overdueCount = 0;
 
     for (final TaskItem task in _liveTasks) {
       if (task.granularity != Granularity.day) {
         continue;
       }
-      if (task.periodKey == todayKey) {
+      if (task.periodKey == effectiveSelectedKey) {
         if (!task.isCancelled) {
-          todayTasks.add(task);
+          dayTasks.add(task);
         }
-      } else if (task.isTodo && task.periodKey.compareTo(todayKey) < 0) {
+      }
+      if (task.isTodo && task.periodKey.compareTo(todayKey) < 0) {
         overdueCount++;
       }
     }
 
-    todayTasks.sort(_compareTodayTasks);
+    dayTasks.sort(_compareTodayTasks);
 
     final List<DesktopNoteTaskEntry> entries = <DesktopNoteTaskEntry>[
-      for (final TaskItem task in todayTasks)
+      for (final TaskItem task in dayTasks)
         DesktopNoteTaskEntry(
           id: task.id,
           title: task.title,
@@ -184,15 +213,21 @@ class DesktopNoteCoordinator {
         ),
     ];
 
+    final String dateLabel = selectedDate.year == today.year
+        ? '${selectedDate.month}月${selectedDate.day}日'
+        : '${selectedDate.year}年${selectedDate.month}月${selectedDate.day}日';
+
     return DesktopNoteSnapshot(
       todayKey: todayKey,
-      dateLabel: '${today.month}月${today.day}日',
-      weekdayLabel: _weekdayLabel(today.weekday),
+      selectedDateKey: effectiveSelectedKey,
+      dateLabel: dateLabel,
+      weekdayLabel: _weekdayLabel(selectedDate.weekday),
       tasks: List<DesktopNoteTaskEntry>.unmodifiable(entries),
       overdueCount: overdueCount,
       alwaysOnTop: _settings.desktopNoteAlwaysOnTop,
       locked: _settings.desktopNoteLocked,
       opacityPercent: _windowState.opacityPercent,
+      viewMode: _windowState.viewMode,
     );
   }
 
@@ -260,14 +295,34 @@ class DesktopNoteCoordinator {
     if (_disposed) {
       return;
     }
+    DesktopNoteViewMode nextMode = _windowState.viewMode;
+    bool modeChanged = false;
+    if (nextMode == DesktopNoteViewMode.split &&
+        width < DesktopNoteWindowState.splitCollapseThresholdWidth) {
+      nextMode = DesktopNoteViewMode.list;
+      modeChanged = true;
+    }
+    final int nextSingleWidth = nextMode == DesktopNoteViewMode.split
+        ? _windowState.singleWidth
+        : width;
+    final int nextSplitWidth = nextMode == DesktopNoteViewMode.split
+        ? width
+        : _windowState.splitWidth;
+
     _windowState = _windowState.copyWith(
       x: x,
       y: y,
       width: width,
       height: height,
       hasPosition: true,
+      viewMode: nextMode,
+      singleWidth: nextSingleWidth,
+      splitWidth: nextSplitWidth,
     );
     unawaited(boundsStore.save(_windowState));
+    if (modeChanged && _isNoteVisible) {
+      unawaited(noteService.pushSnapshot(buildSnapshot()));
+    }
   }
 
   Future<void> handleClientAction(Map<Object?, Object?> payload) async {
@@ -277,15 +332,95 @@ class DesktopNoteCoordinator {
     final String action = (payload['action'] as String?) ?? '';
     try {
       switch (action) {
+        case 'shiftDate':
+          final int deltaDays = (payload['deltaDays'] as num?)?.toInt() ?? 0;
+          if (deltaDays == 0) return;
+          _selectedDateKey = PeriodKeyUtils.shiftDayKey(
+            _activeSelectedDateKey(),
+            deltaDays,
+          );
+          await noteService.pushSnapshot(buildSnapshot());
+        case 'goToday':
+          final String todayKey = PeriodKeyUtils.formatDayKey(_localClock());
+          _currentTodayKey = todayKey;
+          _selectedDateKey = todayKey;
+          await noteService.pushSnapshot(buildSnapshot());
+        case 'setViewMode':
+          final DesktopNoteViewMode targetMode =
+              DesktopNoteViewMode.fromWireValue(payload['mode'] as String?);
+          if (targetMode == _windowState.viewMode) return;
+          if (targetMode == DesktopNoteViewMode.split &&
+              _settings.desktopNoteLocked &&
+              _windowState.width < DesktopNoteWindowState.minSplitWidth) {
+            return;
+          }
+          final bool wasSplit =
+              _windowState.viewMode == DesktopNoteViewMode.split;
+          final bool willBeSplit = targetMode == DesktopNoteViewMode.split;
+          int? resizeTargetWidth;
+          if (!wasSplit && willBeSplit && !_settings.desktopNoteLocked) {
+            if (_windowState.width < DesktopNoteWindowState.minSplitWidth) {
+              resizeTargetWidth = _windowState.splitWidth;
+            }
+          } else if (wasSplit && !willBeSplit && !_settings.desktopNoteLocked) {
+            resizeTargetWidth = _windowState.singleWidth;
+          }
+          _windowState = _windowState.copyWith(
+            viewMode: targetMode,
+            width: resizeTargetWidth ?? _windowState.width,
+          );
+          await boundsStore.save(_windowState);
+          if (resizeTargetWidth != null) {
+            await noteService.resizeWidth(resizeTargetWidth);
+          }
+          await noteService.pushSnapshot(buildSnapshot());
         case 'quickAdd':
           final String title = ((payload['title'] as String?) ?? '').trim();
           if (title.isEmpty) return;
-          final String todayKey = PeriodKeyUtils.formatDayKey(_localClock());
           await taskRepository.createTask(
             CreateTaskInput(
               title: title,
               granularity: Granularity.day,
-              periodKey: todayKey,
+              periodKey: _activeSelectedDateKey(),
+            ),
+          );
+        case 'createScheduledTask':
+          final String title = ((payload['title'] as String?) ?? '').trim();
+          final int? startMinute = (payload['startMinute'] as num?)?.toInt();
+          final int? endMinute = (payload['endMinute'] as num?)?.toInt();
+          if (title.isEmpty || startMinute == null || endMinute == null) {
+            return;
+          }
+          await taskRepository.createTask(
+            CreateTaskInput(
+              title: title,
+              granularity: Granularity.day,
+              periodKey: _activeSelectedDateKey(),
+              startMinute: startMinute,
+              endMinute: endMinute,
+            ),
+          );
+        case 'scheduleTask':
+          final String taskId = (payload['taskId'] as String?) ?? '';
+          final int? startMinute = (payload['startMinute'] as num?)?.toInt();
+          final int? endMinute = (payload['endMinute'] as num?)?.toInt();
+          if (taskId.isEmpty || startMinute == null || endMinute == null) {
+            return;
+          }
+          await taskRepository.updateTask(
+            UpdateTaskInput(
+              taskId: taskId,
+              startMinute: startMinute,
+              endMinute: endMinute,
+            ),
+          );
+        case 'unscheduleTask':
+          final String taskId = (payload['taskId'] as String?) ?? '';
+          if (taskId.isEmpty) return;
+          await taskRepository.updateTask(
+            UpdateTaskInput(
+              taskId: taskId,
+              clearSchedule: true,
             ),
           );
         case 'toggleDone':
@@ -300,13 +435,17 @@ class DesktopNoteCoordinator {
         case 'deferTomorrow':
           final String taskId = (payload['taskId'] as String?) ?? '';
           if (taskId.isEmpty) return;
-          final String tomorrow = PeriodKeyUtils.shiftDayKey(
-            PeriodKeyUtils.formatDayKey(_localClock()),
-            1,
-          );
+          String baseDayKey = _activeSelectedDateKey();
+          for (final TaskItem t in _liveTasks) {
+            if (t.id == taskId) {
+              baseDayKey = t.periodKey;
+              break;
+            }
+          }
+          final String nextDay = PeriodKeyUtils.shiftDayKey(baseDayKey, 1);
           await taskRepository.deferTask(
             taskId: taskId,
-            targetPeriodKey: tomorrow,
+            targetPeriodKey: nextDay,
           );
         case 'cancelTask':
           final String taskId = (payload['taskId'] as String?) ?? '';
@@ -340,8 +479,12 @@ class DesktopNoteCoordinator {
           await noteService.pushSnapshot(buildSnapshot());
         case 'openMainPanel':
           final bool jumpToDay = (payload['jumpToDay'] as bool?) ?? false;
+          final bool openToday = (payload['openToday'] as bool?) ?? false;
           if (jumpToDay) {
-            onOpenDayViewInMainPanel?.call();
+            final DateTime? targetDate = openToday
+                ? null
+                : PeriodKeyUtils.tryParseDayKey(_activeSelectedDateKey());
+            onOpenDayViewInMainPanel?.call(targetDate);
           }
           await lifecycleService.showAndFocusWindow();
         case 'closeNote':

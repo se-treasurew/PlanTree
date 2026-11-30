@@ -28,6 +28,8 @@ abstract class DesktopNoteService {
     required int opacityPercent,
   });
 
+  Future<void> resizeWidth(int widthDp, {bool anchorNearestEdge = true});
+
   Future<void> pushSnapshot(DesktopNoteSnapshot snapshot);
 }
 
@@ -60,6 +62,9 @@ class NoopDesktopNoteService implements DesktopNoteService {
     required bool locked,
     required int opacityPercent,
   }) async {}
+
+  @override
+  Future<void> resizeWidth(int widthDp, {bool anchorNearestEdge = true}) async {}
 
   @override
   Future<void> pushSnapshot(DesktopNoteSnapshot snapshot) async {}

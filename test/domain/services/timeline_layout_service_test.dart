@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:plantree/domain/models/desktop_note_snapshot.dart';
 import 'package:plantree/domain/models/granularity.dart';
 import 'package:plantree/domain/models/task_item.dart';
+import 'package:plantree/domain/models/task_status.dart';
 import 'package:plantree/domain/services/timeline_layout_service.dart';
 
 TaskItem _scheduled({
@@ -176,6 +178,62 @@ void main() {
       expect(byId['long']!.columnCount, 2);
       expect(byId['short1']!.columnIndex, 1);
       expect(byId['short2']!.columnIndex, 1);
+    });
+
+    test('layoutNoteBlocks packs overlapping note entries and ignores cancelled/unscheduled', () {
+      final List<TimelinePositionedItem<DesktopNoteTaskEntry>> blocks =
+          service.layoutNoteBlocks(const <DesktopNoteTaskEntry>[
+        DesktopNoteTaskEntry(
+          id: 'n1',
+          title: '晨会',
+          status: TaskStatus.todo,
+          deferCount: 0,
+          startMinute: 540,
+          endMinute: 600,
+        ),
+        DesktopNoteTaskEntry(
+          id: 'n2',
+          title: '并行评审',
+          status: TaskStatus.todo,
+          deferCount: 0,
+          startMinute: 570,
+          endMinute: 630,
+        ),
+        DesktopNoteTaskEntry(
+          id: 'n3',
+          title: '午间复盘',
+          status: TaskStatus.done,
+          deferCount: 0,
+          startMinute: 720,
+          endMinute: 780,
+        ),
+        DesktopNoteTaskEntry(
+          id: 'n_unsched',
+          title: '无时间任务',
+          status: TaskStatus.todo,
+          deferCount: 0,
+        ),
+        DesktopNoteTaskEntry(
+          id: 'n_cancel',
+          title: '已取消',
+          status: TaskStatus.cancelled,
+          deferCount: 0,
+          startMinute: 540,
+          endMinute: 600,
+        ),
+      ]);
+
+      expect(blocks, hasLength(3));
+      final Map<String, TimelinePositionedItem<DesktopNoteTaskEntry>> byId =
+          <String, TimelinePositionedItem<DesktopNoteTaskEntry>>{
+        for (final TimelinePositionedItem<DesktopNoteTaskEntry> b in blocks)
+          b.item.id: b,
+      };
+      expect(byId['n1']!.columnCount, 2);
+      expect(byId['n2']!.columnCount, 2);
+      expect(byId['n1']!.columnIndex, isNot(byId['n2']!.columnIndex));
+      expect(byId['n3']!.columnCount, 1);
+      expect(byId['n3']!.columnIndex, 0);
     });
   });
 }

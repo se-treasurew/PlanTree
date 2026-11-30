@@ -16,6 +16,7 @@ inline constexpr ULONG_PTR kCopyDataHideNote = 0x50540002;
 inline constexpr ULONG_PTR kCopyDataUpdateStyle = 0x50540003;
 inline constexpr ULONG_PTR kCopyDataPushSnapshot = 0x50540004;
 inline constexpr ULONG_PTR kCopyDataQuitNote = 0x50540005;
+inline constexpr ULONG_PTR kCopyDataResizeNote = 0x50540006;
 
 inline constexpr ULONG_PTR kCopyDataNoteReady = 0x50540101;
 inline constexpr ULONG_PTR kCopyDataNoteAction = 0x50540102;
@@ -46,6 +47,12 @@ struct DesktopNoteBoundsMsg {
   int32_t y = 0;
   int32_t width_dp = 320;
   int32_t height_dp = 440;
+};
+
+struct DesktopNoteResizeMsg {
+  int32_t width_dp = 320;
+  uint8_t anchor_nearest_edge = 1;
+  uint8_t reserved[3] = {};
 };
 #pragma pack(pop)
 
