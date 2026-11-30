@@ -17,6 +17,7 @@ import 'package:plantree/data/repositories/local_task_repository.dart';
 import 'package:plantree/domain/models/granularity.dart';
 import 'package:plantree/domain/models/task_item.dart';
 import 'package:plantree/domain/repositories/task_repository.dart';
+import 'package:plantree/presentation/providers/day_view_providers.dart';
 import 'package:plantree/presentation/providers/repository_providers.dart';
 import 'package:plantree/presentation/providers/shell_navigation_provider.dart';
 import 'package:plantree/presentation/providers/workspace_providers.dart';
@@ -152,6 +153,175 @@ void main() {
       backupFiles: fakeFiles,
     );
   }
+
+  ProviderContainer workspaceContainer(WidgetTester tester) {
+    return ProviderScope.containerOf(
+      tester.element(find.byType(PlanTreeApp)),
+      listen: false,
+    );
+  }
+
+  testWidgets('content drill-down follows Year, Month, Week, then Day', (
+    WidgetTester tester,
+  ) async {
+    await pumpWorkspace(tester);
+    final ProviderContainer container = workspaceContainer(tester);
+
+    await tester.tap(find.byKey(const ValueKey<String>('nav_year')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey<String>('year_month_card_2026-12')),
+    );
+    await tester.pumpAndSettle();
+    expect(container.read(shellNavigationProvider), AppSection.month);
+    expect(container.read(selectedDateProvider), DateTime(2026, 12, 1));
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('month_cell_2026-12-02')),
+    );
+    await tester.pumpAndSettle();
+    expect(container.read(shellNavigationProvider), AppSection.week);
+    expect(container.read(selectedDateProvider), DateTime(2026, 12, 2));
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('week_day_date_2026-12-03')),
+    );
+    await tester.pumpAndSettle();
+    expect(container.read(shellNavigationProvider), AppSection.day);
+    expect(container.read(selectedDateProvider), DateTime(2026, 12, 3));
+  });
+
+  testWidgets(
+    'Week period picker selects a date without leaving the full week',
+    (WidgetTester tester) async {
+      await pumpWorkspace(tester);
+      final ProviderContainer container = workspaceContainer(tester);
+      await tester.tap(find.byKey(const ValueKey<String>('nav_week')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('period_picker_trigger')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('mini_cal_day_2026-12-02')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(container.read(shellNavigationProvider), AppSection.week);
+      expect(container.read(selectedDateProvider), DateTime(2026, 12, 2));
+      expect(find.text('2026-W49 · 11/30–12/06'), findsOneWidget);
+      for (final String dayKey in <String>[
+        '2026-11-30',
+        '2026-12-01',
+        '2026-12-02',
+        '2026-12-03',
+        '2026-12-04',
+        '2026-12-05',
+        '2026-12-06',
+      ]) {
+        expect(
+          find.byKey(ValueKey<String>('week_day_header_$dayKey')),
+          findsOneWidget,
+        );
+      }
+    },
+  );
+
+  testWidgets(
+    'Week date and weekday drill down while plus only opens the editor',
+    (WidgetTester tester) async {
+      await pumpWorkspace(tester);
+      final ProviderContainer container = workspaceContainer(tester);
+      await tester.tap(find.byKey(const ValueKey<String>('nav_week')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('week_add_day_2026-12-02')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey<String>('editor_title_input')),
+        findsOneWidget,
+      );
+      expect(find.text('日 · 2026-12-02'), findsOneWidget);
+      expect(container.read(shellNavigationProvider), AppSection.week);
+      expect(container.read(selectedDateProvider), DateTime(2026, 11, 30));
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+
+      for (final String tapKey in <String>[
+        'week_day_weekday_2026-12-02',
+        'week_day_date_2026-12-02',
+      ]) {
+        await tester.tap(find.byKey(ValueKey<String>(tapKey)));
+        await tester.pumpAndSettle();
+        expect(container.read(shellNavigationProvider), AppSection.day);
+        expect(container.read(selectedDateProvider), DateTime(2026, 12, 2));
+        await tester.tap(find.byKey(const ValueKey<String>('nav_week')));
+        await tester.pumpAndSettle();
+      }
+    },
+  );
+
+  testWidgets(
+    'fallback details leave the source workspace and date anchor intact',
+    (WidgetTester tester) async {
+      final env = await pumpWorkspace(
+        tester,
+        seed: (LocalTaskRepository _, LocalSettingsRepository settings) async {
+          await settings.setViewEnabled(Granularity.day, false);
+          await settings.setViewEnabled(Granularity.week, false);
+        },
+      );
+      final ProviderContainer container = workspaceContainer(tester);
+      expect(container.read(shellNavigationProvider), AppSection.month);
+
+      // November's trailing December cell must not move the month behind the dialog.
+      await tester.tap(
+        find.byKey(const ValueKey<String>('month_cell_2026-12-02')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('日 · 2026-12-02 · 任务明细'), findsOneWidget);
+      expect(container.read(shellNavigationProvider), AppSection.month);
+      expect(container.read(selectedDateProvider), DateTime(2026, 11, 30));
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const ValueKey<String>('period_detail_dialog')),
+          matching: find.byIcon(Icons.close),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('2026年11月'), findsOneWidget);
+
+      await env.settingsRepo.setViewEnabled(Granularity.month, false);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('year_month_card_2026-03')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('月 · 2026-03 · 任务明细'), findsOneWidget);
+      expect(container.read(shellNavigationProvider), AppSection.year);
+      expect(container.read(selectedDateProvider), DateTime(2026, 11, 30));
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const ValueKey<String>('period_detail_dialog')),
+          matching: find.byIcon(Icons.close),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await env.settingsRepo.setViewEnabled(Granularity.week, true);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey<String>('nav_week')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('week_day_date_2026-12-02')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('日 · 2026-12-02 · 任务明细'), findsOneWidget);
+      expect(container.read(shellNavigationProvider), AppSection.week);
+      expect(container.read(selectedDateProvider), DateTime(2026, 11, 30));
+    },
+  );
 
   testWidgets('Week View shows weekly goals, 7-day board, and jumps to Day View',
       (WidgetTester tester) async {

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plantree/data/local/app_database.dart';
@@ -7,19 +9,19 @@ import 'package:plantree/domain/models/domain_exception.dart';
 import 'package:plantree/domain/models/granularity.dart';
 
 void main() {
-  late AppDatabase db;
-  late LocalSettingsRepository repo;
-
-  setUp(() {
-    db = AppDatabase(NativeDatabase.memory());
-    repo = LocalSettingsRepository(db);
-  });
-
-  tearDown(() async {
-    await db.close();
-  });
-
   group('LocalSettingsRepository', () {
+    late AppDatabase db;
+    late LocalSettingsRepository repo;
+
+    setUp(() {
+      db = AppDatabase(NativeDatabase.memory());
+      repo = LocalSettingsRepository(db);
+    });
+
+    tearDown(() async {
+      await db.close();
+    });
+
     test('returns defaults when app_settings table is empty', () async {
       final AppSettings settings = await repo.getSettings();
       expect(settings, AppSettings.defaults);
@@ -29,6 +31,7 @@ void main() {
       expect(settings.yearViewEnabled, isTrue);
       expect(settings.dayTimelineEnabled, isTrue);
       expect(settings.launchAtStartupEnabled, isFalse);
+      expect(settings.windowCloseBehavior, WindowCloseBehavior.ask);
       expect(settings.defaultStartupGranularity, Granularity.day);
     });
 
@@ -135,5 +138,51 @@ void main() {
         isNull,
       );
     });
+  });
+
+  test('keeps each close choice after reopening the same settings database',
+      () async {
+    final Directory directory = await Directory.systemTemp.createTemp(
+      'plantree_close_settings_',
+    );
+    addTearDown(() => directory.delete(recursive: true));
+    final File file = File('${directory.path}${Platform.pathSeparator}app.db');
+
+    Future<T> withRepo<T>(
+      Future<T> Function(LocalSettingsRepository settings) action,
+    ) async {
+      final AppDatabase onDisk = AppDatabase(NativeDatabase(file));
+      try {
+        return await action(LocalSettingsRepository(onDisk));
+      } finally {
+        await onDisk.close();
+      }
+    }
+
+    await withRepo((LocalSettingsRepository settings) async {
+      await settings.setViewEnabled(Granularity.day, false);
+      expect(
+        (await settings.getSettings()).windowCloseBehavior,
+        WindowCloseBehavior.ask,
+      );
+    });
+
+    for (final WindowCloseBehavior behavior in <WindowCloseBehavior>[
+      WindowCloseBehavior.hideToTray,
+      WindowCloseBehavior.exit,
+      WindowCloseBehavior.ask,
+    ]) {
+      await withRepo((LocalSettingsRepository settings) async {
+        final AppSettings saved = await settings.setWindowCloseBehavior(
+          behavior,
+        );
+        expect(saved.windowCloseBehavior, behavior);
+      });
+      final AppSettings reopened = await withRepo(
+        (LocalSettingsRepository settings) => settings.getSettings(),
+      );
+      expect(reopened.windowCloseBehavior, behavior);
+      expect(reopened.dayViewEnabled, isFalse);
+    }
   });
 }

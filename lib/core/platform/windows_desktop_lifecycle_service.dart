@@ -37,6 +37,7 @@ class WindowsDesktopLifecycleService implements DesktopLifecycleService {
   tray.ListenerId? _exitItemListenerId;
 
   Future<void> Function()? _onBeforeExit;
+  Future<void> Function()? _closeRequestHandler;
   VoidCallback? _onSystemResume;
   Timer? _startupShowFallbackTimer;
   DesktopStartupPolicy _policy = const DesktopStartupPolicy(
@@ -48,6 +49,7 @@ class WindowsDesktopLifecycleService implements DesktopLifecycleService {
   bool _launchedMinimized = false;
   bool _hasShownInitialWindow = false;
   bool _isExiting = false;
+  bool _isCloseRequestPending = false;
 
   @override
   bool get isDesktopSupported => Platform.isWindows;
@@ -75,6 +77,8 @@ class WindowsDesktopLifecycleService implements DesktopLifecycleService {
     _windowHostChannel.setMethodCallHandler((MethodCall call) async {
       if (call.method == 'onSystemResume') {
         _onSystemResume?.call();
+      } else if (call.method == 'onCloseRequested') {
+        await _handleCloseRequested();
       }
       return null;
     });
@@ -88,7 +92,9 @@ class WindowsDesktopLifecycleService implements DesktopLifecycleService {
       trayInitialized: _isTrayActive,
     );
 
-    await _setNativeHideOnClose(_policy.shouldPreventClose);
+    if (_closeRequestHandler != null) {
+      await _setNativeCloseRequestHandlerEnabled(true);
+    }
 
     if (_policy.shouldShowWindowOnStart) {
       void ensureShownOnce() {
@@ -110,14 +116,43 @@ class WindowsDesktopLifecycleService implements DesktopLifecycleService {
     }
   }
 
-  Future<void> _setNativeHideOnClose(bool hideOnClose) async {
+  @override
+  Future<void> setCloseRequestHandler(Future<void> Function()? handler) async {
+    if (_isExiting) {
+      return;
+    }
+    _closeRequestHandler = handler;
+    if (_isInitialized && Platform.isWindows) {
+      await _setNativeCloseRequestHandlerEnabled(handler != null);
+    }
+  }
+
+  Future<void> _setNativeCloseRequestHandlerEnabled(bool enabled) async {
+    final bool? applied = await _windowHostChannel.invokeMethod<bool>(
+      'setCloseRequestHandlerEnabled',
+      enabled,
+    );
+    if (applied != true) {
+      throw StateError('The Windows close-request handler was not registered.');
+    }
+  }
+
+  Future<void> _handleCloseRequested() async {
+    if (_isExiting || _isCloseRequestPending) {
+      return;
+    }
+    _isCloseRequestPending = true;
     try {
-      await _windowHostChannel.invokeMethod<bool>(
-        'setHideOnClose',
-        hideOnClose,
-      );
-    } catch (_) {
-      // Non-fatal fallback if host channel is absent.
+      await _closeRequestHandler?.call();
+    } finally {
+      _isCloseRequestPending = false;
+      if (!_isExiting) {
+        try {
+          await _windowHostChannel.invokeMethod<bool>('completeCloseRequest');
+        } catch (_) {
+          // Ignore if window channel is already tearing down.
+        }
+      }
     }
   }
 
@@ -294,6 +329,7 @@ class WindowsDesktopLifecycleService implements DesktopLifecycleService {
       return;
     }
     _isExiting = true;
+    _closeRequestHandler = null;
     _startupShowFallbackTimer?.cancel();
     _startupShowFallbackTimer = null;
 
@@ -337,6 +373,7 @@ class WindowsDesktopLifecycleService implements DesktopLifecycleService {
   Future<void> dispose() async {
     _startupShowFallbackTimer?.cancel();
     _startupShowFallbackTimer = null;
+    await setCloseRequestHandler(null);
     _windowHostChannel.setMethodCallHandler(null);
     _disposeTray();
     _window?.dispose();

@@ -22,6 +22,7 @@ class PeriodNavBar extends StatefulWidget {
     this.isSidebarCollapsed = false,
     this.onToggleSidebar,
     this.subtitleBadge,
+    this.subtitleBadgeVisible = true,
     this.trailingActions = const <Widget>[],
   });
 
@@ -36,6 +37,9 @@ class PeriodNavBar extends StatefulWidget {
   final bool isSidebarCollapsed;
   final VoidCallback? onToggleSidebar;
   final String? subtitleBadge;
+
+  /// Hides the badge while retaining its size to keep navigation controls still.
+  final bool subtitleBadgeVisible;
   final List<Widget> trailingActions;
 
   @override
@@ -116,22 +120,29 @@ class _PeriodNavBarState extends State<PeriodNavBar> {
           ),
           if (widget.subtitleBadge != null) ...<Widget>[
             SizedBox(width: tokens.space2),
-            Container(
-              padding: EdgeInsets.symmetric(
-                horizontal: tokens.space2,
-                vertical: 2,
-              ),
-              decoration: BoxDecoration(
-                color: tokens.bgCanvas,
-                borderRadius: BorderRadius.circular(tokens.radiusSm),
-                border: Border.all(
-                  color: tokens.borderSubtle,
-                  width: tokens.borderWidth,
+            Visibility(
+              key: const ValueKey<String>('period_subtitle_badge'),
+              visible: widget.subtitleBadgeVisible,
+              maintainSize: true,
+              maintainAnimation: true,
+              maintainState: true,
+              child: Container(
+                padding: EdgeInsets.symmetric(
+                  horizontal: tokens.space2,
+                  vertical: 2,
                 ),
-              ),
-              child: Text(
-                widget.subtitleBadge!,
-                style: AppTheme.tabular(textTheme.labelSmall!),
+                decoration: BoxDecoration(
+                  color: tokens.bgCanvas,
+                  borderRadius: BorderRadius.circular(tokens.radiusSm),
+                  border: Border.all(
+                    color: tokens.borderSubtle,
+                    width: tokens.borderWidth,
+                  ),
+                ),
+                child: Text(
+                  widget.subtitleBadge!,
+                  style: AppTheme.tabular(textTheme.labelSmall!),
+                ),
               ),
             ),
           ],

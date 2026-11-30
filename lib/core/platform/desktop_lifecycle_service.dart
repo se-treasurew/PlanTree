@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-/// Pure-Dart startup and close-to-tray policy decisions.
+/// Startup visibility policy decisions.
 ///
 /// Guarantees a safe user-reachable window whenever tray initialization fails,
 /// even if the app was launched with `--minimized`.
@@ -23,9 +23,6 @@ class DesktopStartupPolicy {
   /// Only keep the main window hidden on startup if `--minimized` was passed
   /// AND the system tray is active so the user can still restore or quit.
   bool get shouldShowWindowOnStart => !startMinimized || !trayInitialized;
-
-  /// Only intercept the close button to hide to tray if the tray succeeded.
-  bool get shouldPreventClose => trayInitialized;
 }
 
 /// Platform-agnostic desktop window and tray lifecycle boundary.
@@ -42,6 +39,12 @@ abstract class DesktopLifecycleService {
     Future<void> Function()? onBeforeExit,
     VoidCallback? onSystemResume,
   });
+
+  /// Registers the UI's close-request policy after its dialog host is ready.
+  ///
+  /// Passing `null` restores normal native closing. Explicit [exitApplication]
+  /// calls bypass this handler, and repeated close requests are serialized.
+  Future<void> setCloseRequestHandler(Future<void> Function()? handler);
 
   Future<void> showAndFocusWindow();
 

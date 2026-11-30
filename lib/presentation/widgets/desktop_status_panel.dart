@@ -4,11 +4,145 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/platform/desktop_lifecycle_service.dart';
 import '../../core/theme/app_tokens.dart';
+import '../../domain/models/app_settings.dart';
+import '../views/settings/settings_section_card.dart';
+import '../views/settings/settings_segmented_control.dart';
+import 'instant_context_menu.dart';
+import 'linear_surface_button.dart';
 
-/// Displays current Windows tray & startup lifecycle status with Linear flat
-/// controls for Slice 1 verification.
+enum _DesktopAction { hideToTray, exit }
+
+/// Unified "桌面与后台" settings group displaying live tray/startup status,
+/// quick tray/exit actions (0ms instant menu), window-close behavior selector,
+/// and optional Windows silent autostart toggle.
 class DesktopStatusPanel extends StatelessWidget {
-  const DesktopStatusPanel({super.key, required this.lifecycle});
+  const DesktopStatusPanel({
+    super.key,
+    required this.lifecycle,
+    required this.windowCloseBehavior,
+    required this.onWindowCloseBehaviorChanged,
+    this.launchAtStartupEnabled,
+    this.launchAtStartupSupported = false,
+    this.onLaunchAtStartupChanged,
+  });
+
+  final DesktopLifecycleService lifecycle;
+  final WindowCloseBehavior windowCloseBehavior;
+  final ValueChanged<WindowCloseBehavior> onWindowCloseBehaviorChanged;
+  final bool? launchAtStartupEnabled;
+  final bool launchAtStartupSupported;
+  final ValueChanged<bool>? onLaunchAtStartupChanged;
+
+  static const List<SettingsSegmentOption<WindowCloseBehavior>> _closeOptions =
+      <SettingsSegmentOption<WindowCloseBehavior>>[
+    SettingsSegmentOption<WindowCloseBehavior>(
+      key: ValueKey<String>('setting_close_ask'),
+      value: WindowCloseBehavior.ask,
+      label: '每次询问',
+    ),
+    SettingsSegmentOption<WindowCloseBehavior>(
+      key: ValueKey<String>('setting_close_hideToTray'),
+      value: WindowCloseBehavior.hideToTray,
+      label: '最小化到托盘',
+    ),
+    SettingsSegmentOption<WindowCloseBehavior>(
+      key: ValueKey<String>('setting_close_exit'),
+      value: WindowCloseBehavior.exit,
+      label: '直接退出',
+    ),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final AppTokens tokens = context.tokens;
+    final TextTheme textTheme = Theme.of(context).textTheme;
+    final bool showTrayWarning = lifecycle.isDesktopSupported &&
+        !lifecycle.isTrayActive &&
+        windowCloseBehavior != WindowCloseBehavior.exit;
+
+    final List<Widget> rows = <Widget>[
+      if (lifecycle.isDesktopSupported)
+        SettingsActionRow(
+          label: '关闭窗口时',
+          description: '点击右上角关闭按钮的默认行为，也可在弹窗中勾选“记住选择”',
+          trailing: SettingsSegmentedControl<WindowCloseBehavior>(
+            key: const ValueKey<String>('setting_window_close_behavior'),
+            semanticLabel: '关闭窗口时',
+            value: windowCloseBehavior,
+            options: _closeOptions,
+            onChanged: onWindowCloseBehaviorChanged,
+          ),
+          footer: showTrayWarning
+              ? Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: tokens.space3,
+                    vertical: tokens.space2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: tokens.bgCanvas,
+                    borderRadius: BorderRadius.circular(tokens.radiusMd),
+                    border: Border.all(
+                      color: tokens.borderSubtle,
+                      width: tokens.borderWidth,
+                    ),
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      Icon(Icons.info_outline, size: 14, color: tokens.textSecondary),
+                      SizedBox(width: tokens.space2),
+                      Expanded(
+                        child: Text(
+                          '托盘不可用时，关闭窗口可选择退出或取消。',
+                          style: textTheme.labelSmall?.copyWith(color: tokens.textSecondary),
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              : null,
+        ),
+      if (launchAtStartupEnabled != null)
+        SettingsToggleRow(
+          key: const ValueKey<String>('setting_toggle_launch_at_startup'),
+          label: '开机静默自启',
+          description: '登录 Windows 时以 --minimized 静默驻留托盘并守护 30 秒后台提醒',
+          value: launchAtStartupEnabled!,
+          disabled: !launchAtStartupSupported,
+          disabledHint: '仅 Windows 桌面端支持开机静默自启',
+          onChanged:
+              launchAtStartupSupported ? onLaunchAtStartupChanged : null,
+        ),
+    ];
+
+    if (rows.isEmpty) {
+      rows.add(
+        SettingsActionRow(
+          label: '桌面运行状态',
+          description: '当前运行在非桌面环境，系统托盘与窗口关闭拦截已自动关闭',
+          trailing: _StatusBadge(lifecycle: lifecycle),
+        ),
+      );
+    }
+
+    return SettingsGroup(
+      title: '桌面与后台',
+      trailing: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: tokens.space2,
+        runSpacing: tokens.space1,
+        children: <Widget>[
+          _StatusBadge(lifecycle: lifecycle),
+          if (lifecycle.isDesktopSupported)
+            _DesktopQuickActionsButton(lifecycle: lifecycle),
+        ],
+      ),
+      children: rows,
+    );
+  }
+}
+
+class _StatusBadge extends StatelessWidget {
+  const _StatusBadge({required this.lifecycle});
 
   final DesktopLifecycleService lifecycle;
 
@@ -16,149 +150,98 @@ class DesktopStatusPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppTokens tokens = context.tokens;
     final TextTheme textTheme = Theme.of(context).textTheme;
+    final bool ready = lifecycle.isTrayActive;
 
     return Container(
-      padding: EdgeInsets.all(tokens.space4),
+      padding: EdgeInsets.symmetric(horizontal: tokens.space2, vertical: 3),
       decoration: BoxDecoration(
-        color: tokens.bgCanvas,
+        color: tokens.bgSurface,
         borderRadius: BorderRadius.circular(tokens.radiusMd),
-        border: Border.all(
-          color: tokens.borderSubtle,
-          width: tokens.borderWidth,
-        ),
+        border: Border.all(color: tokens.borderSubtle, width: tokens.borderWidth),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Text('桌面生命周期状态', style: textTheme.titleSmall),
-          SizedBox(height: tokens.space3),
-          _StatusRow(
-            label: '系统托盘',
-            value: lifecycle.isTrayActive ? '已就绪（关闭窗口将隐藏至托盘）' : '未启用（正常关闭退出）',
-            accentColor: lifecycle.isTrayActive
-                ? tokens.semanticDone
-                : tokens.textSecondary,
-          ),
-          SizedBox(height: tokens.space2),
-          _StatusRow(
-            label: '启动模式',
-            value: lifecycle.launchedMinimized ? '静默自启（--minimized）' : '常规前台启动',
-            accentColor: tokens.textPrimary,
-          ),
-          if (lifecycle.isDesktopSupported) ...<Widget>[
-            SizedBox(height: tokens.space4),
-            Wrap(
-              spacing: tokens.space2,
-              runSpacing: tokens.space2,
-              children: <Widget>[
-                if (lifecycle.isTrayActive)
-                  _FlatActionButton(
-                    label: '隐藏至托盘',
-                    onTap: () => unawaited(lifecycle.hideToTray()),
-                  ),
-                _FlatActionButton(
-                  label: '安全退出',
-                  isDanger: true,
-                  onTap: () => unawaited(lifecycle.exitApplication()),
-                ),
-              ],
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(
+              color: ready ? tokens.semanticDone : tokens.textMuted,
+              shape: BoxShape.circle,
             ),
-          ],
+          ),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text.rich(
+              TextSpan(
+                children: <InlineSpan>[
+                  TextSpan(
+                    text: ready ? '托盘已就绪' : '托盘不可用',
+                    style: textTheme.labelSmall?.copyWith(
+                      color: ready ? tokens.semanticDone : tokens.textSecondary,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  TextSpan(
+                    text: lifecycle.launchedMinimized ? ' · 静默启动' : ' · 常规启动',
+                    style: textTheme.labelSmall?.copyWith(
+                      color: tokens.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );
   }
 }
 
-class _StatusRow extends StatelessWidget {
-  const _StatusRow({
-    required this.label,
-    required this.value,
-    required this.accentColor,
-  });
+class _DesktopQuickActionsButton extends StatelessWidget {
+  const _DesktopQuickActionsButton({required this.lifecycle});
 
-  final String label;
-  final String value;
-  final Color accentColor;
+  final DesktopLifecycleService lifecycle;
 
-  @override
-  Widget build(BuildContext context) {
-    final AppTokens tokens = context.tokens;
-    final TextTheme textTheme = Theme.of(context).textTheme;
-
-    return Row(
-      children: <Widget>[
-        SizedBox(
-          width: 72,
-          child: Text(label, style: textTheme.bodySmall),
-        ),
-        SizedBox(width: tokens.space2),
-        Expanded(
-          child: Text(
-            value,
-            style: textTheme.bodyMedium?.copyWith(color: accentColor),
+  Future<void> _openMenu(BuildContext context) async {
+    final RenderBox? box = context.findRenderObject() as RenderBox?;
+    final Offset anchor = box == null
+        ? Offset.zero
+        : box.localToGlobal(Offset(box.size.width, box.size.height + 4));
+    final _DesktopAction? selected = await showInstantContextMenu<_DesktopAction>(
+      context: context,
+      globalPosition: anchor,
+      entries: <InstantMenuEntry<_DesktopAction>>[
+        if (lifecycle.isTrayActive)
+          const InstantMenuActionItem<_DesktopAction>(
+            value: _DesktopAction.hideToTray,
+            icon: Icons.visibility_off_outlined,
+            label: '隐藏至托盘',
           ),
+        const InstantMenuActionItem<_DesktopAction>(
+          value: _DesktopAction.exit,
+          icon: Icons.power_settings_new,
+          label: '安全退出',
+          isDanger: true,
         ),
       ],
     );
+    if (selected == _DesktopAction.hideToTray) {
+      unawaited(lifecycle.hideToTray());
+    } else if (selected == _DesktopAction.exit) {
+      unawaited(lifecycle.exitApplication());
+    }
   }
-}
-
-class _FlatActionButton extends StatefulWidget {
-  const _FlatActionButton({
-    required this.label,
-    required this.onTap,
-    this.isDanger = false,
-  });
-
-  final String label;
-  final VoidCallback onTap;
-  final bool isDanger;
-
-  @override
-  State<_FlatActionButton> createState() => _FlatActionButtonState();
-}
-
-class _FlatActionButtonState extends State<_FlatActionButton> {
-  bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
-    final AppTokens tokens = context.tokens;
-    final Color bg = _hovered
-        ? (widget.isDanger ? tokens.semanticOverdueBg : tokens.bgHover)
-        : tokens.bgSurface;
-    final Color fg =
-        widget.isDanger ? tokens.semanticOverdue : tokens.textPrimary;
-
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: GestureDetector(
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: tokens.hoverDuration,
-          padding: EdgeInsets.symmetric(
-            horizontal: tokens.space3,
-            vertical: tokens.space2,
-          ),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(tokens.radiusMd),
-            border: Border.all(
-              color: tokens.borderSubtle,
-              width: tokens.borderWidth,
-            ),
-          ),
-          child: Text(
-            widget.label,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: fg,
-                  fontWeight: FontWeight.w500,
-                ),
-          ),
-        ),
+    return Builder(
+      builder: (BuildContext buttonContext) => LinearSurfaceButton(
+        key: const ValueKey<String>('desktop_actions_menu'),
+        icon: Icons.more_horiz,
+        compact: true,
+        tooltip: '更多桌面操作',
+        onTap: () => unawaited(_openMenu(buttonContext)),
       ),
     );
   }

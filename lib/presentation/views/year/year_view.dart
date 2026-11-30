@@ -3,19 +3,17 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/utils/period_key_utils.dart';
-import '../../../domain/models/app_settings.dart';
 import '../../../domain/models/granularity.dart';
 import '../../../domain/models/task_item.dart';
 import '../../providers/day_view_providers.dart';
 import '../../providers/repository_providers.dart';
-import '../../providers/shell_navigation_provider.dart';
 import '../../providers/workspace_providers.dart';
 import '../../widgets/mini_calendar_popover.dart';
-import '../../widgets/period_detail_dialog.dart';
 import '../../widgets/period_formatters.dart';
 import '../../widgets/period_goal_strip.dart';
 import '../../widgets/period_nav_bar.dart';
 import '../../widgets/task_workflow_helper.dart';
+import '../../widgets/workspace_navigation_helper.dart';
 import 'year_month_card.dart';
 
 /// Yearly workspace: top annual goals strip + responsive 4×3 twelve-month card
@@ -29,8 +27,6 @@ class YearView extends ConsumerWidget {
     final DateTime selectedDate = ref.watch(selectedDateProvider);
     final DateTime today =
         PeriodKeyUtils.dateOnly(ref.watch(localClockProvider)());
-    final AppSettings settings =
-        ref.watch(appSettingsStreamProvider).value ?? AppSettings.defaults;
     final List<TaskItem> allTasks =
         ref.watch(allLiveTasksProvider).value ?? const <TaskItem>[];
 
@@ -70,25 +66,6 @@ class YearView extends ConsumerWidget {
 
     void openTree(TaskItem task) {
       ref.read(relationDrawerTaskIdProvider.notifier).open(task.id);
-    }
-
-    Future<void> openMonth(int month, String monthKey) async {
-      final DateTime anchor = DateTime(year, month, 1);
-      ref.read(selectedDateProvider.notifier).selectDate(anchor);
-      final Granularity? next =
-          settings.resolveDrillDownGranularity(Granularity.year);
-      if (next != null) {
-        ref
-            .read(shellNavigationProvider.notifier)
-            .select(AppSection.fromGranularity(next));
-      } else {
-        await showPeriodDetailDialog(
-          context,
-          granularity: Granularity.month,
-          periodKey: monthKey,
-          anchorDate: anchor,
-        );
-      }
     }
 
     return ColoredBox(
@@ -161,7 +138,13 @@ class YearView extends ConsumerWidget {
                       monthKey: monthKey,
                       isCurrentMonth: monthKey == currentMonthKey,
                       tasks: monthTasksByKey[monthKey] ?? const <TaskItem>[],
-                      onOpenMonth: () => openMonth(month, monthKey),
+                      onOpenMonth: () => openFinerWorkspace(
+                        context,
+                        ref,
+                        from: Granularity.year,
+                        detailGranularity: Granularity.month,
+                        anchorDate: DateTime(year, month, 1),
+                      ),
                       onQuickAdd: () => workflow.openCreateDialog(
                         initialGranularity: Granularity.month,
                         initialPeriodKey: monthKey,

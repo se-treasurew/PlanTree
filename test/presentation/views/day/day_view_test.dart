@@ -72,6 +72,55 @@ void main() {
     return (db: db, repo: taskRepo);
   }
 
+  testWidgets(
+    'keeps date navigation positions when the today badge is hidden',
+    (WidgetTester tester) async {
+      await pumpDayApp(tester);
+
+      const List<String> controlKeys = <String>[
+        'nav_prev_period',
+        'nav_today_period',
+        'nav_next_period',
+      ];
+      final Map<String, Rect> initialRects = <String, Rect>{
+        for (final String key in controlKeys)
+          key: tester.getRect(find.byKey(ValueKey<String>(key))),
+      };
+      final Finder badge = find.byKey(
+        const ValueKey<String>('period_subtitle_badge'),
+      );
+      expect(tester.widget<Visibility>(badge).visible, isTrue);
+
+      for (final String key in <String>[
+        'nav_next_period',
+        'nav_prev_period',
+        'nav_prev_period',
+      ]) {
+        await tester.tap(find.byKey(ValueKey<String>(key)));
+        await tester.pumpAndSettle();
+        for (final String controlKey in controlKeys) {
+          expect(
+            tester.getRect(find.byKey(ValueKey<String>(controlKey))),
+            initialRects[controlKey],
+          );
+        }
+      }
+      expect(find.text('2026年11月29日 · 周日'), findsOneWidget);
+      expect(tester.widget<Visibility>(badge).visible, isFalse);
+
+      await tester.tap(find.byKey(const ValueKey<String>('nav_today_period')));
+      await tester.pumpAndSettle();
+      expect(find.text('2026年11月30日 · 周一'), findsOneWidget);
+      expect(tester.widget<Visibility>(badge).visible, isTrue);
+      for (final String controlKey in controlKeys) {
+        expect(
+          tester.getRect(find.byKey(ValueKey<String>(controlKey))),
+          initialRects[controlKey],
+        );
+      }
+    },
+  );
+
   testWidgets('quick-adds, edits, copies to tomorrow, and navigates via mini calendar', (
     WidgetTester tester,
   ) async {

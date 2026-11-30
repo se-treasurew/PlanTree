@@ -31,6 +31,9 @@ class NoopDesktopLifecycleService implements DesktopLifecycleService {
   }
 
   @override
+  Future<void> setCloseRequestHandler(Future<void> Function()? handler) async {}
+
+  @override
   Future<void> showAndFocusWindow() async {}
 
   @override

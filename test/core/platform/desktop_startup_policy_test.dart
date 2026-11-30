@@ -25,25 +25,22 @@ void main() {
         trayInitialized: true,
       );
       expect(silentWithTray.shouldShowWindowOnStart, isFalse);
-      expect(silentWithTray.shouldPreventClose, isTrue);
     });
 
-    test('falls back to visible window and normal close when tray fails', () {
+    test('falls back to visible window when tray fails', () {
       const DesktopStartupPolicy silentWithoutTray = DesktopStartupPolicy(
         startMinimized: true,
         trayInitialized: false,
       );
       expect(silentWithoutTray.shouldShowWindowOnStart, isTrue);
-      expect(silentWithoutTray.shouldPreventClose, isFalse);
     });
 
-    test('shows window and intercepts close on normal launch with tray', () {
+    test('shows window on normal launch with tray', () {
       const DesktopStartupPolicy normalWithTray = DesktopStartupPolicy(
         startMinimized: false,
         trayInitialized: true,
       );
       expect(normalWithTray.shouldShowWindowOnStart, isTrue);
-      expect(normalWithTray.shouldPreventClose, isTrue);
     });
   });
 }

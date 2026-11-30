@@ -14,9 +14,8 @@ import '../../widgets/linear_surface_button.dart';
 import '../../widgets/task_action_dialogs.dart';
 import 'settings_section_card.dart';
 
-/// Application settings workspace: 4 independent view visibility switches
-/// (minimum 1 kept enabled), Day Timeline toggle, local JSON backup/restore via
-/// `file_selector`, and Windows desktop status.
+/// Application settings workspace structured into three cohesive Linear cards:
+/// 1) 视图与日历  2) 桌面与后台  3) 本地备份与恢复.
 class SettingsView extends ConsumerStatefulWidget {
   const SettingsView({super.key});
 
@@ -27,10 +26,10 @@ class SettingsView extends ConsumerStatefulWidget {
 class _SettingsViewState extends ConsumerState<SettingsView> {
   static const List<({Granularity g, String label, String desc})> _viewOptions =
       <({Granularity g, String label, String desc})>[
-    (g: Granularity.day, label: '日视图', desc: '左侧上层参考、中间清单与近期逾期、右侧可选时间轴'),
-    (g: Granularity.week, label: '周视图', desc: '顶部本周目标 + 周一至周日 7 列日历分栏看板'),
-    (g: Granularity.month, label: '月视图', desc: '顶部本月目标 + 经典 7 列月历网格'),
-    (g: Granularity.year, label: '年视图', desc: '顶部年度目标 + 4×3 十二个月卡片总览'),
+    (g: Granularity.day, label: '日视图', desc: '左侧上层参考、中间清单与近期逾期'),
+    (g: Granularity.week, label: '周视图', desc: '本周目标与周一至周日 7 列日历看板'),
+    (g: Granularity.month, label: '月视图', desc: '本月目标与经典 7 列月历网格'),
+    (g: Granularity.year, label: '年视图', desc: '年度目标与 4×3 十二个月卡片'),
   ];
 
   bool _backupBusy = false;
@@ -40,7 +39,11 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
       await op();
     } catch (error) {
       if (mounted) {
-        showTaskActionFeedback(context, describeActionError(error), isError: true);
+        showTaskActionFeedback(
+          context,
+          describeActionError(error),
+          isError: true,
+        );
       }
     }
   }
@@ -58,7 +61,11 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
       }
     } catch (error) {
       if (mounted) {
-        showTaskActionFeedback(context, describeActionError(error), isError: true);
+        showTaskActionFeedback(
+          context,
+          describeActionError(error),
+          isError: true,
+        );
       }
     } finally {
       if (mounted) setState(() => _backupBusy = false);
@@ -106,40 +113,29 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
             child: SingleChildScrollView(
               padding: EdgeInsets.all(tokens.space6),
               child: Align(
-                alignment: Alignment.topLeft,
+                alignment: Alignment.topCenter,
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 720),
+                  constraints: const BoxConstraints(maxWidth: 740),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
-                      _buildViewSwitchesCard(tokens, settings, controller),
-                      SizedBox(height: tokens.space4),
-                      _buildBackupCard(tokens, controller),
-                      SizedBox(height: tokens.space4),
-                      SettingsSectionCard(
-                        title: 'Windows 开机自启与后台提醒',
-                        description:
-                            '开启自启后将以 --minimized 静默驻留托盘（零闪窗、不抢占焦点）；后台每 30 秒串行检查日任务提醒，支持跨午夜提前提醒与系统休眠恢复补发。',
-                        child: SettingsToggleRow(
-                          key: const ValueKey<String>(
-                            'setting_toggle_launch_at_startup',
-                          ),
-                          label: '开机静默自启',
-                          description:
-                              '登录 Windows 时自动静默启动至系统托盘并开启后台任务提醒',
-                          value: settings.launchAtStartupEnabled,
-                          disabled: !startupService.isSupported,
-                          disabledHint: '仅 Windows 桌面端支持开机静默自启',
-                          onChanged: startupService.isSupported
-                              ? (bool next) => _runSettingOp(
-                                    () => controller
-                                        .setLaunchAtStartupEnabled(next),
-                                  )
-                              : null,
+                      _buildViewsGroup(settings, controller),
+                      SizedBox(height: tokens.space6),
+                      DesktopStatusPanel(
+                        lifecycle: lifecycle,
+                        windowCloseBehavior: settings.windowCloseBehavior,
+                        onWindowCloseBehaviorChanged:
+                            (WindowCloseBehavior next) => _runSettingOp(
+                          () => controller.setWindowCloseBehavior(next),
+                        ),
+                        launchAtStartupEnabled: settings.launchAtStartupEnabled,
+                        launchAtStartupSupported: startupService.isSupported,
+                        onLaunchAtStartupChanged: (bool next) => _runSettingOp(
+                          () => controller.setLaunchAtStartupEnabled(next),
                         ),
                       ),
-                      SizedBox(height: tokens.space4),
-                      DesktopStatusPanel(lifecycle: lifecycle),
+                      SizedBox(height: tokens.space6),
+                      _buildBackupGroup(tokens, controller),
                     ],
                   ),
                 ),
@@ -151,92 +147,84 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
     );
   }
 
-  Widget _buildViewSwitchesCard(
-    AppTokens tokens,
+  Widget _buildViewsGroup(
     AppSettings settings,
     SettingsActionsController controller,
   ) {
-    return SettingsSectionCard(
-      title: '时间尺度视图开关',
-      description: '四个时间尺度视图均可独立开关，至少保留一个开启；隐藏视图不删除任务且复盘树仍可见。',
-      child: Column(
-        children: <Widget>[
-          for (final item in _viewOptions)
-            SettingsToggleRow(
-              key: ValueKey<String>('setting_toggle_${item.g.name}'),
-              label: item.label,
-              description: item.desc,
-              value: settings.isGranularityVisible(item.g),
-              disabled: settings.isGranularityVisible(item.g) &&
-                  !settings.canDisableView(item.g),
-              disabledHint: '至少保留一个时间尺度视图开启',
-              onChanged: (settings.isGranularityVisible(item.g) &&
-                      !settings.canDisableView(item.g))
-                  ? null
-                  : (bool next) => _runSettingOp(
-                        () => controller.setViewEnabled(item.g, next),
-                      ),
-            ),
-          Padding(
-            padding: EdgeInsets.symmetric(vertical: tokens.space2),
-            child: Divider(
-              height: tokens.borderWidth,
-              thickness: tokens.borderWidth,
-              color: tokens.borderSubtle,
-            ),
-          ),
+    return SettingsGroup(
+      title: '视图与日历',
+      children: <Widget>[
+        for (final item in _viewOptions)
           SettingsToggleRow(
-            key: const ValueKey<String>('setting_toggle_day_timeline'),
-            label: '日视图右侧时间轴',
-            description: settings.dayViewEnabled
-                ? '开启后在日视图右侧显示 00:00–24:00 拖拽时间轴'
-                : '日视图已隐藏，开启日视图后生效',
-            value: settings.dayTimelineEnabled,
-            onChanged: (bool next) =>
-                _runSettingOp(() => controller.setDayTimelineEnabled(next)),
+            key: ValueKey<String>('setting_toggle_${item.g.name}'),
+            label: item.label,
+            description: item.desc,
+            value: settings.isGranularityVisible(item.g),
+            disabled: settings.isGranularityVisible(item.g) &&
+                !settings.canDisableView(item.g),
+            disabledHint: '至少保留一个时间尺度视图开启',
+            onChanged: (settings.isGranularityVisible(item.g) &&
+                    !settings.canDisableView(item.g))
+                ? null
+                : (bool next) => _runSettingOp(
+                      () => controller.setViewEnabled(item.g, next),
+                    ),
           ),
-        ],
-      ),
+        SettingsToggleRow(
+          key: const ValueKey<String>('setting_toggle_day_timeline'),
+          label: '日视图右侧时间轴',
+          description: settings.dayViewEnabled
+              ? '在日视图右侧显示 00:00–24:00 拖拽排期时间轴'
+              : '日视图已隐藏，开启日视图后生效',
+          value: settings.dayTimelineEnabled,
+          onChanged: (bool next) =>
+              _runSettingOp(() => controller.setDayTimelineEnabled(next)),
+        ),
+      ],
     );
   }
 
-  Widget _buildBackupCard(
+  Widget _buildBackupGroup(
     AppTokens tokens,
     SettingsActionsController controller,
   ) {
-    return SettingsSectionCard(
-      title: '本地 JSON 备份与恢复',
-      description:
-          '导出包含全部任务业务字段与软删除记录（format_version: 1），不含通知去重记录与设置。恢复仅限空任务库，校验失败自动整批回滚。',
-      child: Wrap(
-        spacing: tokens.space2,
-        runSpacing: tokens.space2,
-        children: <Widget>[
-          LinearSurfaceButton(
-            key: const ValueKey<String>('settings_export_json_button'),
-            icon: Icons.upload_file_outlined,
-            label: _backupBusy ? '处理中...' : '导出 JSON 备份',
-            isPrimary: true,
-            onTap: _backupBusy
-                ? null
-                : () => _runBackupOp(
-                      controller.exportJsonBackup,
-                      (int count) => '已导出 JSON 备份（共 $count 条记录）',
-                    ),
+    return SettingsGroup(
+      title: '本地备份与恢复',
+      children: <Widget>[
+        SettingsActionRow(
+          label: 'JSON 任务备份',
+          description: '导出全部任务与软删除记录（v1），恢复仅限空任务库并支持异常回滚',
+          trailing: Wrap(
+            spacing: tokens.space2,
+            runSpacing: tokens.space2,
+            children: <Widget>[
+              LinearSurfaceButton(
+                key: const ValueKey<String>('settings_export_json_button'),
+                icon: Icons.upload_file_outlined,
+                label: _backupBusy ? '处理中...' : '导出备份',
+                isPrimary: true,
+                onTap: _backupBusy
+                    ? null
+                    : () => _runBackupOp(
+                          controller.exportJsonBackup,
+                          (int count) => '已导出 JSON 备份（共 $count 条记录）',
+                        ),
+              ),
+              LinearSurfaceButton(
+                key: const ValueKey<String>('settings_restore_json_button'),
+                icon: Icons.download_outlined,
+                label: '从 JSON 恢复',
+                onTap: _backupBusy
+                    ? null
+                    : () => _runBackupOp(
+                          controller.restoreJsonBackup,
+                          (int count) => '已从 JSON 备份恢复 $count 条记录',
+                        ),
+              ),
+            ],
           ),
-          LinearSurfaceButton(
-            key: const ValueKey<String>('settings_restore_json_button'),
-            icon: Icons.download_outlined,
-            label: '从 JSON 恢复（仅限空库）',
-            onTap: _backupBusy
-                ? null
-                : () => _runBackupOp(
-                      controller.restoreJsonBackup,
-                      (int count) => '已从 JSON 备份恢复 $count 条记录',
-                    ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

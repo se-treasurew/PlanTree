@@ -1,5 +1,8 @@
 import 'granularity.dart';
 
+/// Action to take when the user requests that the main window close.
+enum WindowCloseBehavior { ask, hideToTray, exit }
+
 /// Immutable representation of `app_settings`.
 ///
 /// Invariant: at least one of [dayViewEnabled], [weekViewEnabled],
@@ -12,6 +15,7 @@ class AppSettings {
     this.yearViewEnabled = true,
     this.dayTimelineEnabled = true,
     this.launchAtStartupEnabled = false,
+    this.windowCloseBehavior = WindowCloseBehavior.ask,
   });
 
   static const AppSettings defaults = AppSettings();
@@ -22,6 +26,8 @@ class AppSettings {
   static const String keyYearViewEnabled = 'year_view_enabled';
   static const String keyDayTimelineEnabled = 'day_timeline_enabled';
   static const String keyLaunchAtStartupEnabled = 'launch_at_startup_enabled';
+  static const String keyAskBeforeClose = 'ask_before_close';
+  static const String keyCloseToTray = 'close_to_tray';
 
   final bool dayViewEnabled;
   final bool weekViewEnabled;
@@ -29,6 +35,7 @@ class AppSettings {
   final bool yearViewEnabled;
   final bool dayTimelineEnabled;
   final bool launchAtStartupEnabled;
+  final WindowCloseBehavior windowCloseBehavior;
 
   int get enabledViewCount =>
       (dayViewEnabled ? 1 : 0) +
@@ -104,6 +111,7 @@ class AppSettings {
     bool? yearViewEnabled,
     bool? dayTimelineEnabled,
     bool? launchAtStartupEnabled,
+    WindowCloseBehavior? windowCloseBehavior,
   }) {
     return AppSettings(
       dayViewEnabled: dayViewEnabled ?? this.dayViewEnabled,
@@ -113,6 +121,7 @@ class AppSettings {
       dayTimelineEnabled: dayTimelineEnabled ?? this.dayTimelineEnabled,
       launchAtStartupEnabled:
           launchAtStartupEnabled ?? this.launchAtStartupEnabled,
+      windowCloseBehavior: windowCloseBehavior ?? this.windowCloseBehavior,
     );
   }
 
@@ -125,7 +134,8 @@ class AppSettings {
             monthViewEnabled == other.monthViewEnabled &&
             yearViewEnabled == other.yearViewEnabled &&
             dayTimelineEnabled == other.dayTimelineEnabled &&
-            launchAtStartupEnabled == other.launchAtStartupEnabled);
+            launchAtStartupEnabled == other.launchAtStartupEnabled &&
+            windowCloseBehavior == other.windowCloseBehavior);
   }
 
   @override
@@ -136,5 +146,6 @@ class AppSettings {
         yearViewEnabled,
         dayTimelineEnabled,
         launchAtStartupEnabled,
+        windowCloseBehavior,
       );
 }

@@ -3,19 +3,17 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/utils/period_key_utils.dart';
-import '../../../domain/models/app_settings.dart';
 import '../../../domain/models/granularity.dart';
 import '../../../domain/models/task_item.dart';
 import '../../providers/day_view_providers.dart';
 import '../../providers/repository_providers.dart';
-import '../../providers/shell_navigation_provider.dart';
 import '../../providers/workspace_providers.dart';
 import '../../widgets/mini_calendar_popover.dart';
-import '../../widgets/period_detail_dialog.dart';
 import '../../widgets/period_formatters.dart';
 import '../../widgets/period_goal_strip.dart';
 import '../../widgets/period_nav_bar.dart';
 import '../../widgets/task_workflow_helper.dart';
+import '../../widgets/workspace_navigation_helper.dart';
 import 'month_calendar_cell.dart';
 
 /// Monthly workspace: top monthly goals strip + classic 7-column calendar grid.
@@ -29,8 +27,6 @@ class MonthView extends ConsumerWidget {
     final DateTime selectedDate = ref.watch(selectedDateProvider);
     final DateTime today =
         PeriodKeyUtils.dateOnly(ref.watch(localClockProvider)());
-    final AppSettings settings =
-        ref.watch(appSettingsStreamProvider).value ?? AppSettings.defaults;
     final List<TaskItem> allTasks =
         ref.watch(allLiveTasksProvider).value ?? const <TaskItem>[];
 
@@ -73,24 +69,6 @@ class MonthView extends ConsumerWidget {
 
     void openTree(TaskItem task) {
       ref.read(relationDrawerTaskIdProvider.notifier).open(task.id);
-    }
-
-    Future<void> openDay(DateTime date, String dayKey) async {
-      ref.read(selectedDateProvider.notifier).selectDate(date);
-      final Granularity? next =
-          settings.resolveDrillDownGranularity(Granularity.month);
-      if (next != null) {
-        ref
-            .read(shellNavigationProvider.notifier)
-            .select(AppSection.fromGranularity(next));
-      } else {
-        await showPeriodDetailDialog(
-          context,
-          granularity: Granularity.day,
-          periodKey: dayKey,
-          anchorDate: date,
-        );
-      }
     }
 
     return ColoredBox(
@@ -192,7 +170,13 @@ class MonthView extends ConsumerWidget {
                           isLastColumn: col == 6,
                           isLastRow: row == 5,
                           tasks: dayTasksByKey[dayKey] ?? const <TaskItem>[],
-                          onTapCell: () => openDay(cellDate, dayKey),
+                          onTapCell: () => openFinerWorkspace(
+                            context,
+                            ref,
+                            from: Granularity.month,
+                            detailGranularity: Granularity.day,
+                            anchorDate: cellDate,
+                          ),
                           onQuickAdd: () => workflow.openCreateDialog(
                             initialGranularity: Granularity.day,
                             initialPeriodKey: dayKey,

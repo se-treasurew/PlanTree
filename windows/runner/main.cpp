@@ -79,10 +79,13 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
   FlutterWindow window(project);
-  window.SetSingleInstanceMutex(single_instance_mutex);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1200, 780);
-  if (!window.Create(kPlanTreeWindowTitle, origin, size)) {
+  // Create first destroys any prior window. Adopt the mutex afterwards so
+  // that cleanup cannot release the new instance's lock during startup.
+  const bool window_created = window.Create(kPlanTreeWindowTitle, origin, size);
+  window.SetSingleInstanceMutex(single_instance_mutex);
+  if (!window_created) {
     window.ReleaseSingleInstanceMutex();
     ::CoUninitialize();
     return EXIT_FAILURE;

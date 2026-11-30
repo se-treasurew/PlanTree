@@ -1,7 +1,7 @@
 import '../models/app_settings.dart';
 import '../models/granularity.dart';
 
-/// Abstract persistence contract for boolean application settings.
+/// Abstract persistence contract for application settings.
 abstract class SettingsRepository {
   Stream<AppSettings> watchSettings();
 
@@ -14,4 +14,6 @@ abstract class SettingsRepository {
   Future<AppSettings> setDayTimelineEnabled(bool enabled);
 
   Future<AppSettings> setLaunchAtStartupEnabled(bool enabled);
+
+  Future<AppSettings> setWindowCloseBehavior(WindowCloseBehavior behavior);
 }

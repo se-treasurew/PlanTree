@@ -59,6 +59,21 @@ class LocalSettingsRepository implements SettingsRepository {
     });
   }
 
+  @override
+  Future<AppSettings> setWindowCloseBehavior(WindowCloseBehavior behavior) {
+    return _db.transaction(() async {
+      await _upsertBool(
+        AppSettings.keyAskBeforeClose,
+        behavior == WindowCloseBehavior.ask,
+      );
+      await _upsertBool(
+        AppSettings.keyCloseToTray,
+        behavior == WindowCloseBehavior.hideToTray,
+      );
+      return getSettings();
+    });
+  }
+
   Future<void> _upsertBool(String key, bool value) {
     return _db.into(_db.appSettingsEntries).insert(
           AppSettingsEntriesCompanion.insert(
@@ -74,6 +89,15 @@ class LocalSettingsRepository implements SettingsRepository {
       for (final AppSettingRow row in rows) row.key: row.value == 1,
     };
 
+    final WindowCloseBehavior closeBehavior = switch ((
+      map[AppSettings.keyAskBeforeClose],
+      map[AppSettings.keyCloseToTray],
+    )) {
+      (false, true) => WindowCloseBehavior.hideToTray,
+      (false, false) => WindowCloseBehavior.exit,
+      _ => AppSettings.defaults.windowCloseBehavior,
+    };
+
     return AppSettings(
       dayViewEnabled: map[AppSettings.keyDayViewEnabled] ??
           AppSettings.defaults.dayViewEnabled,
@@ -87,6 +111,7 @@ class LocalSettingsRepository implements SettingsRepository {
           AppSettings.defaults.dayTimelineEnabled,
       launchAtStartupEnabled: map[AppSettings.keyLaunchAtStartupEnabled] ??
           AppSettings.defaults.launchAtStartupEnabled,
+      windowCloseBehavior: closeBehavior,
     );
   }
 }

@@ -62,6 +62,11 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
 
+  // Win32Window::Create calls Destroy before creating the new window.
+  is_quitting_ = false;
+  intercept_close_requests_ = false;
+  close_request_pending_ = false;
+
   activate_window_message_ =
       ::RegisterWindowMessageW(kPlanTreeActivateMessageName);
   if (GetHandle() != nullptr) {
@@ -98,11 +103,26 @@ bool FlutterWindow::OnCreate() {
           result->Success(flutter::EncodableValue(handle));
           return;
         }
-        if (method == "setHideOnClose") {
-          if (call.arguments() != nullptr &&
-              std::holds_alternative<bool>(*call.arguments())) {
-            hide_on_close_ = std::get<bool>(*call.arguments());
+        if (method == "setCloseRequestHandlerEnabled") {
+          if (call.arguments() == nullptr ||
+              !std::holds_alternative<bool>(*call.arguments())) {
+            result->Error("invalid_arguments", "Expected a boolean value.");
+            return;
           }
+          const bool enabled = std::get<bool>(*call.arguments());
+          if (enabled && is_quitting_) {
+            result->Success(flutter::EncodableValue(false));
+            return;
+          }
+          intercept_close_requests_ = enabled;
+          if (!intercept_close_requests_) {
+            close_request_pending_ = false;
+          }
+          result->Success(flutter::EncodableValue(true));
+          return;
+        }
+        if (method == "completeCloseRequest") {
+          close_request_pending_ = false;
           result->Success(flutter::EncodableValue(true));
           return;
         }
@@ -120,7 +140,8 @@ bool FlutterWindow::OnCreate() {
         }
         if (method == "quitApplication") {
           is_quitting_ = true;
-          hide_on_close_ = false;
+          intercept_close_requests_ = false;
+          close_request_pending_ = false;
           HWND hwnd = GetHandle();
           if (hwnd != nullptr) {
             ::RemovePropW(hwnd, kPlanTreeWindowPropName);
@@ -170,11 +191,14 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     return 0;
   }
 
-  // Handle WM_CLOSE natively before plugins so close-to-tray and explicit exit
-  // are deterministic and never fight third-party WndProc subclasses.
+  // Ask the registered Flutter UI before plugins can consume WM_CLOSE. The UI
+  // selects hide, exit, or cancel; explicit exit bypasses this request path.
   if (message == WM_CLOSE) {
-    if (hide_on_close_ && !is_quitting_) {
-      ::ShowWindow(hwnd, SW_HIDE);
+    if (intercept_close_requests_ && !is_quitting_ && window_host_channel_) {
+      if (!close_request_pending_) {
+        close_request_pending_ = true;
+        window_host_channel_->InvokeMethod("onCloseRequested", nullptr);
+      }
       return 0;
     }
     is_quitting_ = true;

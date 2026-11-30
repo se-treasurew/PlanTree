@@ -3,19 +3,17 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/utils/period_key_utils.dart';
-import '../../../domain/models/app_settings.dart';
 import '../../../domain/models/granularity.dart';
 import '../../../domain/models/task_item.dart';
 import '../../providers/day_view_providers.dart';
 import '../../providers/repository_providers.dart';
-import '../../providers/shell_navigation_provider.dart';
 import '../../providers/workspace_providers.dart';
 import '../../widgets/mini_calendar_popover.dart';
-import '../../widgets/period_detail_dialog.dart';
 import '../../widgets/period_formatters.dart';
 import '../../widgets/period_goal_strip.dart';
 import '../../widgets/period_nav_bar.dart';
 import '../../widgets/task_workflow_helper.dart';
+import '../../widgets/workspace_navigation_helper.dart';
 import 'week_day_column.dart';
 
 /// Weekly workspace: top compact weekly goals strip + Monday–Sunday 7-column
@@ -32,8 +30,6 @@ class WeekView extends ConsumerWidget {
     final DateTime selectedDate = ref.watch(selectedDateProvider);
     final DateTime today =
         PeriodKeyUtils.dateOnly(ref.watch(localClockProvider)());
-    final AppSettings settings =
-        ref.watch(appSettingsStreamProvider).value ?? AppSettings.defaults;
     final List<TaskItem> allTasks =
         ref.watch(allLiveTasksProvider).value ?? const <TaskItem>[];
 
@@ -82,24 +78,6 @@ class WeekView extends ConsumerWidget {
       ref.read(relationDrawerTaskIdProvider.notifier).open(task.id);
     }
 
-    Future<void> openDay(DateTime date, String dayKey) async {
-      ref.read(selectedDateProvider.notifier).selectDate(date);
-      final Granularity? next =
-          settings.resolveDrillDownGranularity(Granularity.week);
-      if (next != null) {
-        ref
-            .read(shellNavigationProvider.notifier)
-            .select(AppSection.fromGranularity(next));
-      } else {
-        await showPeriodDetailDialog(
-          context,
-          granularity: Granularity.day,
-          periodKey: dayKey,
-          anchorDate: date,
-        );
-      }
-    }
-
     Widget buildColumn(int index) {
       final DateTime dayDate = days[index];
       final String dayKey = PeriodKeyUtils.formatDayKey(dayDate);
@@ -111,7 +89,13 @@ class WeekView extends ConsumerWidget {
         isPastDay: dayDate.isBefore(today),
         tasks: dayTasksByKey[dayKey] ?? const <TaskItem>[],
         isLastColumn: index == 6,
-        onOpenDay: () => openDay(dayDate, dayKey),
+        onOpenDay: () => openFinerWorkspace(
+          context,
+          ref,
+          from: Granularity.week,
+          detailGranularity: Granularity.day,
+          anchorDate: dayDate,
+        ),
         onQuickAdd: () => workflow.openCreateDialog(
           initialGranularity: Granularity.day,
           initialPeriodKey: dayKey,

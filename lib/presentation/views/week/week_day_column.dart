@@ -101,6 +101,9 @@ class _WeekDayColumnState extends State<WeekDayColumn> {
                         children: <Widget>[
                           Text(
                             PeriodFormatters.weekdayZh(widget.date.weekday),
+                            key: ValueKey<String>(
+                              'week_day_weekday_${widget.dayKey}',
+                            ),
                             style: textTheme.labelMedium?.copyWith(
                               fontWeight: FontWeight.w600,
                               color: widget.isToday
@@ -112,6 +115,9 @@ class _WeekDayColumnState extends State<WeekDayColumn> {
                           Flexible(
                             child: Text(
                               PeriodFormatters.formatMonthDay(widget.date),
+                              key: ValueKey<String>(
+                                'week_day_date_${widget.dayKey}',
+                              ),
                               overflow: TextOverflow.ellipsis,
                               style: AppTheme.tabular(
                                 textTheme.labelSmall!.copyWith(

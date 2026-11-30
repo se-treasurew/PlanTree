@@ -50,8 +50,9 @@ class FlutterWindow : public Win32Window {
   // Custom Win32 message registered to bring the existing instance to front.
   UINT activate_window_message_ = 0;
 
-  // Native close-to-tray & shutdown flags avoiding plugin WndProc races.
-  bool hide_on_close_ = false;
+  // UI-mediated closing and shutdown flags avoiding plugin WndProc races.
+  bool intercept_close_requests_ = false;
+  bool close_request_pending_ = false;
   bool is_quitting_ = false;
   HANDLE single_instance_mutex_ = nullptr;
 

@@ -81,7 +81,8 @@ class DayView extends ConsumerWidget {
         PeriodNavBar(
           periodTitle: PeriodFormatters.formatDayHeader(selectedDate),
           todayLabel: '今天',
-          subtitleBadge: selectedDate == today ? '今日' : null,
+          subtitleBadge: '今日',
+          subtitleBadgeVisible: selectedDate == today,
           showSidebarToggle: true,
           isSidebarCollapsed: isCollapsed,
           onToggleSidebar: () =>

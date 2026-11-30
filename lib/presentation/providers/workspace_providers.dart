@@ -185,6 +185,12 @@ class SettingsActionsController {
         .setDayTimelineEnabled(enabled);
   }
 
+  Future<AppSettings> setWindowCloseBehavior(WindowCloseBehavior behavior) {
+    return _ref
+        .read(settingsRepositoryProvider)
+        .setWindowCloseBehavior(behavior);
+  }
+
   /// Registers or removes the OS login autostart entry (`--minimized`) first,
   /// persisting `launch_at_startup_enabled` only when the OS change succeeds.
   Future<AppSettings> setLaunchAtStartupEnabled(bool enabled) async {
