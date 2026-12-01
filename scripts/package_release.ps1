@@ -38,7 +38,7 @@ if (-not $SkipBuild) {
   Write-Host "[1/4] Building Flutter Windows Release..."
   Push-Location $repoRoot
   try {
-    & flutter build windows --release
+    & flutter build windows --release "--dart-define=PLANTREE_VERSION=$Version"
     if ($LASTEXITCODE -ne 0) {
       throw "flutter build windows --release failed with exit code $LASTEXITCODE"
     }

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/theme/app_theme.dart';
 import 'presentation/shell/app_shell.dart';
+import 'presentation/shell/app_update_host.dart';
 import 'presentation/shell/window_close_host.dart';
 
 /// Root widget for PlanTree.
@@ -14,7 +15,9 @@ class PlanTreeApp extends StatelessWidget {
       title: 'PlanTree',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.crispLight(),
-      home: const WindowCloseHost(child: AppShell()),
+      home: const WindowCloseHost(
+        child: AppUpdateHost(child: AppShell()),
+      ),
     );
   }
 }

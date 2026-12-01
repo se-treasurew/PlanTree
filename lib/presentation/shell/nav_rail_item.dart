@@ -12,6 +12,7 @@ class NavRailItem extends StatefulWidget {
     required this.tooltip,
     required this.selected,
     required this.onTap,
+    this.showBadgeDot = false,
   });
 
   final IconData icon;
@@ -19,6 +20,7 @@ class NavRailItem extends StatefulWidget {
   final String tooltip;
   final bool selected;
   final VoidCallback onTap;
+  final bool showBadgeDot;
 
   @override
   State<NavRailItem> createState() => _NavRailItemState();
@@ -69,23 +71,44 @@ class _NavRailItemState extends State<NavRailItem> {
                         )
                       : null,
                 ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                child: Stack(
+                  clipBehavior: Clip.none,
                   children: <Widget>[
-                    Icon(widget.icon, size: 18, color: foreground),
-                    const SizedBox(height: 2),
-                    Text(
-                      widget.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.clip,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            fontSize: 10.5,
-                            fontWeight: widget.selected
-                                ? FontWeight.w600
-                                : FontWeight.w500,
-                            color: foreground,
+                    Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: <Widget>[
+                          Icon(widget.icon, size: 18, color: foreground),
+                          const SizedBox(height: 2),
+                          Text(
+                            widget.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.clip,
+                            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                  fontSize: 10.5,
+                                  fontWeight: widget.selected
+                                      ? FontWeight.w600
+                                      : FontWeight.w500,
+                                  color: foreground,
+                                ),
                           ),
+                        ],
+                      ),
                     ),
+                    if (widget.showBadgeDot)
+                      Positioned(
+                        top: 5,
+                        right: 6,
+                        child: Container(
+                          key: const ValueKey<String>('nav_update_badge_dot'),
+                          width: 6,
+                          height: 6,
+                          decoration: BoxDecoration(
+                            color: tokens.accentPrimary,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),

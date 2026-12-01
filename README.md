@@ -63,6 +63,7 @@
 - **零闪窗开机自启**：开启后注册带 `--minimized` 参数的登录自启项，开机直接静默驻留托盘、无白窗闪烁、不抢占焦点。
 - **跨午夜后台系统通知**：每 30 秒串行扫描到期已排期日任务，支持跨午夜提前提醒（如次日 `00:10` 提前 `30` 分钟在前一日 `23:40` 触发）、启动/休眠恢复补发、去重防重发及改期自动重置。
 - **版本化 JSON 备份与恢复**：原生文件对话框导出含软删除历史的版本化 JSON；恢复严格限定在完全空库时于单事务内按 `年 → 月 → 周 → 日` 顺序校验写入，异常整批回滚。
+- **自动检测与一键安全更新**：支持启动后台检查 GitHub Releases 新版本（可在设置中关闭，仅只读拉取版本号，不上传任何本地数据），支持立即更新（强制校验 `SHA256SUMS.txt` 后自动升级重启）、稍后提醒、跳过此版本及设置页随时手动检查。
 
 ---
 
@@ -179,7 +180,7 @@ flutter build windows --release
 - **Resizable 3-Pane Day View & Timeline**: Drag crisp 1px splitters between Left Reference Sidebar, Center Task List (with 3-day progressive overdue drawer), and Right `00:00–24:00` Timeline (double-click to reset; layout persisted locally). Supports drag-to-schedule (15m snap, 30m default), blank click/drag-create, edge resize, overlap columns, **`20%–250%` cursor-anchored scroll zoom**, right-click pan, configurable **`0%–100%` low-zoom drag-lock threshold**, and 4-second Undo.
 - **Cross-Scale Target Tree & Mind-Map Drag Reparenting**: Switch between interactive visual Tree Graph (horizontal/vertical, click-to-collapse) and indented List view, plus a right-side attribution drawer. Drag any Day/Week/Month card onto a coarser-granularity parent with live indigo preview branches, auto-expand on drop, top-center detach-to-root drop zone, **right-click canvas pan**, **60fps edge auto-scrolling**, **mid-drag right-click canvas pan**, `25%–180%` zoom, and 4-second Undo.
 - **Standalone Desktop Today Note**: Runs in an isolated child process bound via Win32 Job Objects & `WM_COPYDATA` (zero render contention, zero orphan processes). Supports List / Timeline / Dual-pane modes, date paging, always-on-top pin, lock guard, opacity presets, and saved geometry.
-- **Windows Desktop Lifecycle & Local Backup**: Win32 named mutex single-instance guard, configurable close behavior (Ask / Minimize to Tray / Exit), `--minimized` flicker-free launch at startup, 30-second background reminder polling with cross-midnight early alerts & sleep-resume catch-up, and versioned JSON export/restore via native file dialogs.
+- **Windows Desktop Lifecycle, Auto-Update & Local Backup**: Win32 named mutex single-instance guard, configurable close behavior (Ask / Minimize to Tray / Exit), `--minimized` flicker-free launch at startup, 30-second background reminder polling with cross-midnight early alerts & sleep-resume catch-up, optional GitHub Releases update check with SHA-256 verified auto-update (Update Now / Remind Later / Skip Version / manual check in Settings), and versioned JSON export/restore via native file dialogs.
 
 ---
 

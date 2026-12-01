@@ -6,6 +6,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app.dart';
+import 'core/platform/app_update_gateway.dart';
+import 'core/platform/app_update_prefs_store.dart';
 import 'core/platform/day_pane_layout_store.dart';
 import 'core/platform/desktop_lifecycle_service.dart';
 import 'core/platform/desktop_note_bounds_store.dart';
@@ -15,6 +17,7 @@ import 'core/platform/noop_desktop_lifecycle_service.dart';
 import 'core/platform/notification_service.dart';
 import 'core/platform/reminder_polling_runner.dart';
 import 'core/platform/startup_launch_service.dart';
+import 'core/platform/windows_app_update_gateway.dart';
 import 'core/platform/windows_desktop_lifecycle_service.dart';
 import 'core/platform/windows_desktop_note_service.dart';
 import 'core/platform/windows_notification_service.dart';
@@ -23,10 +26,12 @@ import 'data/local/app_database.dart';
 import 'data/repositories/local_settings_repository.dart';
 import 'data/repositories/local_task_repository.dart';
 import 'domain/models/app_settings.dart';
+import 'domain/models/app_update_models.dart';
 import 'domain/repositories/settings_repository.dart';
 import 'domain/repositories/task_repository.dart';
 import 'domain/services/day_pane_layout_service.dart';
 import 'presentation/desktop_note/desktop_note_app.dart';
+import 'presentation/providers/app_update_provider.dart';
 import 'presentation/providers/day_view_providers.dart';
 import 'presentation/providers/repository_providers.dart';
 import 'presentation/providers/shell_navigation_provider.dart';
@@ -80,6 +85,14 @@ Future<void> main(List<String> args) async {
   final DayPaneLayoutPrefs initialDayPaneLayout =
       await dayPaneLayoutStore.load();
 
+  final AppUpdatePrefsStore appUpdatePrefsStore = Platform.isWindows
+      ? FileAppUpdatePrefsStore()
+      : InMemoryAppUpdatePrefsStore();
+  final AppUpdatePrefs initialUpdatePrefs = await appUpdatePrefsStore.load();
+  final AppUpdateGateway appUpdateGateway = (!kIsWeb && Platform.isWindows)
+      ? WindowsAppUpdateGateway()
+      : const NoopAppUpdateGateway();
+
   final ProviderContainer container = ProviderContainer(
     overrides: [
       desktopLifecycleServiceProvider.overrideWithValue(lifecycleService),
@@ -89,6 +102,9 @@ Future<void> main(List<String> args) async {
       dayPaneLayoutStoreProvider.overrideWithValue(dayPaneLayoutStore),
       dayPaneLayoutInitialPrefsProvider
           .overrideWithValue(initialDayPaneLayout),
+      appUpdatePrefsStoreProvider.overrideWithValue(appUpdatePrefsStore),
+      appUpdatePrefsInitialProvider.overrideWithValue(initialUpdatePrefs),
+      appUpdateGatewayProvider.overrideWithValue(appUpdateGateway),
     ],
   );
 
@@ -177,6 +193,7 @@ Future<void> main(List<String> args) async {
       });
       Timer(const Duration(milliseconds: 300), () {
         if (!isExiting) {
+          unawaited(appUpdateGateway.cleanupStaleTempFiles());
           unawaited(
             _startBackgroundServices(
               settingsRepository: settingsRepository,

@@ -14,9 +14,10 @@ import '../../widgets/linear_surface_button.dart';
 import '../../widgets/task_action_dialogs.dart';
 import 'settings_section_card.dart';
 import 'settings_threshold_row.dart';
+import 'settings_update_section.dart';
 
-/// Application settings workspace structured into three cohesive Linear cards:
-/// 1) 视图与日历  2) 桌面与后台  3) 本地备份与恢复.
+/// Application settings workspace structured into four cohesive Linear cards:
+/// 1) 视图与日历  2) 桌面与后台  3) 本地备份与恢复  4) 关于与更新.
 class SettingsView extends ConsumerStatefulWidget {
   const SettingsView({super.key});
 
@@ -134,6 +135,8 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
                       ),
                       SizedBox(height: tokens.space6),
                       _buildBackupGroup(tokens, controller),
+                      SizedBox(height: tokens.space6),
+                      const SettingsUpdateSection(),
                     ],
                   ),
                 ),

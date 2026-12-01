@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_tokens.dart';
 import '../../domain/models/app_settings.dart';
+import '../../domain/models/app_update_models.dart';
 import '../../domain/models/granularity.dart';
+import '../providers/app_update_provider.dart';
 import '../providers/day_view_providers.dart';
 import '../providers/repository_providers.dart';
 import '../providers/shell_navigation_provider.dart';
@@ -91,6 +93,9 @@ class AppShell extends ConsumerWidget {
         ref.watch(appSettingsStreamProvider).value ?? AppSettings.defaults;
     final bool desktopSupported =
         ref.watch(desktopLifecycleServiceProvider).isDesktopSupported;
+    final bool hasAvailableUpdate = ref.watch(
+      appUpdateProvider.select((AppUpdateState s) => s.hasUnignoredUpdate),
+    );
     final AppSection rawSection = ref.watch(shellNavigationProvider);
     final AppSection activeSection =
         AppSection.resolveForSettings(rawSection, settings);
@@ -178,6 +183,7 @@ class AppShell extends ConsumerWidget {
                   activeSection: activeSection,
                   settings: settings,
                   showDesktopNoteToggle: desktopSupported,
+                  hasAvailableUpdate: hasAvailableUpdate,
                   onToggleDesktopNote: () {
                     ref
                         .read(settingsActionsProvider)

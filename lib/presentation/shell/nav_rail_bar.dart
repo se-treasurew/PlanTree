@@ -18,6 +18,7 @@ class NavRailBar extends StatelessWidget {
     this.settings = AppSettings.defaults,
     this.showDesktopNoteToggle = false,
     this.onToggleDesktopNote,
+    this.hasAvailableUpdate = false,
   });
 
   static const double railWidth = 60.0;
@@ -27,6 +28,7 @@ class NavRailBar extends StatelessWidget {
   final AppSettings settings;
   final bool showDesktopNoteToggle;
   final VoidCallback? onToggleDesktopNote;
+  final bool hasAvailableUpdate;
 
   @override
   Widget build(BuildContext context) {
@@ -131,8 +133,11 @@ class NavRailBar extends StatelessWidget {
             key: const ValueKey<String>('nav_settings'),
             icon: Icons.settings_outlined,
             label: AppSection.settings.shortLabel,
-            tooltip: AppSection.settings.title,
+            tooltip: hasAvailableUpdate
+                ? '${AppSection.settings.title}（发现新版本）'
+                : AppSection.settings.title,
             selected: activeSection == AppSection.settings,
+            showBadgeDot: hasAvailableUpdate,
             onTap: () => onSelect(AppSection.settings),
           ),
           SizedBox(height: tokens.space3),
