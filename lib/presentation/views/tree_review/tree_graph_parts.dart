@@ -149,3 +149,27 @@ class TreeCanvasControlsBar extends StatelessWidget {
     );
   }
 }
+
+/// Subtle bottom-left interaction legend pill for [TreeGraphCanvas].
+class TreeCanvasHintPill extends StatelessWidget {
+  const TreeCanvasHintPill({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final AppTokens tokens = context.tokens;
+    return IgnorePointer(
+      child: Container(
+        padding: EdgeInsets.symmetric(horizontal: tokens.space2, vertical: 4),
+        decoration: BoxDecoration(
+          color: tokens.bgSurface,
+          borderRadius: BorderRadius.circular(tokens.radiusSm),
+          border: Border.all(color: tokens.borderSubtle, width: tokens.borderWidth),
+        ),
+        child: Text(
+          '按住节点拖至更粗粒度节点改挂 · 单击父节点折叠 · 右键菜单 · 拖空白平移',
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(color: tokens.textMuted),
+        ),
+      ),
+    );
+  }
+}

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_tokens.dart';
@@ -15,7 +16,7 @@ import 'tree_graph_parts.dart';
 
 /// Interactive pan-and-zoom visual tree canvas rendering the attribution forest
 /// as connected Linear cards with click-to-collapse subtrees and mind-map drag
-/// reparenting.
+/// reparenting (zero GestureArena conflict with Windows mouse drags).
 class TreeGraphCanvas extends StatefulWidget {
   const TreeGraphCanvas({
     super.key,
@@ -45,38 +46,58 @@ class TreeGraphCanvas extends StatefulWidget {
 }
 
 class _TreeGraphCanvasState extends State<TreeGraphCanvas> {
-  final TransformationController _transformController =
-      TransformationController();
+  static const double _minScale = 0.45, _maxScale = 1.8, _margin = 240.0;
+
   final TimelineDragCancelController _dragCancel =
       TimelineDragCancelController();
 
-  String? _hoveredDraggableNodeId;
+  Offset _panOffset = Offset.zero;
+  double _scale = 1.0;
   TaskItem? _draggingTask;
   TreeGraphNodeLayout? _hoveredTargetLayout;
 
   @override
   void dispose() {
     _dragCancel.dispose();
-    _transformController.dispose();
     super.dispose();
   }
 
-  void _zoomBy(double factor) {
-    final double currentScale = _transformController.value.getMaxScaleOnAxis();
-    final double targetScale = (currentScale * factor).clamp(0.45, 1.8);
-    final double ratio = targetScale / currentScale;
-    _transformController.value = _transformController.value.clone()
-      ..scaleByDouble(ratio, ratio, ratio, 1.0);
+  Matrix4 get _transformMatrix => Matrix4.identity()
+    ..translateByDouble(_panOffset.dx, _panOffset.dy, 0.0, 1.0)
+    ..scaleByDouble(_scale, _scale, 1.0, 1.0);
+
+  Offset _clampPan(Offset raw, Size vp, double contentW, double contentH) {
+    final double minX = math.min(0.0, vp.width - contentW * _scale) - _margin;
+    final double minY = math.min(0.0, vp.height - contentH * _scale) - _margin;
+    return Offset(raw.dx.clamp(minX, _margin).toDouble(), raw.dy.clamp(minY, _margin).toDouble());
   }
 
-  void _resetZoom() => _transformController.value = Matrix4.identity();
+  void _panBy(Offset delta, Size vp, double w, double h) {
+    if (_draggingTask != null) return;
+    setState(() => _panOffset = _clampPan(_panOffset + delta, vp, w, h));
+  }
+
+  void _zoomAround(double factor, Offset focal, Size vp, double w, double h) {
+    final double nextScale = (_scale * factor).clamp(_minScale, _maxScale).toDouble();
+    if ((nextScale - _scale).abs() < 0.0001) return;
+    final Offset scenePoint = (focal - _panOffset) / _scale;
+    setState(() {
+      _scale = nextScale;
+      _panOffset = _clampPan(focal - scenePoint * nextScale, vp, w, h);
+    });
+  }
+
+  void _handlePointerSignal(PointerSignalEvent e, Size vp, double w, double h) {
+    if (e is! PointerScrollEvent || e.scrollDelta.dy == 0) return;
+    _zoomAround(math.exp(-e.scrollDelta.dy / 300.0), e.localPosition, vp, w, h);
+  }
+
+  void _resetZoom() => setState(() { _scale = 1.0; _panOffset = Offset.zero; });
 
   void _handleDragStarted(TaskItem task) {
     _dragCancel.beginDrag(
       onCancelled: () {
-        if (mounted) {
-          setState(() { _draggingTask = null; _hoveredTargetLayout = null; });
-        }
+        if (mounted) setState(() { _draggingTask = null; _hoveredTargetLayout = null; });
       },
     );
     setState(() { _draggingTask = task; _hoveredTargetLayout = null; });
@@ -84,13 +105,7 @@ class _TreeGraphCanvasState extends State<TreeGraphCanvas> {
 
   void _handleDragEnded() {
     _dragCancel.endDrag();
-    if (mounted) {
-      setState(() {
-        _draggingTask = null;
-        _hoveredTargetLayout = null;
-        _hoveredDraggableNodeId = null;
-      });
-    }
+    if (mounted) setState(() { _draggingTask = null; _hoveredTargetLayout = null; });
   }
 
   TreeGraphEdgeLayout? _buildPreviewEdge(TreeGraphLayoutResult layout) {
@@ -99,21 +114,17 @@ class _TreeGraphCanvasState extends State<TreeGraphCanvas> {
     if (dragged == null || target == null) return null;
     TreeGraphNodeLayout? source;
     for (final TreeGraphNodeLayout item in layout.nodes) {
-      if (item.node.task.id == dragged.id) {
-        source = item;
-        break;
-      }
+      if (item.node.task.id == dragged.id) { source = item; break; }
     }
     if (source == null) return null;
-    final bool isHorizontal =
-        layout.orientation == TreeGraphOrientation.horizontal;
+    final bool horiz = layout.orientation == TreeGraphOrientation.horizontal;
     return TreeGraphEdgeLayout(
       fromTaskId: target.node.task.id,
       toTaskId: source.node.task.id,
-      fromX: isHorizontal ? target.x + target.width : target.x + target.width / 2,
-      fromY: isHorizontal ? target.y + target.height / 2 : target.y + target.height,
-      toX: isHorizontal ? source.x : source.x + source.width / 2,
-      toY: isHorizontal ? source.y + source.height / 2 : source.y,
+      fromX: horiz ? target.x + target.width : target.x + target.width / 2,
+      fromY: horiz ? target.y + target.height / 2 : target.y + target.height,
+      toX: horiz ? source.x : source.x + source.width / 2,
+      toY: horiz ? source.y + source.height / 2 : source.y,
     );
   }
 
@@ -126,114 +137,105 @@ class _TreeGraphCanvasState extends State<TreeGraphCanvas> {
       orientation: widget.orientation,
     );
     final TreeGraphEdgeLayout? previewEdge = _buildPreviewEdge(layout);
-    final bool allowCanvasPan =
-        _hoveredDraggableNodeId == null && _draggingTask == null;
 
     return ColoredBox(
       key: const ValueKey<String>('tree_graph_canvas'),
       color: tokens.bgCanvas,
       child: LayoutBuilder(
         builder: (BuildContext _, BoxConstraints constraints) {
-          final double width = math.max(layout.canvasWidth, constraints.maxWidth);
-          final double height = math.max(layout.canvasHeight, constraints.maxHeight);
+          final Size vp = constraints.biggest;
+          final double w = math.max(layout.canvasWidth, vp.width);
+          final double h = math.max(layout.canvasHeight, vp.height);
 
-          return Stack(
-            children: <Widget>[
-              Positioned.fill(
-                child: InteractiveViewer(
-                  transformationController: _transformController,
-                  panEnabled: allowCanvasPan,
-                  constrained: false,
-                  boundaryMargin: const EdgeInsets.all(240),
-                  minScale: 0.45,
-                  maxScale: 1.8,
-                  child: SizedBox(
-                    width: width,
-                    height: height,
-                    child: Stack(
-                      children: <Widget>[
-                        Positioned.fill(
-                          child: CustomPaint(
-                            painter: TreeGraphEdgePainter(
-                              edges: layout.edges,
-                              orientation: layout.orientation,
-                              tokens: tokens,
-                              previewEdge: previewEdge,
-                            ),
+          return Listener(
+            onPointerSignal: (PointerSignalEvent e) => _handlePointerSignal(e, vp, w, h),
+            child: ClipRect(
+              child: Stack(
+                children: <Widget>[
+                  Positioned.fill(
+                    child: GestureDetector(
+                      key: const ValueKey<String>('tree_graph_pan_surface'),
+                      behavior: HitTestBehavior.opaque,
+                      onPanUpdate: (DragUpdateDetails d) => _panBy(d.delta, vp, w, h),
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+                  Positioned.fill(
+                    child: OverflowBox(
+                      alignment: Alignment.topLeft,
+                      minWidth: 0.0, minHeight: 0.0,
+                      maxWidth: double.infinity, maxHeight: double.infinity,
+                      child: Transform(
+                        key: const ValueKey<String>('tree_graph_transform'),
+                        transform: _transformMatrix,
+                        alignment: Alignment.topLeft,
+                        child: SizedBox(
+                          width: w, height: h,
+                          child: Stack(
+                            children: <Widget>[
+                              Positioned.fill(
+                                child: IgnorePointer(
+                                  child: CustomPaint(
+                                    painter: TreeGraphEdgePainter(
+                                      edges: layout.edges,
+                                      orientation: layout.orientation,
+                                      tokens: tokens,
+                                      previewEdge: previewEdge,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              for (final TreeGraphNodeLayout item in layout.nodes)
+                                Positioned(
+                                  key: ValueKey<String>('graph_pos_${item.node.task.id}'),
+                                  left: item.x, top: item.y, width: item.width, height: item.height,
+                                  child: TreeGraphNodeCard(
+                                    layout: item,
+                                    activeDraggingTask: _draggingTask,
+                                    dragCancelController: _dragCancel,
+                                    onToggleCollapse: () => widget.onToggleCollapse(item.node.task.id),
+                                    menuCallbacks: widget.buildMenuCallbacks(item),
+                                    onDragStarted: _handleDragStarted,
+                                    onDragEnded: _handleDragEnded,
+                                    onDropHoverChanged: (TreeGraphNodeLayout? target) {
+                                      if (_hoveredTargetLayout?.node.task.id != target?.node.task.id) {
+                                        setState(() => _hoveredTargetLayout = target);
+                                      }
+                                    },
+                                    onAcceptDrop: widget.onReparentByDrag == null
+                                        ? null
+                                        : (TaskItem c, TaskItem p) => widget.onReparentByDrag!(c, p),
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
-                        for (final TreeGraphNodeLayout item in layout.nodes)
-                          Positioned(
-                            key: ValueKey<String>('graph_pos_${item.node.task.id}'),
-                            left: item.x, top: item.y, width: item.width, height: item.height,
-                            child: TreeGraphNodeCard(
-                              layout: item,
-                              activeDraggingTask: _draggingTask,
-                              dragCancelController: _dragCancel,
-                              onToggleCollapse: () => widget.onToggleCollapse(item.node.task.id),
-                              menuCallbacks: widget.buildMenuCallbacks(item),
-                              onDraggableHoverChanged: (bool hovered) {
-                                final String id = item.node.task.id;
-                                if (hovered && _hoveredDraggableNodeId != id) {
-                                  setState(() => _hoveredDraggableNodeId = id);
-                                } else if (!hovered && _hoveredDraggableNodeId == id) {
-                                  setState(() => _hoveredDraggableNodeId = null);
-                                }
-                              },
-                              onDragStarted: _handleDragStarted,
-                              onDragEnded: _handleDragEnded,
-                              onDropHoverChanged: (TreeGraphNodeLayout? target) {
-                                if (_hoveredTargetLayout?.node.task.id != target?.node.task.id) {
-                                  setState(() => _hoveredTargetLayout = target);
-                                }
-                              },
-                              onAcceptDrop: widget.onReparentByDrag == null
-                                  ? null
-                                  : (TaskItem c, TaskItem p) => widget.onReparentByDrag!(c, p),
-                            ),
-                          ),
-                      ],
+                      ),
                     ),
                   ),
-                ),
-              ),
-              if (_draggingTask != null && _draggingTask!.parentId != null && widget.onReparentByDrag != null)
-                Positioned(
-                  top: tokens.space3, left: 0, right: 0,
-                  child: Center(
-                    child: TreeDetachRootDropZone(
-                      onDetachToRoot: (TaskItem t) => widget.onReparentByDrag!(t, null),
+                  if (_draggingTask != null && _draggingTask!.parentId != null && widget.onReparentByDrag != null)
+                    Positioned(
+                      top: tokens.space3, left: 0, right: 0,
+                      child: Center(
+                        child: TreeDetachRootDropZone(
+                          onDetachToRoot: (TaskItem t) => widget.onReparentByDrag!(t, null),
+                        ),
+                      ),
+                    ),
+                  Positioned(
+                    right: tokens.space4, bottom: tokens.space4,
+                    child: TreeCanvasControlsBar(
+                      onExpandAll: widget.onExpandAll,
+                      onCollapseAll: widget.onCollapseAll,
+                      onZoomOut: () => _zoomAround(1 / 1.15, vp.center(Offset.zero), vp, w, h),
+                      onResetZoom: _resetZoom,
+                      onZoomIn: () => _zoomAround(1.15, vp.center(Offset.zero), vp, w, h),
                     ),
                   ),
-                ),
-              Positioned(
-                right: tokens.space4, bottom: tokens.space4,
-                child: TreeCanvasControlsBar(
-                  onExpandAll: widget.onExpandAll,
-                  onCollapseAll: widget.onCollapseAll,
-                  onZoomOut: () => _zoomBy(1 / 1.15),
-                  onResetZoom: _resetZoom,
-                  onZoomIn: () => _zoomBy(1.15),
-                ),
+                  Positioned(left: tokens.space4, bottom: tokens.space4, child: const TreeCanvasHintPill()),
+                ],
               ),
-              Positioned(
-                left: tokens.space4, bottom: tokens.space4,
-                child: IgnorePointer(
-                  child: Container(
-                    padding: EdgeInsets.symmetric(horizontal: tokens.space2, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: tokens.bgSurface,
-                      borderRadius: BorderRadius.circular(tokens.radiusSm),
-                      border: Border.all(color: tokens.borderSubtle, width: tokens.borderWidth),
-                    ),
-                    child: Text(
-                      '拖节点至上层节点改挂 · 单击父节点折叠 · 右键菜单 · 拖空白平移',
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(color: tokens.textMuted),
-                    ),
-                  ),
-                ),
-              ),
-            ],
+            ),
           );
         },
       ),

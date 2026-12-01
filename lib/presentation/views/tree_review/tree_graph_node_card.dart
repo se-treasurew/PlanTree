@@ -23,7 +23,6 @@ class TreeGraphNodeCard extends StatefulWidget {
     required this.menuCallbacks,
     this.activeDraggingTask,
     this.dragCancelController,
-    this.onDraggableHoverChanged,
     this.onDragStarted,
     this.onDragEnded,
     this.onDropHoverChanged,
@@ -35,7 +34,6 @@ class TreeGraphNodeCard extends StatefulWidget {
   final TaskContextMenuCallbacks menuCallbacks;
   final TaskItem? activeDraggingTask;
   final TimelineDragCancelController? dragCancelController;
-  final ValueChanged<bool>? onDraggableHoverChanged;
   final ValueChanged<TaskItem>? onDragStarted;
   final VoidCallback? onDragEnded;
   final ValueChanged<TreeGraphNodeLayout?>? onDropHoverChanged;
@@ -85,14 +83,8 @@ class _TreeGraphNodeCardState extends State<TreeGraphNodeCard> {
 
     final Widget interactive = MouseRegion(
       cursor: _canBeDragged ? SystemMouseCursors.grab : SystemMouseCursors.click,
-      onEnter: (_) {
-        setState(() => _hovered = true);
-        if (_canBeDragged) widget.onDraggableHoverChanged?.call(true);
-      },
-      onExit: (_) {
-        setState(() => _hovered = false);
-        if (_canBeDragged) widget.onDraggableHoverChanged?.call(false);
-      },
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
       child: GestureDetector(
         key: ValueKey<String>('graph_node_${task.id}'),
         behavior: HitTestBehavior.opaque,
@@ -111,7 +103,10 @@ class _TreeGraphNodeCardState extends State<TreeGraphNodeCard> {
             dragAnchorStrategy: pointerDragAnchorStrategy,
             onDragStarted: () => widget.onDragStarted?.call(task),
             onDragEnd: (_) => widget.onDragEnded?.call(),
-            feedback: TreeDragFeedbackCard(task: task),
+            feedback: Transform.translate(
+              offset: const Offset(14, 14),
+              child: TreeDragFeedbackCard(task: task),
+            ),
             childWhenDragging: Opacity(opacity: 0.35, child: card),
             child: interactive,
           )
@@ -211,6 +206,14 @@ class _TreeGraphNodeCardState extends State<TreeGraphNodeCard> {
           const SizedBox(height: 5),
           Row(
             children: <Widget>[
+              if (_canBeDragged) ...<Widget>[
+                Icon(
+                  Icons.drag_indicator,
+                  size: 13,
+                  color: _hovered ? tokens.textSecondary : tokens.textMuted,
+                ),
+                const SizedBox(width: 3),
+              ],
               TaskStatusCheckbox(status: task.status, onTap: () => widget.menuCallbacks.onToggleDone?.call()),
               SizedBox(width: tokens.space2),
               Expanded(

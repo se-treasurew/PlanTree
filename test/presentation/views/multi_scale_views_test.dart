@@ -2,7 +2,8 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart' show DatabaseConnection, driftRuntimeOptions;
 import 'package:drift/native.dart';
-import 'package:flutter/gestures.dart' show kSecondaryMouseButton;
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kSecondaryMouseButton;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -1024,16 +1025,24 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(ValueKey<String>('graph_node_${weekB.id}')), findsNothing);
 
-      // Drag dayA onto collapsed yearB -> reparents, auto-expands yearB, shows Undo.
+      // Drag dayA onto collapsed yearB using a REAL Windows mouse with small
+      // 3px incremental steps (regresses InteractiveViewer 2px mouse-slop hijack).
       final Offset dayStart = tester.getCenter(find.byKey(ValueKey<String>('graph_node_${dayA.id}')));
       final Offset yearBTarget = tester.getCenter(find.byKey(ValueKey<String>('graph_node_${yearB.id}')));
-      final TestGesture drag1 = await tester.startGesture(dayStart);
+      final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: dayStart);
       await tester.pump();
-      await drag1.moveTo(dayStart + const Offset(20, 0));
+      await mouse.down(dayStart);
       await tester.pump();
-      await drag1.moveTo(yearBTarget);
+      await mouse.moveTo(dayStart + const Offset(3, 0));
       await tester.pump();
-      await drag1.up();
+      await mouse.moveTo(dayStart + const Offset(6, 0));
+      await tester.pump();
+      await mouse.moveTo(dayStart + const Offset(12, 0));
+      await tester.pump();
+      await mouse.moveTo(yearBTarget);
+      await tester.pump();
+      await mouse.up();
       await tester.pumpAndSettle();
 
       expect((await env.taskRepo.getById(dayA.id))?.parentId, yearB.id);
@@ -1045,32 +1054,72 @@ void main() {
       await tester.pumpAndSettle();
       expect((await env.taskRepo.getById(dayA.id))?.parentId, monthA.id);
 
-      // Drag dayA up to the detach-to-root drop zone -> becomes standalone root.
+      // Drag dayA up to the detach-to-root drop zone with mouse -> standalone root.
       final Offset dayStart2 = tester.getCenter(find.byKey(ValueKey<String>('graph_node_${dayA.id}')));
-      final TestGesture drag2 = await tester.startGesture(dayStart2);
+      await mouse.moveTo(dayStart2);
       await tester.pump();
-      await drag2.moveTo(dayStart2 + const Offset(0, -24));
+      await mouse.down(dayStart2);
+      await tester.pump();
+      await mouse.moveTo(dayStart2 + const Offset(0, -4));
+      await tester.pump();
+      await mouse.moveTo(dayStart2 + const Offset(0, -14));
       await tester.pump();
       final Finder detachZone = find.byKey(const ValueKey<String>('tree_detach_root_drop_zone'));
       expect(detachZone, findsOneWidget);
-      await drag2.moveTo(tester.getCenter(detachZone));
+      await mouse.moveTo(tester.getCenter(detachZone));
       await tester.pump();
-      await drag2.up();
+      await mouse.up();
       await tester.pumpAndSettle();
       expect((await env.taskRepo.getById(dayA.id))?.parentId, isNull);
+
+      // Blank canvas mouse drag still pans the graph smoothly.
+      final Offset yearABeforePan = tester.getTopLeft(find.byKey(ValueKey<String>('graph_node_${yearA.id}')));
+      final Rect canvasRect = tester.getRect(find.byKey(const ValueKey<String>('tree_graph_canvas')));
+      final Offset blankPoint = Offset(canvasRect.right - 40, canvasRect.top + 40);
+      await mouse.moveTo(blankPoint);
+      await tester.pump();
+      await mouse.down(blankPoint);
+      await tester.pump();
+      await mouse.moveTo(blankPoint + const Offset(60, 40));
+      await tester.pump();
+      await mouse.up();
+      await tester.pumpAndSettle();
+      final Offset yearAAfterPan = tester.getTopLeft(find.byKey(ValueKey<String>('graph_node_${yearA.id}')));
+      expect(yearAAfterPan.dx, greaterThan(yearABeforePan.dx + 20));
 
       // Attempt illegal drag: monthA onto finer dayA -> rejected cleanly.
       final Offset monthStart = tester.getCenter(find.byKey(ValueKey<String>('graph_node_${monthA.id}')));
       final Offset dayTarget = tester.getCenter(find.byKey(ValueKey<String>('graph_node_${dayA.id}')));
-      final TestGesture drag3 = await tester.startGesture(monthStart);
+      await mouse.moveTo(monthStart);
       await tester.pump();
-      await drag3.moveTo(monthStart + const Offset(20, 0));
+      await mouse.down(monthStart);
       await tester.pump();
-      await drag3.moveTo(dayTarget);
+      await mouse.moveTo(monthStart + const Offset(12, 0));
       await tester.pump();
-      await drag3.up();
+      await mouse.moveTo(dayTarget);
+      await tester.pump();
+      await mouse.up();
       await tester.pumpAndSettle();
       expect((await env.taskRepo.getById(monthA.id))?.parentId, yearA.id);
+
+      // Switch to List View and verify mouse drag-to-reparent works there too.
+      await tester.tap(find.byKey(const ValueKey<String>('tree_mode_list')));
+      await tester.pumpAndSettle();
+      final Offset listDayStart = tester.getCenter(find.byKey(ValueKey<String>('overview_node_${dayA.id}')));
+      final Offset listWeekTarget = tester.getCenter(find.byKey(ValueKey<String>('overview_node_${weekB.id}')));
+      await mouse.moveTo(listDayStart);
+      await tester.pump();
+      await mouse.down(listDayStart);
+      await tester.pump();
+      await mouse.moveTo(listDayStart + const Offset(12, 0));
+      await tester.pump();
+      await mouse.moveTo(listWeekTarget);
+      await tester.pump();
+      await mouse.up();
+      await tester.pumpAndSettle();
+      expect((await env.taskRepo.getById(dayA.id))?.parentId, weekB.id);
+
+      await mouse.removePointer();
       expect(tester.takeException(), isNull);
     },
   );
