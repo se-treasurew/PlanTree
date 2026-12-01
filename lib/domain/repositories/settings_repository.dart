@@ -15,6 +15,8 @@ abstract class SettingsRepository {
 
   Future<AppSettings> setTimelineZoomPanEnabled(bool enabled);
 
+  Future<AppSettings> setTimelineDragLockThresholdPercent(int percent);
+
   Future<AppSettings> setLaunchAtStartupEnabled(bool enabled);
 
   Future<AppSettings> setWindowCloseBehavior(WindowCloseBehavior behavior);

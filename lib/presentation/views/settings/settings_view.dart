@@ -13,6 +13,7 @@ import '../../widgets/desktop_status_panel.dart';
 import '../../widgets/linear_surface_button.dart';
 import '../../widgets/task_action_dialogs.dart';
 import 'settings_section_card.dart';
+import 'settings_threshold_row.dart';
 
 /// Application settings workspace structured into three cohesive Linear cards:
 /// 1) 视图与日历  2) 桌面与后台  3) 本地备份与恢复.
@@ -39,11 +40,7 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
       await op();
     } catch (error) {
       if (mounted) {
-        showTaskActionFeedback(
-          context,
-          describeActionError(error),
-          isError: true,
-        );
+        showTaskActionFeedback(context, describeActionError(error), isError: true);
       }
     }
   }
@@ -61,11 +58,7 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
       }
     } catch (error) {
       if (mounted) {
-        showTaskActionFeedback(
-          context,
-          describeActionError(error),
-          isError: true,
-        );
+        showTaskActionFeedback(context, describeActionError(error), isError: true);
       }
     } finally {
       if (mounted) setState(() => _backupBusy = false);
@@ -192,6 +185,14 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
           value: settings.timelineZoomPanEnabled,
           onChanged: (bool next) =>
               _runSettingOp(() => controller.setTimelineZoomPanEnabled(next)),
+        ),
+        SettingsThresholdRow(
+          key: const ValueKey<String>('setting_timeline_drag_lock_threshold'),
+          valuePercent: settings.timelineDragLockThresholdPercent,
+          disabled: !settings.timelineZoomPanEnabled,
+          onCommitted: (int percent) => _runSettingOp(
+            () => controller.setTimelineDragLockThresholdPercent(percent),
+          ),
         ),
       ],
     );

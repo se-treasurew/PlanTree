@@ -83,6 +83,7 @@ class DesktopNoteSnapshot {
     required this.opacityPercent,
     this.viewMode = DesktopNoteViewMode.list,
     this.timelineZoomPanEnabled = true,
+    this.timelineDragLockThresholdPercent = 40,
   });
 
   static const DesktopNoteSnapshot empty = DesktopNoteSnapshot(
@@ -97,6 +98,7 @@ class DesktopNoteSnapshot {
     opacityPercent: 96,
     viewMode: DesktopNoteViewMode.list,
     timelineZoomPanEnabled: true,
+    timelineDragLockThresholdPercent: 40,
   );
 
   final String todayKey;
@@ -110,6 +112,7 @@ class DesktopNoteSnapshot {
   final int opacityPercent;
   final DesktopNoteViewMode viewMode;
   final bool timelineZoomPanEnabled;
+  final int timelineDragLockThresholdPercent;
 
   /// Effective `YYYY-MM-DD` date currently displayed in the note.
   String get effectiveDateKey =>
@@ -144,6 +147,7 @@ class DesktopNoteSnapshot {
       'opacityPercent': opacityPercent,
       'viewMode': viewMode.wireValue,
       'timelineZoomPanEnabled': timelineZoomPanEnabled,
+      'timelineDragLockThresholdPercent': timelineDragLockThresholdPercent,
     };
   }
 
@@ -170,6 +174,9 @@ class DesktopNoteSnapshot {
       viewMode: DesktopNoteViewMode.fromWireValue(raw['viewMode'] as String?),
       timelineZoomPanEnabled:
           (raw['timelineZoomPanEnabled'] as bool?) ?? true,
+      timelineDragLockThresholdPercent:
+          ((raw['timelineDragLockThresholdPercent'] as num?)?.toInt() ?? 40)
+              .clamp(0, 100),
     );
   }
 }

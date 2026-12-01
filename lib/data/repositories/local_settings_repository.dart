@@ -60,6 +60,21 @@ class LocalSettingsRepository implements SettingsRepository {
   }
 
   @override
+  Future<AppSettings> setTimelineDragLockThresholdPercent(int percent) async {
+    if (percent < AppSettings.minTimelineDragLockThresholdPercent ||
+        percent > AppSettings.maxTimelineDragLockThresholdPercent) {
+      throw const DomainValidationException('低缩放防误拖阈值必须在 0%–100% 之间');
+    }
+    return _db.transaction(() async {
+      await _upsertInt(
+        AppSettings.keyTimelineDragLockThresholdPercent,
+        percent,
+      );
+      return getSettings();
+    });
+  }
+
+  @override
   Future<AppSettings> setLaunchAtStartupEnabled(bool enabled) {
     return _db.transaction(() async {
       await _upsertBool(AppSettings.keyLaunchAtStartupEnabled, enabled);
@@ -107,50 +122,70 @@ class LocalSettingsRepository implements SettingsRepository {
   }
 
   Future<void> _upsertBool(String key, bool value) {
+    return _upsertInt(key, value ? 1 : 0);
+  }
+
+  Future<void> _upsertInt(String key, int value) {
     return _db.into(_db.appSettingsEntries).insert(
           AppSettingsEntriesCompanion.insert(
             key: key,
-            value: value ? 1 : 0,
+            value: value,
           ),
           mode: InsertMode.insertOrReplace,
         );
   }
 
   AppSettings _mapRowsToSettings(List<AppSettingRow> rows) {
-    final Map<String, bool> map = <String, bool>{
-      for (final AppSettingRow row in rows) row.key: row.value == 1,
+    final Map<String, int> rawValues = <String, int>{
+      for (final AppSettingRow row in rows) row.key: row.value,
     };
+    bool? readBool(String key) {
+      final int? raw = rawValues[key];
+      return raw == null ? null : raw == 1;
+    }
 
     final WindowCloseBehavior closeBehavior = switch ((
-      map[AppSettings.keyAskBeforeClose],
-      map[AppSettings.keyCloseToTray],
+      readBool(AppSettings.keyAskBeforeClose),
+      readBool(AppSettings.keyCloseToTray),
     )) {
       (false, true) => WindowCloseBehavior.hideToTray,
       (false, false) => WindowCloseBehavior.exit,
       _ => AppSettings.defaults.windowCloseBehavior,
     };
 
+    final int thresholdPercent =
+        (rawValues[AppSettings.keyTimelineDragLockThresholdPercent] ??
+                AppSettings.defaultTimelineDragLockThresholdPercent)
+            .clamp(
+      AppSettings.minTimelineDragLockThresholdPercent,
+      AppSettings.maxTimelineDragLockThresholdPercent,
+    );
+
     return AppSettings(
-      dayViewEnabled: map[AppSettings.keyDayViewEnabled] ??
+      dayViewEnabled: readBool(AppSettings.keyDayViewEnabled) ??
           AppSettings.defaults.dayViewEnabled,
-      weekViewEnabled: map[AppSettings.keyWeekViewEnabled] ??
+      weekViewEnabled: readBool(AppSettings.keyWeekViewEnabled) ??
           AppSettings.defaults.weekViewEnabled,
-      monthViewEnabled: map[AppSettings.keyMonthViewEnabled] ??
+      monthViewEnabled: readBool(AppSettings.keyMonthViewEnabled) ??
           AppSettings.defaults.monthViewEnabled,
-      yearViewEnabled: map[AppSettings.keyYearViewEnabled] ??
+      yearViewEnabled: readBool(AppSettings.keyYearViewEnabled) ??
           AppSettings.defaults.yearViewEnabled,
-      dayTimelineEnabled: map[AppSettings.keyDayTimelineEnabled] ??
+      dayTimelineEnabled: readBool(AppSettings.keyDayTimelineEnabled) ??
           AppSettings.defaults.dayTimelineEnabled,
-      timelineZoomPanEnabled: map[AppSettings.keyTimelineZoomPanEnabled] ??
-          AppSettings.defaults.timelineZoomPanEnabled,
-      launchAtStartupEnabled: map[AppSettings.keyLaunchAtStartupEnabled] ??
-          AppSettings.defaults.launchAtStartupEnabled,
+      timelineZoomPanEnabled:
+          readBool(AppSettings.keyTimelineZoomPanEnabled) ??
+              AppSettings.defaults.timelineZoomPanEnabled,
+      timelineDragLockThresholdPercent: thresholdPercent,
+      launchAtStartupEnabled:
+          readBool(AppSettings.keyLaunchAtStartupEnabled) ??
+              AppSettings.defaults.launchAtStartupEnabled,
       windowCloseBehavior: closeBehavior,
-      desktopNoteEnabled: map[AppSettings.keyDesktopNoteEnabled] ??
+      desktopNoteEnabled: readBool(AppSettings.keyDesktopNoteEnabled) ??
           AppSettings.defaults.desktopNoteEnabled,
-      desktopNoteAlwaysOnTop: map[AppSettings.keyDesktopNoteAlwaysOnTop] ??
-          AppSettings.defaults.desktopNoteAlwaysOnTop,
-      desktopNoteLocked: map[AppSettings.keyDesktopNoteLocked] ??
+      desktopNoteAlwaysOnTop:
+          readBool(AppSettings.keyDesktopNoteAlwaysOnTop) ??
+              AppSettings.defaults.desktopNoteAlwaysOnTop,
+      desktopNoteLocked: readBool(AppSettings.keyDesktopNoteLocked) ??
           AppSettings.defaults.desktopNoteLocked,
     );
   }

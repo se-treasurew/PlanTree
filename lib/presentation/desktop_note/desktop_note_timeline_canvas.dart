@@ -1,4 +1,3 @@
-import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_tokens.dart';
@@ -6,6 +5,7 @@ import '../../domain/models/desktop_note_snapshot.dart';
 import '../../domain/services/timeline_layout_service.dart';
 import '../views/day/timeline_overlays.dart';
 import '../widgets/threshold_draggable.dart';
+import '../widgets/timeline_slot_selection_surface.dart';
 import 'desktop_note_timeline_block.dart';
 import 'desktop_note_timeline_grid.dart';
 
@@ -27,7 +27,7 @@ class DesktopNoteTimelineStack extends StatelessWidget {
     required this.onToggleDone, required this.onUnscheduleTask, required this.onOpenInMainPanel,
     required this.onDeferNext, required this.onCancelTask, required this.onDeleteTask,
     required this.onResizePreview, required this.onScheduleTask,
-    this.isOverviewZoom = false, this.dragCancelController,
+    this.isDragLocked = false, this.isDenseHeight = false, this.dragCancelController,
     this.onDragStarted, this.onDragEnded, this.shouldSuppressContextMenu,
   });
 
@@ -37,7 +37,7 @@ class DesktopNoteTimelineStack extends StatelessWidget {
   final List<TimelinePositionedItem<DesktopNoteTaskEntry>> blocks;
   final TimelineSlotRange? previewRange, hoverRange, resizePreviewRange;
   final String? resizingTaskId;
-  final bool isViewingToday, isOverviewZoom;
+  final bool isViewingToday, isDragLocked, isDenseHeight;
   final DateTime localNow;
   final ValueChanged<TimelineSlotRange?> onHoverRangeChanged, onDragPreviewChanged;
   final ValueChanged<TimelineSlotRange> onSlotSelected;
@@ -122,7 +122,7 @@ class DesktopNoteTimelineStack extends StatelessWidget {
         : TimelineSlotRange(startMinute: block.startMinute, endMinute: block.endMinute);
     const double gap = 3.0;
     final double colW = (trackWidth - (gap * (block.columnCount - 1))) / block.columnCount;
-    final double minH = isOverviewZoom ? 5.0 : 16.0;
+    final double minH = isDenseHeight ? 5.0 : 16.0;
     final double blockH = (range.durationMinutes * pixelsPerMinute).clamp(minH, 1440.0 * pixelsPerMinute);
     return Positioned(
       key: ValueKey<String>('note_timeline_block_${task.id}'),
@@ -132,7 +132,7 @@ class DesktopNoteTimelineStack extends StatelessWidget {
       height: blockH,
       child: DesktopNoteTimelineBlock(
         task: task, displayRange: range, blockHeight: blockH, pixelsPerMinute: pixelsPerMinute,
-        layoutService: layoutService, allowDirectDrag: !isOverviewZoom, allowEdgeResize: !isOverviewZoom,
+        layoutService: layoutService, allowDirectDrag: !isDragLocked, allowEdgeResize: !isDragLocked,
         dragCancelController: dragCancelController, onDragStarted: onDragStarted, onDragEnded: onDragEnded,
         shouldSuppressContextMenu: shouldSuppressContextMenu,
         onToggleDone: () => onToggleDone(task), onUnschedule: () => onUnscheduleTask(task.id),
@@ -166,67 +166,63 @@ class DesktopNoteTimelineCanvas extends StatefulWidget {
 }
 
 class _DesktopNoteTimelineCanvasState extends State<DesktopNoteTimelineCanvas> {
-  int? _anchorMinute;
-  TimelineSlotRange? _preview;
+  bool _isDragging = false;
   TimelineSlotRange? _lastHover;
 
   double _rawMin(double localDy) =>
       widget.layoutService.minuteFromOffsetY(localDy - kNoteTimelineVPadding, pixelsPerMinute: widget.pixelsPerMinute);
 
+  TimelineSlotRange _dragRange(double anchorY, double currentY) {
+    final double rawAnchor = _rawMin(anchorY);
+    final double rawCurrent = _rawMin(currentY);
+    final int anchor = rawCurrent >= rawAnchor
+        ? widget.layoutService.snapFloorMinute(rawAnchor)
+        : widget.layoutService.snapMinute(rawAnchor);
+    return widget.layoutService.computeDragCreateRange(
+      anchorMinute: anchor,
+      currentMinute: widget.layoutService.snapMinute(rawCurrent),
+    );
+  }
+
   void _clearDrag() {
-    _anchorMinute = null;
-    _preview = null;
+    _isDragging = false;
     widget.onDragPreviewChanged(null);
   }
 
   @override
   Widget build(BuildContext context) {
-    return MouseRegion(
+    return TimelineSlotSelectionSurface(
+      key: const ValueKey<String>('note_timeline_blank_canvas'),
       cursor: SystemMouseCursors.click,
-      onHover: (PointerHoverEvent e) {
-        if (_anchorMinute != null) return;
-        final int snapped = widget.layoutService.snapFloorMinute(_rawMin(e.localPosition.dy));
+      onHoverLocalY: (double dy) {
+        if (_isDragging) return;
+        final int snapped = widget.layoutService.snapFloorMinute(_rawMin(dy));
         final TimelineSlotRange next = widget.layoutService.computeDropSchedule(snappedStartMinute: snapped);
         if (_lastHover != next) {
           _lastHover = next;
           widget.onHoverRangeChanged(next);
         }
       },
-      onExit: (_) {
+      onHoverExit: () {
         if (_lastHover != null) {
           _lastHover = null;
           widget.onHoverRangeChanged(null);
         }
       },
-      child: GestureDetector(
-        key: const ValueKey<String>('note_timeline_blank_canvas'),
-        behavior: HitTestBehavior.translucent,
-        onTapUp: (TapUpDetails d) {
-          final int snapped = widget.layoutService.snapFloorMinute(_rawMin(d.localPosition.dy));
-          widget.onSlotSelected(widget.layoutService.computeDropSchedule(snappedStartMinute: snapped));
-        },
-        onVerticalDragStart: (DragStartDetails d) {
-          final int anchor = widget.layoutService.snapFloorMinute(_rawMin(d.localPosition.dy));
-          _anchorMinute = anchor;
-          _preview = widget.layoutService.computeDragCreateRange(
-            anchorMinute: anchor, currentMinute: anchor + TimelineLayoutService.minDurationMinutes,
-          );
-          widget.onDragPreviewChanged(_preview);
-        },
-        onVerticalDragUpdate: (DragUpdateDetails d) {
-          if (_anchorMinute == null) return;
-          _preview = widget.layoutService.computeDragCreateRange(
-            anchorMinute: _anchorMinute!, currentMinute: widget.layoutService.snapMinute(_rawMin(d.localPosition.dy)),
-          );
-          widget.onDragPreviewChanged(_preview);
-        },
-        onVerticalDragEnd: (_) {
-          final TimelineSlotRange? created = _preview;
-          _clearDrag();
-          if (created != null) widget.onSlotSelected(created);
-        },
-        onVerticalDragCancel: _clearDrag,
-      ),
+      onBlankTap: (double dy) {
+        final int snapped = widget.layoutService.snapFloorMinute(_rawMin(dy));
+        widget.onSlotSelected(widget.layoutService.computeDropSchedule(snappedStartMinute: snapped));
+      },
+      onDragSelectUpdate: (double anchorY, double currentY) {
+        _isDragging = true;
+        widget.onDragPreviewChanged(_dragRange(anchorY, currentY));
+      },
+      onDragSelectEnd: (double anchorY, double endY) {
+        final TimelineSlotRange created = _dragRange(anchorY, endY);
+        _clearDrag();
+        widget.onSlotSelected(created);
+      },
+      onDragSelectCancel: _clearDrag,
     );
   }
 }

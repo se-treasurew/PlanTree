@@ -15,6 +15,8 @@ class AppSettings {
     this.yearViewEnabled = true,
     this.dayTimelineEnabled = true,
     this.timelineZoomPanEnabled = true,
+    this.timelineDragLockThresholdPercent =
+        defaultTimelineDragLockThresholdPercent,
     this.launchAtStartupEnabled = false,
     this.windowCloseBehavior = WindowCloseBehavior.ask,
     this.desktopNoteEnabled = false,
@@ -24,12 +26,18 @@ class AppSettings {
 
   static const AppSettings defaults = AppSettings();
 
+  static const int defaultTimelineDragLockThresholdPercent = 40;
+  static const int minTimelineDragLockThresholdPercent = 0;
+  static const int maxTimelineDragLockThresholdPercent = 100;
+
   static const String keyDayViewEnabled = 'day_view_enabled';
   static const String keyWeekViewEnabled = 'week_view_enabled';
   static const String keyMonthViewEnabled = 'month_view_enabled';
   static const String keyYearViewEnabled = 'year_view_enabled';
   static const String keyDayTimelineEnabled = 'day_timeline_enabled';
   static const String keyTimelineZoomPanEnabled = 'timeline_zoom_pan_enabled';
+  static const String keyTimelineDragLockThresholdPercent =
+      'timeline_drag_lock_threshold_percent';
   static const String keyLaunchAtStartupEnabled = 'launch_at_startup_enabled';
   static const String keyAskBeforeClose = 'ask_before_close';
   static const String keyCloseToTray = 'close_to_tray';
@@ -43,6 +51,7 @@ class AppSettings {
   final bool yearViewEnabled;
   final bool dayTimelineEnabled;
   final bool timelineZoomPanEnabled;
+  final int timelineDragLockThresholdPercent;
   final bool launchAtStartupEnabled;
   final WindowCloseBehavior windowCloseBehavior;
   final bool desktopNoteEnabled;
@@ -123,6 +132,7 @@ class AppSettings {
     bool? yearViewEnabled,
     bool? dayTimelineEnabled,
     bool? timelineZoomPanEnabled,
+    int? timelineDragLockThresholdPercent,
     bool? launchAtStartupEnabled,
     WindowCloseBehavior? windowCloseBehavior,
     bool? desktopNoteEnabled,
@@ -137,6 +147,8 @@ class AppSettings {
       dayTimelineEnabled: dayTimelineEnabled ?? this.dayTimelineEnabled,
       timelineZoomPanEnabled:
           timelineZoomPanEnabled ?? this.timelineZoomPanEnabled,
+      timelineDragLockThresholdPercent: timelineDragLockThresholdPercent ??
+          this.timelineDragLockThresholdPercent,
       launchAtStartupEnabled:
           launchAtStartupEnabled ?? this.launchAtStartupEnabled,
       windowCloseBehavior: windowCloseBehavior ?? this.windowCloseBehavior,
@@ -157,6 +169,8 @@ class AppSettings {
             yearViewEnabled == other.yearViewEnabled &&
             dayTimelineEnabled == other.dayTimelineEnabled &&
             timelineZoomPanEnabled == other.timelineZoomPanEnabled &&
+            timelineDragLockThresholdPercent ==
+                other.timelineDragLockThresholdPercent &&
             launchAtStartupEnabled == other.launchAtStartupEnabled &&
             windowCloseBehavior == other.windowCloseBehavior &&
             desktopNoteEnabled == other.desktopNoteEnabled &&
@@ -172,6 +186,7 @@ class AppSettings {
         yearViewEnabled,
         dayTimelineEnabled,
         timelineZoomPanEnabled,
+        timelineDragLockThresholdPercent,
         launchAtStartupEnabled,
         windowCloseBehavior,
         desktopNoteEnabled,

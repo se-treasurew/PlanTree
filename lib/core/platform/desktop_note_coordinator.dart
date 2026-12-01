@@ -101,7 +101,10 @@ class DesktopNoteCoordinator {
                 next.desktopNoteAlwaysOnTop !=
                     _settings.desktopNoteAlwaysOnTop ||
                 next.desktopNoteLocked != _settings.desktopNoteLocked ||
-                next.timelineZoomPanEnabled != _settings.timelineZoomPanEnabled;
+                next.timelineZoomPanEnabled !=
+                    _settings.timelineZoomPanEnabled ||
+                next.timelineDragLockThresholdPercent !=
+                    _settings.timelineDragLockThresholdPercent;
         _settings = next;
         if (styleOrVisibilityChanged) {
           unawaited(
@@ -235,6 +238,8 @@ class DesktopNoteCoordinator {
       opacityPercent: _windowState.opacityPercent,
       viewMode: _windowState.viewMode,
       timelineZoomPanEnabled: _settings.timelineZoomPanEnabled,
+      timelineDragLockThresholdPercent:
+          _settings.timelineDragLockThresholdPercent,
     );
   }
 

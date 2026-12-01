@@ -96,6 +96,30 @@ void main() {
     await tester.tap(noteToggle);
     await tester.pumpAndSettle();
     expect((await repository.getSettings()).desktopNoteEnabled, isTrue);
+
+    // Adjust timeline drag-lock threshold (default 40% -> +5% -> 45%, -5% -> 40%)
+    final Finder thresholdInc = find.byKey(
+      const ValueKey<String>('setting_threshold_inc'),
+    );
+    await tester.ensureVisible(thresholdInc);
+    expect(find.text('40%'), findsOneWidget);
+    await tester.tap(thresholdInc);
+    await tester.pumpAndSettle();
+    expect((await repository.getSettings()).timelineDragLockThresholdPercent, 45);
+    expect(find.text('45%'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey<String>('setting_threshold_dec')));
+    await tester.pumpAndSettle();
+    expect((await repository.getSettings()).timelineDragLockThresholdPercent, 40);
+
+    // Turning off zoom/pan disables the threshold control cleanly
+    final Finder zoomToggle = find.byKey(
+      const ValueKey<String>('setting_toggle_timeline_zoom_pan'),
+    );
+    await tester.ensureVisible(zoomToggle);
+    await tester.tap(zoomToggle);
+    await tester.pumpAndSettle();
+    expect(find.text('需先开启上方「时间轴滚轮缩放与右键拖拽」'), findsOneWidget);
   });
 
   testWidgets(

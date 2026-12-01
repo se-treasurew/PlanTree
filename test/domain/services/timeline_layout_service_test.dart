@@ -295,6 +295,16 @@ void main() {
       expect(service.isOverviewZoom(0.40, defaultPpm: 1.0), isFalse);
       expect(service.isOverviewZoom(0.16, defaultPpm: 0.8), isTrue);
       expect(service.isOverviewZoom(0.32, defaultPpm: 0.8), isFalse);
+
+      // Configurable 0-100% threshold semantics
+      expect(service.isOverviewZoom(0.20, defaultPpm: 1.0, lockThresholdPercent: 0), isFalse);
+      expect(service.isOverviewZoom(0.16, defaultPpm: 0.8, lockThresholdPercent: 0), isFalse);
+      expect(service.isOverviewZoom(0.70, defaultPpm: 1.0, lockThresholdPercent: 75), isTrue);
+      expect(service.isOverviewZoom(0.75, defaultPpm: 1.0, lockThresholdPercent: 75), isFalse);
+      expect(service.isOverviewZoom(0.87, defaultPpm: 1.0, lockThresholdPercent: 100), isTrue);
+      expect(service.isOverviewZoom(1.00, defaultPpm: 1.0, lockThresholdPercent: 100), isFalse);
+      expect(service.isOverviewZoom(0.79, defaultPpm: 0.8, lockThresholdPercent: 100), isTrue);
+      expect(service.isOverviewZoom(0.80, defaultPpm: 0.8, lockThresholdPercent: 100), isFalse);
     });
   });
 }

@@ -191,6 +191,12 @@ class SettingsActionsController {
         .setTimelineZoomPanEnabled(enabled);
   }
 
+  Future<AppSettings> setTimelineDragLockThresholdPercent(int percent) {
+    return _ref
+        .read(settingsRepositoryProvider)
+        .setTimelineDragLockThresholdPercent(percent);
+  }
+
   Future<AppSettings> setWindowCloseBehavior(WindowCloseBehavior behavior) {
     return _ref
         .read(settingsRepositoryProvider)

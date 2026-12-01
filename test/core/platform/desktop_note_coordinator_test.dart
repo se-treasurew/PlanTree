@@ -130,6 +130,7 @@ void main() {
       locked: true,
       opacityPercent: 92,
       viewMode: DesktopNoteViewMode.split,
+      timelineDragLockThresholdPercent: 65,
     );
 
     final DesktopNoteSnapshot decoded =
@@ -138,6 +139,7 @@ void main() {
     expect(decoded.selectedDateKey, '2026-12-01');
     expect(decoded.isViewingToday, isFalse);
     expect(decoded.viewMode, DesktopNoteViewMode.split);
+    expect(decoded.timelineDragLockThresholdPercent, 65);
     expect(decoded.dateLabel, '12月1日');
     expect(decoded.weekdayLabel, '周二');
     expect(decoded.overdueCount, 2);
@@ -484,6 +486,11 @@ void main() {
       });
       expect(noteService.pushedSnapshots.last.viewMode, DesktopNoteViewMode.list);
       expect(noteService.resizedWidths, <int>[600]);
+
+      // Updating timelineDragLockThresholdPercent pushes live snapshot to note.
+      await settings.setTimelineDragLockThresholdPercent(80);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(noteService.pushedSnapshots.last.timelineDragLockThresholdPercent, 80);
     },
   );
 

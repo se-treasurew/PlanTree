@@ -196,6 +196,12 @@ final dayTimelineZoomPanEnabledProvider = Provider<bool>((Ref ref) {
   return settings.timelineZoomPanEnabled;
 });
 
+final dayTimelineDragLockThresholdProvider = Provider<int>((Ref ref) {
+  final AppSettings settings =
+      ref.watch(appSettingsStreamProvider).value ?? AppSettings.defaults;
+  return settings.timelineDragLockThresholdPercent;
+});
+
 final selectedDayUnscheduledTasksProvider = Provider<List<TaskItem>>((Ref ref) {
   final List<TaskItem> all =
       ref.watch(selectedDayTasksProvider).value ?? const <TaskItem>[];

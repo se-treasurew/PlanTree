@@ -18,11 +18,12 @@ class DesktopNoteTimeline extends StatefulWidget {
     required this.onScheduleTask, required this.onCreateScheduledTask, required this.onUnscheduleTask,
     required this.onToggleDone, required this.onOpenInMainPanel, required this.onDeferNext,
     required this.onCancelTask, required this.onDeleteTask,
-    this.zoomPanEnabled = true, this.localClock,
+    this.zoomPanEnabled = true, this.dragLockThresholdPercent = TimelineLayoutService.defaultDragLockThresholdPercent, this.localClock,
   });
 
   final String selectedDateKey;
   final bool isViewingToday, zoomPanEnabled;
+  final int dragLockThresholdPercent;
   final List<DesktopNoteTaskEntry> scheduledTasks;
   final void Function(String taskId, int startMinute, int endMinute) onScheduleTask;
   final void Function(String title, int startMinute, int endMinute) onCreateScheduledTask;
@@ -67,8 +68,7 @@ class _DesktopNoteTimelineState extends State<DesktopNoteTimeline> {
   void _jumpToOffset(double offset) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _scrollController.hasClients) {
-        final double max = _scrollController.position.maxScrollExtent;
-        _scrollController.jumpTo(offset.clamp(0.0, max));
+        _scrollController.jumpTo(offset.clamp(0.0, _scrollController.position.maxScrollExtent));
       }
     });
   }
@@ -78,9 +78,7 @@ class _DesktopNoteTimelineState extends State<DesktopNoteTimeline> {
     super.initState();
     _localNow = _now();
     _scrollController = ScrollController(initialScrollOffset: _preferredScrollOffset());
-    _clockTimer = Timer.periodic(const Duration(minutes: 1), (_) {
-      if (mounted) setState(() => _localNow = _now());
-    });
+    _clockTimer = Timer.periodic(const Duration(minutes: 1), (_) { if (mounted) setState(() => _localNow = _now()); });
   }
 
   @override
@@ -159,7 +157,8 @@ class _DesktopNoteTimelineState extends State<DesktopNoteTimeline> {
     final List<TimelinePositionedItem<DesktopNoteTaskEntry>> blocks = _layout.layoutNoteBlocks(widget.scheduledTasks);
     final double totalHeight = (1440 * _pixelsPerMinute) + (kNoteTimelineVPadding * 2);
     final int scalePercent = (_pixelsPerMinute / kNoteTimelineDefaultPpm * 100).round();
-    final bool isOverview = _layout.isOverviewZoom(_pixelsPerMinute, defaultPpm: kNoteTimelineDefaultPpm);
+    final bool isDragLocked = _layout.isOverviewZoom(_pixelsPerMinute, defaultPpm: kNoteTimelineDefaultPpm, lockThresholdPercent: widget.dragLockThresholdPercent);
+    final bool isDense = _pixelsPerMinute < (kNoteTimelineDefaultPpm * TimelineLayoutService.overviewZoomRatioThreshold);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -210,7 +209,7 @@ class _DesktopNoteTimelineState extends State<DesktopNoteTimeline> {
                             pixelsPerMinute: _pixelsPerMinute, layoutService: _layout, blocks: blocks,
                             previewRange: preview, hoverRange: _hoverRange, resizingTaskId: _resizingTaskId,
                             resizePreviewRange: _resizePreviewRange, isViewingToday: widget.isViewingToday,
-                            localNow: _localNow, isOverviewZoom: isOverview, dragCancelController: _dragCancel,
+                            localNow: _localNow, isDragLocked: isDragLocked, isDenseHeight: isDense, dragCancelController: _dragCancel,
                             onDragStarted: _watchDragCancel, onDragEnded: _dragCancel.endDrag,
                             shouldSuppressContextMenu: _rightDragGuard.consumeSuppressed,
                             onHoverRangeChanged: (TimelineSlotRange? r) => setState(() => _hoverRange = r),

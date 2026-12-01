@@ -11,17 +11,19 @@ class TimelinePaneHeader extends StatelessWidget {
     super.key,
     this.zoomPanEnabled = true,
     this.isOverviewZoom = false,
+    this.dragLockThresholdPercent = 40,
   });
 
   final bool zoomPanEnabled;
   final bool isOverviewZoom;
+  final int dragLockThresholdPercent;
 
   @override
   Widget build(BuildContext context) {
     final AppTokens tokens = context.tokens;
     final TextTheme textTheme = Theme.of(context).textTheme;
     final String hint = isOverviewZoom
-        ? '全览缩放 · 放大至 ≥40% 可拖动改期'
+        ? '全览缩放 · 放大至 ≥$dragLockThresholdPercent% 可拖动改期'
         : (zoomPanEnabled
             ? '滚轮缩放 · 右键拖拽 · Esc 取消拖移'
             : '拖入排期(30m) · 单击/框选新建');

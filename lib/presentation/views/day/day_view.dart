@@ -36,6 +36,8 @@ class DayView extends ConsumerWidget {
     final bool timelineEnabled = ref.watch(dayTimelineEnabledProvider);
     final bool timelineZoomPanEnabled =
         ref.watch(dayTimelineZoomPanEnabledProvider);
+    final int timelineDragLockThreshold =
+        ref.watch(dayTimelineDragLockThresholdProvider);
     final List<UpperReferenceSection> upperSections =
         ref.watch(dayUpperReferenceSectionsProvider);
     final List<TaskItem> allDayTasks =
@@ -205,6 +207,7 @@ class DayView extends ConsumerWidget {
                     isToday: selectedDate == today,
                     localNow: localNow,
                     zoomPanEnabled: timelineZoomPanEnabled,
+                    dragLockThresholdPercent: timelineDragLockThreshold,
                     onScheduleTask: (TaskItem task, int start, int end) =>
                         workflow.scheduleTaskWithUndo(task, start, end),
                     onCreateScheduledSlot: (int start, int end) =>

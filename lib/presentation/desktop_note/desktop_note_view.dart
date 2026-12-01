@@ -225,6 +225,7 @@ class _DesktopNoteViewState extends State<DesktopNoteView> {
       isViewingToday: widget.snapshot.isViewingToday,
       scheduledTasks: scheduled,
       zoomPanEnabled: widget.snapshot.timelineZoomPanEnabled,
+      dragLockThresholdPercent: widget.snapshot.timelineDragLockThresholdPercent,
       onScheduleTask: widget.onScheduleTask,
       onCreateScheduledTask: widget.onCreateScheduledTask,
       onUnscheduleTask: widget.onUnscheduleTask,

@@ -386,6 +386,33 @@ void main() {
       await tester.pump();
       expect(find.text('100%'), findsOneWidget);
       expect(find.byKey(const ValueKey<String>('note_tl_resize_bottom_t_sched')), findsOneWidget);
+
+      // Fast single-frame drag (72px at 0.8 px/min = 90 minutes, NOT 30m)
+      final Rect blockRect = tester.getRect(
+        find.byKey(const ValueKey<String>('note_timeline_block_t_sched')),
+      );
+      final Offset dragStart = Offset(blockRect.center.dx, blockRect.bottom + 24);
+      final TestGesture fastDrag = await tester.startGesture(dragStart);
+      await tester.pump();
+      await fastDrag.moveBy(const Offset(0, 72));
+      await tester.pump();
+      await fastDrag.up();
+      await tester.pump();
+
+      expect(find.byKey(const ValueKey<String>('note_timeline_create_input')), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('note_timeline_create_input')),
+        '便笺快速框选',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+
+      final String createdEvt = events.lastWhere(
+        (String e) => e.startsWith('createSched:便笺快速框选:'),
+      );
+      final List<String> parts = createdEvt.split(':').last.split('-');
+      final int createdDuration = int.parse(parts[1]) - int.parse(parts[0]);
+      expect(createdDuration, 90);
     },
   );
 }

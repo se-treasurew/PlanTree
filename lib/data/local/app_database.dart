@@ -13,12 +13,36 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.defaults() : super(driftDatabase(name: 'plantree'));
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
         onCreate: (Migrator migrator) async {
           await migrator.createAll();
+        },
+        onUpgrade: (Migrator migrator, int from, int to) async {
+          if (from < 2) {
+            // Schema v1 enforced `CHECK (value IN (0, 1))` on `app_settings`.
+            // Rebuild only `app_settings` to relax the constraint to
+            // `CHECK (value >= 0)` while preserving every existing row intact.
+            await transaction(() async {
+              await customStatement(
+                'CREATE TABLE app_settings_v2 ('
+                'key TEXT NOT NULL PRIMARY KEY, '
+                'value INTEGER NOT NULL, '
+                'CHECK (value >= 0)'
+                ')',
+              );
+              await customStatement(
+                'INSERT INTO app_settings_v2 (key, value) '
+                'SELECT key, value FROM app_settings',
+              );
+              await customStatement('DROP TABLE app_settings');
+              await customStatement(
+                'ALTER TABLE app_settings_v2 RENAME TO app_settings',
+              );
+            });
+          }
         },
         beforeOpen: (OpeningDetails details) async {
           await customStatement('PRAGMA foreign_keys = ON');
