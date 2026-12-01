@@ -368,6 +368,9 @@ class _DayTimelinePaneState extends State<DayTimelinePane> {
                                       ),
                                     ),
                                     Positioned(
+                                      key: const ValueKey<String>(
+                                        'day_timeline_canvas_slot',
+                                      ),
                                       left: DayTimelinePane.labelWidth,
                                       right: DayTimelinePane.rightPadding,
                                       top: 0,

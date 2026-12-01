@@ -61,6 +61,7 @@ class DesktopNoteTimelineStack extends StatelessWidget {
       child: Stack(
         children: <Widget>[
           Positioned.fill(
+            key: const ValueKey<String>('note_timeline_grid'),
             child: CustomPaint(
               painter: DesktopNoteTimelineGridPainter(
                 tokens: tokens,
@@ -72,16 +73,8 @@ class DesktopNoteTimelineStack extends StatelessWidget {
               ),
             ),
           ),
-          if (hoverRange != null && previewRange == null)
-            DesktopNoteHoverSlotOverlay(
-              range: hoverRange!,
-              trackWidth: trackWidth,
-              labelWidth: kNoteTimelineLabelWidth,
-              verticalPadding: kNoteTimelineVPadding,
-              pixelsPerMinute: pixelsPerMinute,
-              layoutService: layoutService,
-            ),
           Positioned(
+            key: const ValueKey<String>('note_timeline_canvas_slot'),
             left: kNoteTimelineLabelWidth, right: kNoteTimelineRPadding, top: 0, bottom: 0,
             child: DesktopNoteTimelineCanvas(
               pixelsPerMinute: pixelsPerMinute,
@@ -91,8 +84,19 @@ class DesktopNoteTimelineStack extends StatelessWidget {
               onSlotSelected: onSlotSelected,
             ),
           ),
+          if (hoverRange != null && previewRange == null)
+            DesktopNoteHoverSlotOverlay(
+              key: const ValueKey<String>('note_timeline_hover_overlay'),
+              range: hoverRange!,
+              trackWidth: trackWidth,
+              labelWidth: kNoteTimelineLabelWidth,
+              verticalPadding: kNoteTimelineVPadding,
+              pixelsPerMinute: pixelsPerMinute,
+              layoutService: layoutService,
+            ),
           if (previewRange != null)
             TimelineRangePreviewOverlay(
+              key: const ValueKey<String>('note_timeline_preview_overlay'),
               range: previewRange!,
               trackWidth: trackWidth,
               labelWidth: kNoteTimelineLabelWidth,
@@ -103,6 +107,7 @@ class DesktopNoteTimelineStack extends StatelessWidget {
           for (final TimelinePositionedItem<DesktopNoteTaskEntry> b in blocks) _buildBlock(b),
           if (isViewingToday)
             DesktopNoteCurrentTimeLine(
+              key: const ValueKey<String>('note_timeline_now_line'),
               localNow: localNow,
               labelWidth: kNoteTimelineLabelWidth,
               rightPadding: kNoteTimelineRPadding,
@@ -167,7 +172,6 @@ class DesktopNoteTimelineCanvas extends StatefulWidget {
 
 class _DesktopNoteTimelineCanvasState extends State<DesktopNoteTimelineCanvas> {
   bool _isDragging = false;
-  TimelineSlotRange? _lastHover;
 
   double _rawMin(double localDy) =>
       widget.layoutService.minuteFromOffsetY(localDy - kNoteTimelineVPadding, pixelsPerMinute: widget.pixelsPerMinute);
@@ -197,18 +201,9 @@ class _DesktopNoteTimelineCanvasState extends State<DesktopNoteTimelineCanvas> {
       onHoverLocalY: (double dy) {
         if (_isDragging) return;
         final int snapped = widget.layoutService.snapFloorMinute(_rawMin(dy));
-        final TimelineSlotRange next = widget.layoutService.computeDropSchedule(snappedStartMinute: snapped);
-        if (_lastHover != next) {
-          _lastHover = next;
-          widget.onHoverRangeChanged(next);
-        }
+        widget.onHoverRangeChanged(widget.layoutService.computeDropSchedule(snappedStartMinute: snapped));
       },
-      onHoverExit: () {
-        if (_lastHover != null) {
-          _lastHover = null;
-          widget.onHoverRangeChanged(null);
-        }
-      },
+      onHoverExit: () => widget.onHoverRangeChanged(null),
       onBlankTap: (double dy) {
         final int snapped = widget.layoutService.snapFloorMinute(_rawMin(dy));
         widget.onSlotSelected(widget.layoutService.computeDropSchedule(snappedStartMinute: snapped));

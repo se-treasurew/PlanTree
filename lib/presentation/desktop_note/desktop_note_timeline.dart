@@ -86,7 +86,9 @@ class _DesktopNoteTimelineState extends State<DesktopNoteTimeline> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.zoomPanEnabled && !widget.zoomPanEnabled) _pixelsPerMinute = kNoteTimelineDefaultPpm;
     if (oldWidget.selectedDateKey != widget.selectedDateKey) {
-      _pendingCreateRange = null; _hoverRange = null; _createController.clear();
+      _pendingCreateRange = null; _hoverRange = null; _dragCreatePreview = null;
+      _dropPreview = null; _resizingTaskId = null; _resizePreviewRange = null;
+      _createController.clear();
       _jumpToOffset(_preferredScrollOffset());
     }
   }
@@ -94,14 +96,12 @@ class _DesktopNoteTimelineState extends State<DesktopNoteTimeline> {
   @override
   void dispose() {
     _dragCancel.dispose(); _clockTimer?.cancel(); _scrollController.dispose();
-    _createController.dispose(); _createFocus.dispose();
-    super.dispose();
+    _createController.dispose(); _createFocus.dispose(); super.dispose();
   }
 
   void _applyZoom(double factor, double cursorViewportY) {
     final TimelineZoomResult next = _layout.computeCursorAnchoredZoom(
-      currentPpm: _pixelsPerMinute, zoomFactor: factor,
-      minPpm: kNoteTimelineMinPpm, maxPpm: kNoteTimelineMaxPpm,
+      currentPpm: _pixelsPerMinute, zoomFactor: factor, minPpm: kNoteTimelineMinPpm, maxPpm: kNoteTimelineMaxPpm,
       currentScrollOffset: _scrollController.hasClients ? _scrollController.offset : 0.0,
       cursorViewportY: cursorViewportY, verticalPadding: kNoteTimelineVPadding, viewportHeight: _lastViewportHeight,
     );
@@ -124,12 +124,10 @@ class _DesktopNoteTimelineState extends State<DesktopNoteTimeline> {
     final double dy = box == null ? 0 : box.globalToLocal(globalOffset).dy;
     final DesktopNoteTaskEntry task = data.task;
     if (data.fromTimeline && task.isScheduled) {
-      final double grabY = data.grabOffset?.localY ?? 0.0;
-      final int snapped = _layout.snapMinute(_layout.minuteFromOffsetY(dy - kNoteTimelineVPadding - grabY, pixelsPerMinute: _pixelsPerMinute));
+      final int snapped = _layout.snapMinute(_layout.minuteFromOffsetY(dy - kNoteTimelineVPadding - (data.grabOffset?.localY ?? 0.0), pixelsPerMinute: _pixelsPerMinute));
       return _layout.computeMoveSchedule(targetStartMinute: snapped, originalDurationMinutes: task.endMinute! - task.startMinute!);
     }
-    final int snapped = _layout.snapFloorMinute(_layout.minuteFromOffsetY(dy - kNoteTimelineVPadding, pixelsPerMinute: _pixelsPerMinute));
-    return _layout.computeDropSchedule(snappedStartMinute: snapped);
+    return _layout.computeDropSchedule(snappedStartMinute: _layout.snapFloorMinute(_layout.minuteFromOffsetY(dy - kNoteTimelineVPadding, pixelsPerMinute: _pixelsPerMinute)));
   }
 
   void _watchDragCancel() {
@@ -139,7 +137,7 @@ class _DesktopNoteTimelineState extends State<DesktopNoteTimeline> {
   }
 
   void _openCreate(TimelineSlotRange range) {
-    setState(() => _pendingCreateRange = range);
+    setState(() { _pendingCreateRange = range; _hoverRange = null; });
     _createController.clear();
     WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _createFocus.requestFocus(); });
   }
@@ -147,7 +145,7 @@ class _DesktopNoteTimelineState extends State<DesktopNoteTimeline> {
   void _commitCreate() {
     final TimelineSlotRange? range = _pendingCreateRange;
     final String title = _createController.text.trim();
-    setState(() => _pendingCreateRange = null);
+    setState(() { _pendingCreateRange = null; _hoverRange = null; });
     _createController.clear();
     if (range != null && title.isNotEmpty) widget.onCreateScheduledTask(title, range.startMinute, range.endMinute);
   }
@@ -165,11 +163,13 @@ class _DesktopNoteTimelineState extends State<DesktopNoteTimeline> {
       children: <Widget>[
         if (_pendingCreateRange != null)
           DesktopNoteTimelineCreateBar(
+            key: const ValueKey<String>('note_timeline_create_bar'),
             range: _pendingCreateRange!, controller: _createController, focusNode: _createFocus,
             onCommit: _commitCreate,
-            onCancel: () { setState(() => _pendingCreateRange = null); _createController.clear(); },
+            onCancel: () { setState(() { _pendingCreateRange = null; _hoverRange = null; }); _createController.clear(); },
           ),
         Expanded(
+          key: const ValueKey<String>('note_timeline_viewport'),
           child: LayoutBuilder(
             builder: (BuildContext context, BoxConstraints c) {
               _lastViewportHeight = c.maxHeight;
@@ -178,6 +178,7 @@ class _DesktopNoteTimelineState extends State<DesktopNoteTimeline> {
               return Stack(
                 children: <Widget>[
                   Positioned.fill(
+                    key: const ValueKey<String>('note_timeline_surface_fill'),
                     child: TimelineZoomPanSurface(
                       enabled: widget.zoomPanEnabled, rightDragGuard: _rightDragGuard,
                       onWheelZoom: _applyZoom, onPanDeltaY: _panByDeltaY,
@@ -212,16 +213,12 @@ class _DesktopNoteTimelineState extends State<DesktopNoteTimeline> {
                             localNow: _localNow, isDragLocked: isDragLocked, isDenseHeight: isDense, dragCancelController: _dragCancel,
                             onDragStarted: _watchDragCancel, onDragEnded: _dragCancel.endDrag,
                             shouldSuppressContextMenu: _rightDragGuard.consumeSuppressed,
-                            onHoverRangeChanged: (TimelineSlotRange? r) => setState(() => _hoverRange = r),
-                            onDragPreviewChanged: (TimelineSlotRange? r) => setState(() => _dragCreatePreview = r),
+                            onHoverRangeChanged: (TimelineSlotRange? r) { if (_hoverRange != r) setState(() => _hoverRange = r); },
+                            onDragPreviewChanged: (TimelineSlotRange? r) { if (_dragCreatePreview != r) setState(() => _dragCreatePreview = r); },
                             onSlotSelected: _openCreate, onToggleDone: widget.onToggleDone,
                             onUnscheduleTask: widget.onUnscheduleTask, onOpenInMainPanel: widget.onOpenInMainPanel,
-                            onDeferNext: widget.onDeferNext, onCancelTask: widget.onCancelTask,
-                            onDeleteTask: widget.onDeleteTask,
-                            onResizePreview: (String id, TimelineSlotRange? p) => setState(() {
-                              _resizingTaskId = p == null ? null : id;
-                              _resizePreviewRange = p;
-                            }),
+                            onDeferNext: widget.onDeferNext, onCancelTask: widget.onCancelTask, onDeleteTask: widget.onDeleteTask,
+                            onResizePreview: (String id, TimelineSlotRange? p) => setState(() { _resizingTaskId = p == null ? null : id; _resizePreviewRange = p; }),
                             onScheduleTask: widget.onScheduleTask,
                           ),
                         ),
@@ -230,6 +227,7 @@ class _DesktopNoteTimelineState extends State<DesktopNoteTimeline> {
                   ),
                   if (widget.zoomPanEnabled)
                     Positioned(
+                      key: const ValueKey<String>('note_timeline_zoom_controls_slot'),
                       right: 8, bottom: 8,
                       child: TimelineZoomControlsBar(
                         keyPrefix: 'note_timeline', scalePercent: scalePercent, compact: true,

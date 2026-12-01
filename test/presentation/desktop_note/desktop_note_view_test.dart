@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:plantree/core/theme/app_theme.dart';
 import 'package:plantree/domain/models/desktop_note_snapshot.dart';
 import 'package:plantree/domain/models/task_status.dart';
+import 'package:plantree/presentation/desktop_note/desktop_note_timeline_canvas.dart';
 import 'package:plantree/presentation/desktop_note/desktop_note_view.dart';
 
 DesktopNoteSnapshot _buildSampleSnapshot({
@@ -413,6 +414,207 @@ void main() {
       final List<String> parts = createdEvt.split(':').last.split('-');
       final int createdDuration = int.parse(parts[1]) - int.parse(parts[0]);
       expect(createdDuration, 90);
+    },
+  );
+
+  testWidgets(
+    'DesktopNoteView mouse hover before first drag preserves recognizer and opens create bar immediately',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(340, 460);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final List<String> events = <String>[];
+      await tester.pumpWidget(
+        _wrapNote(
+          snapshot: _buildSampleSnapshot(viewMode: DesktopNoteViewMode.timeline),
+          events: events,
+        ),
+      );
+      await tester.pump();
+
+      final State canvasStateInitial = tester.state(
+        find.byType(DesktopNoteTimelineCanvas),
+      );
+      final Rect blockRect = tester.getRect(
+        find.byKey(const ValueKey<String>('note_timeline_block_t_sched')),
+      );
+      final Offset dragStart = Offset(blockRect.center.dx, blockRect.bottom + 24);
+
+      // 1. Real mouse hover mounts DesktopNoteHoverSlotOverlay before drag begins.
+      final TestGesture mouse = await tester.createGesture(
+        kind: PointerDeviceKind.mouse,
+      );
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(dragStart);
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey<String>('note_timeline_hover_overlay')),
+        findsOneWidget,
+      );
+
+      // 2. First drag crosses 4px threshold (+8px -> 15m preview), then continues +64px (total 72px = 90m).
+      await mouse.down(dragStart);
+      await tester.pump();
+      await mouse.moveBy(const Offset(0, 8));
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey<String>('note_timeline_preview_overlay')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('note_timeline_hover_overlay')),
+        findsNothing,
+      );
+      expect(
+        identical(
+          tester.state(find.byType(DesktopNoteTimelineCanvas)),
+          canvasStateInitial,
+        ),
+        isTrue,
+      );
+
+      await mouse.moveBy(const Offset(0, 64));
+      await tester.pump();
+      await mouse.up();
+      await tester.pump();
+
+      // Inline create bar opens on the VERY FIRST drag and keeps viewport mounted.
+      expect(
+        find.byKey(const ValueKey<String>('note_timeline_create_input')),
+        findsOneWidget,
+      );
+      expect(
+        identical(
+          tester.state(find.byType(DesktopNoteTimelineCanvas)),
+          canvasStateInitial,
+        ),
+        isTrue,
+      );
+
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('note_timeline_create_input')),
+        '首次悬停框选',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+
+      final String firstEvt = events.lastWhere(
+        (String e) => e.startsWith('createSched:首次悬停框选:'),
+      );
+      final List<String> firstParts = firstEvt.split(':').last.split('-');
+      expect(int.parse(firstParts[1]) - int.parse(firstParts[0]), 90);
+      expect(
+        identical(
+          tester.state(find.byType(DesktopNoteTimelineCanvas)),
+          canvasStateInitial,
+        ),
+        isTrue,
+      );
+
+      // 3. Re-hovering after commit and dragging again also succeeds on the first try.
+      final Offset secondStart = Offset(blockRect.center.dx, blockRect.bottom + 36);
+      await mouse.moveTo(secondStart);
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey<String>('note_timeline_hover_overlay')),
+        findsOneWidget,
+      );
+      await mouse.down(secondStart);
+      await tester.pump();
+      await mouse.moveBy(const Offset(0, 8));
+      await tester.pump();
+      await mouse.moveBy(const Offset(0, 40));
+      await tester.pump();
+      await mouse.up();
+      await tester.pump();
+
+      expect(
+        find.byKey(const ValueKey<String>('note_timeline_create_input')),
+        findsOneWidget,
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('note_timeline_create_input')),
+        '二次悬停框选',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+
+      final String secondEvt = events.lastWhere(
+        (String e) => e.startsWith('createSched:二次悬停框选:'),
+      );
+      final List<String> secondParts = secondEvt.split(':').last.split('-');
+      expect(int.parse(secondParts[1]) - int.parse(secondParts[0]), 60);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'DesktopNoteView split mode drag-create succeeds on first try after clicking elsewhere in the note',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(640, 480);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final List<String> events = <String>[];
+      await tester.pumpWidget(
+        _wrapNote(
+          snapshot: _buildSampleSnapshot(viewMode: DesktopNoteViewMode.split),
+          events: events,
+        ),
+      );
+      await tester.pump();
+
+      // Click elsewhere in the Desktop Note (quick-add input in the left list pane).
+      await tester.tap(find.byKey(const ValueKey<String>('note_quick_add_input')));
+      await tester.pump();
+
+      final Rect blockRect = tester.getRect(
+        find.byKey(const ValueKey<String>('note_timeline_block_t_sched')),
+      );
+      final Offset dragStart = Offset(blockRect.center.dx, blockRect.bottom + 24);
+
+      final TestGesture mouse = await tester.createGesture(
+        kind: PointerDeviceKind.mouse,
+      );
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(dragStart);
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey<String>('note_timeline_hover_overlay')),
+        findsOneWidget,
+      );
+
+      await mouse.down(dragStart);
+      await tester.pump();
+      await mouse.moveBy(const Offset(0, 8));
+      await tester.pump();
+      await mouse.moveBy(const Offset(0, 64));
+      await tester.pump();
+      await mouse.up();
+      await tester.pump();
+
+      expect(
+        find.byKey(const ValueKey<String>('note_timeline_create_input')),
+        findsOneWidget,
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('note_timeline_create_input')),
+        '点击别处后再框选',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+
+      final String createdEvt = events.lastWhere(
+        (String e) => e.startsWith('createSched:点击别处后再框选:'),
+      );
+      final List<String> parts = createdEvt.split(':').last.split('-');
+      expect(int.parse(parts[1]) - int.parse(parts[0]), 90);
+      expect(tester.takeException(), isNull);
     },
   );
 }
