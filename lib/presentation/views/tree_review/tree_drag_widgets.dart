@@ -91,7 +91,7 @@ class TreeDragFeedbackCard extends StatelessWidget {
             ),
             const SizedBox(height: 3),
             Text(
-              '拖至更粗粒度节点改挂 · Esc 或右键取消',
+              '拖至更粗粒度节点 · 边缘自动滚屏 / 右键拖画布 · Esc 取消',
               style: textTheme.labelSmall?.copyWith(
                 fontSize: 10,
                 color: tokens.textSecondary,

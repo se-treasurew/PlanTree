@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart' show DatabaseConnection, driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter/gestures.dart'
-    show PointerDeviceKind, kSecondaryMouseButton;
+    show PointerDeviceKind, kPrimaryMouseButton, kSecondaryMouseButton;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -1029,7 +1029,10 @@ void main() {
       // 3px incremental steps (regresses InteractiveViewer 2px mouse-slop hijack).
       final Offset dayStart = tester.getCenter(find.byKey(ValueKey<String>('graph_node_${dayA.id}')));
       final Offset yearBTarget = tester.getCenter(find.byKey(ValueKey<String>('graph_node_${yearB.id}')));
-      final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      final TestGesture mouse = await tester.createGesture(
+        kind: PointerDeviceKind.mouse,
+        pointer: 777,
+      );
       await mouse.addPointer(location: dayStart);
       await tester.pump();
       await mouse.down(dayStart);
@@ -1072,9 +1075,85 @@ void main() {
       await tester.pumpAndSettle();
       expect((await env.taskRepo.getById(dayA.id))?.parentId, isNull);
 
-      // Blank canvas mouse drag still pans the graph smoothly.
-      final Offset yearABeforePan = tester.getTopLeft(find.byKey(ValueKey<String>('graph_node_${yearA.id}')));
+      // Right-click drag starting ON a node card pans canvas without opening context menu.
+      await mouse.removePointer();
+      final Offset yearABeforeRightPan = tester.getTopLeft(find.byKey(ValueKey<String>('graph_node_${yearA.id}')));
+      final Offset yearACenter = tester.getCenter(find.byKey(ValueKey<String>('graph_node_${yearA.id}')));
+      final TestGesture rightMouse = await tester.createGesture(
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await rightMouse.addPointer(location: yearACenter);
+      await tester.pump();
+      await rightMouse.down(yearACenter);
+      await tester.pump();
+      await rightMouse.moveTo(yearACenter + const Offset(50, 30));
+      await tester.pump();
+      await rightMouse.up();
+      await tester.pumpAndSettle();
+      final Offset yearAAfterRightPan = tester.getTopLeft(find.byKey(ValueKey<String>('graph_node_${yearA.id}')));
+      expect(yearAAfterRightPan.dx, greaterThan(yearABeforeRightPan.dx + 30));
+      expect(find.text('编辑任务'), findsNothing);
+
+      // Stationary right-click on a node card still opens context menu cleanly.
+      await tester.pump(const Duration(milliseconds: 200));
+      final Offset yearACenter2 = tester.getCenter(find.byKey(ValueKey<String>('graph_node_${yearA.id}')));
+      await rightMouse.moveTo(yearACenter2);
+      await tester.pump();
+      await rightMouse.down(yearACenter2);
+      await tester.pump();
+      await rightMouse.up();
+      await tester.pumpAndSettle();
+      expect(find.text('编辑任务'), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      await rightMouse.removePointer();
+
+      // Auto-edge pan while dragging a node near viewport right edge + mid-drag
+      // right-click pan without cancelling the drag!
+      final Offset dayStartEdge = tester.getCenter(find.byKey(ValueKey<String>('graph_node_${dayA.id}')));
       final Rect canvasRect = tester.getRect(find.byKey(const ValueKey<String>('tree_graph_canvas')));
+      final Offset yearABeforeEdge = tester.getTopLeft(find.byKey(ValueKey<String>('graph_node_${yearA.id}')));
+      await mouse.addPointer(location: dayStartEdge);
+      await tester.pump();
+      await mouse.down(dayStartEdge);
+      await tester.pump();
+      await mouse.moveTo(dayStartEdge + const Offset(14, 0));
+      await tester.pump();
+      // Hold near the right edge so 60fps edge auto-scroll shifts canvas left.
+      await mouse.moveTo(Offset(canvasRect.right - 12, canvasRect.center.dy));
+      await tester.pump(const Duration(milliseconds: 160));
+      final Offset yearAAfterEdge = tester.getTopLeft(find.byKey(ValueKey<String>('graph_node_${yearA.id}')));
+      expect(yearAAfterEdge.dx, lessThan(yearABeforeEdge.dx - 20));
+      // Mid-drag right-click move pans canvas right without cancelling left-drag.
+      await tester.sendEventToBinding(
+        PointerMoveEvent(
+          pointer: 777,
+          kind: PointerDeviceKind.mouse,
+          buttons: kPrimaryMouseButton | kSecondaryMouseButton,
+          position: Offset(canvasRect.center.dx, canvasRect.center.dy),
+          delta: const Offset(45, 0),
+        ),
+      );
+      await tester.pump();
+      final Offset yearAAfterMidRight = tester.getTopLeft(find.byKey(ValueKey<String>('graph_node_${yearA.id}')));
+      expect(yearAAfterMidRight.dx, greaterThan(yearAAfterEdge.dx + 20));
+      // Finish dropping dayA onto weekB to confirm drag stayed alive!
+      final Offset weekBTarget = tester.getCenter(find.byKey(ValueKey<String>('graph_node_${weekB.id}')));
+      await mouse.moveTo(weekBTarget);
+      await tester.pump();
+      await mouse.up();
+      await tester.pumpAndSettle();
+      expect((await env.taskRepo.getById(dayA.id))?.parentId, weekB.id);
+
+      // Reset zoom/pan and detach dayA back to null for subsequent checks.
+      await tester.tap(find.byKey(const ValueKey<String>('tree_reset_zoom')));
+      await tester.pumpAndSettle();
+      await env.taskRepo.reparentTask(taskId: dayA.id, newParentId: null);
+      await tester.pumpAndSettle();
+
+      // Blank canvas left-mouse drag also still pans smoothly.
+      final Offset yearABeforePan = tester.getTopLeft(find.byKey(ValueKey<String>('graph_node_${yearA.id}')));
       final Offset blankPoint = Offset(canvasRect.right - 40, canvasRect.top + 40);
       await mouse.moveTo(blankPoint);
       await tester.pump();

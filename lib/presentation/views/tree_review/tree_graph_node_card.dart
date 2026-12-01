@@ -27,6 +27,7 @@ class TreeGraphNodeCard extends StatefulWidget {
     this.onDragEnded,
     this.onDropHoverChanged,
     this.onAcceptDrop,
+    this.shouldSuppressContextMenu,
   });
 
   final TreeGraphNodeLayout layout;
@@ -38,6 +39,7 @@ class TreeGraphNodeCard extends StatefulWidget {
   final VoidCallback? onDragEnded;
   final ValueChanged<TreeGraphNodeLayout?>? onDropHoverChanged;
   final void Function(TaskItem draggedTask, TaskItem targetParent)? onAcceptDrop;
+  final bool Function()? shouldSuppressContextMenu;
 
   @override
   State<TreeGraphNodeCard> createState() => _TreeGraphNodeCardState();
@@ -89,9 +91,12 @@ class _TreeGraphNodeCardState extends State<TreeGraphNodeCard> {
         key: ValueKey<String>('graph_node_${task.id}'),
         behavior: HitTestBehavior.opaque,
         onTap: layout.hasChildren ? widget.onToggleCollapse : widget.menuCallbacks.onEdit,
-        onSecondaryTapUp: (TapUpDetails d) => showTaskContextMenu(
-          context: context, globalPosition: d.globalPosition, task: task, callbacks: widget.menuCallbacks,
-        ),
+        onSecondaryTapUp: (TapUpDetails d) {
+          if (widget.shouldSuppressContextMenu?.call() == true) return;
+          showTaskContextMenu(
+            context: context, globalPosition: d.globalPosition, task: task, callbacks: widget.menuCallbacks,
+          );
+        },
         child: dimForDrag ? Opacity(opacity: 0.42, child: card) : card,
       ),
     );

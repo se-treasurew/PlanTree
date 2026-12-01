@@ -166,9 +166,64 @@ class TreeCanvasHintPill extends StatelessWidget {
           border: Border.all(color: tokens.borderSubtle, width: tokens.borderWidth),
         ),
         child: Text(
-          '按住节点拖至更粗粒度节点改挂 · 单击父节点折叠 · 右键菜单 · 拖空白平移',
+          '右键拖动画布 · 左键拖节点改挂（拖至边缘自动滚屏）· 滚轮缩放 · 单击折叠',
           style: Theme.of(context).textTheme.labelSmall?.copyWith(color: tokens.textMuted),
         ),
+      ),
+    );
+  }
+}
+
+/// Computes per-tick canvas auto-pan delta when dragging a node near any edge
+/// of the Target Tree viewport, skipping the top-center detach drop zone.
+Offset computeTreeEdgePanDelta({
+  required Offset cursor,
+  required Size viewport,
+  required bool hasParent,
+  double edgeBand = 64.0,
+  double maxSpeed = 14.0,
+}) {
+  if (viewport.isEmpty) return Offset.zero;
+  double dx = 0.0;
+  double dy = 0.0;
+  if (cursor.dx < edgeBand) {
+    dx = maxSpeed * ((edgeBand - cursor.dx) / edgeBand).clamp(0.0, 1.0);
+  } else if (cursor.dx > viewport.width - edgeBand) {
+    dx = -maxSpeed * ((cursor.dx - (viewport.width - edgeBand)) / edgeBand).clamp(0.0, 1.0);
+  }
+  final bool overDetachZone = hasParent &&
+      cursor.dy < edgeBand &&
+      (cursor.dx - viewport.width / 2).abs() < 150.0;
+  if (cursor.dy < edgeBand && !overDetachZone) {
+    dy = maxSpeed * ((edgeBand - cursor.dy) / edgeBand).clamp(0.0, 1.0);
+  } else if (cursor.dy > viewport.height - edgeBand) {
+    dy = -maxSpeed * ((cursor.dy - (viewport.height - edgeBand)) / edgeBand).clamp(0.0, 1.0);
+  }
+  return Offset(dx, dy);
+}
+
+/// Crisp 3px accent strips along actively auto-scrolling viewport edges.
+class TreeEdgePanGlowOverlay extends StatelessWidget {
+  const TreeEdgePanGlowOverlay({super.key, required this.activeDelta});
+
+  final Offset activeDelta;
+
+  @override
+  Widget build(BuildContext context) {
+    if (activeDelta == Offset.zero) return const SizedBox.shrink();
+    final Color barColor = context.tokens.accentPrimary.withValues(alpha: 0.55);
+    return IgnorePointer(
+      child: Stack(
+        children: <Widget>[
+          if (activeDelta.dx > 0)
+            Positioned(left: 0, top: 0, bottom: 0, width: 3, child: ColoredBox(color: barColor)),
+          if (activeDelta.dx < 0)
+            Positioned(right: 0, top: 0, bottom: 0, width: 3, child: ColoredBox(color: barColor)),
+          if (activeDelta.dy > 0)
+            Positioned(top: 0, left: 0, right: 0, height: 3, child: ColoredBox(color: barColor)),
+          if (activeDelta.dy < 0)
+            Positioned(bottom: 0, left: 0, right: 0, height: 3, child: ColoredBox(color: barColor)),
+        ],
       ),
     );
   }

@@ -11,6 +11,9 @@ class DragGrabOffset {
 /// Coordinates drag cancellation via `Esc` or right-click during an active
 /// timeline drag so accidental grabs can be aborted cleanly before release.
 class TimelineDragCancelController {
+  TimelineDragCancelController({this.cancelOnSecondaryClick = true});
+
+  final bool cancelOnSecondaryClick;
   bool _active = false;
   bool _cancelled = false;
   VoidCallback? _onCancelled;
@@ -24,7 +27,11 @@ class TimelineDragCancelController {
     if (!_active) {
       _active = true;
       HardwareKeyboard.instance.addHandler(_handleKeyEvent);
-      GestureBinding.instance.pointerRouter.addGlobalRoute(_handlePointerEvent);
+      if (cancelOnSecondaryClick) {
+        GestureBinding.instance.pointerRouter.addGlobalRoute(
+          _handlePointerEvent,
+        );
+      }
     }
   }
 
@@ -60,9 +67,11 @@ class TimelineDragCancelController {
     }
     _active = false;
     HardwareKeyboard.instance.removeHandler(_handleKeyEvent);
-    GestureBinding.instance.pointerRouter.removeGlobalRoute(
-      _handlePointerEvent,
-    );
+    if (cancelOnSecondaryClick) {
+      GestureBinding.instance.pointerRouter.removeGlobalRoute(
+        _handlePointerEvent,
+      );
+    }
   }
 
   bool _handleKeyEvent(KeyEvent event) {
