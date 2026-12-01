@@ -1,12 +1,16 @@
 # Local tool temporary directory
 .ccs-temp/
 
-# Miscellaneous
+# Miscellaneous & OS files
 *.class
 *.log
 *.pyc
 *.swp
+*.swo
+*~
 .DS_Store
+Thumbs.db
+Desktop.ini
 .atom/
 .build/
 .buildlog/
@@ -15,6 +19,11 @@
 .swiftpm/
 migrate_working_dir/
 
+# Local secrets / environment
+.env
+.env.*
+!.env.example
+
 # IntelliJ / VS Code / IDE
 *.iml
 *.ipr
@@ -22,14 +31,16 @@ migrate_working_dir/
 .idea/
 .vscode/
 
-# Flutter/Dart/Pub related
+# Flutter / Dart / Pub related
 **/doc/api/
 **/ios/Flutter/.last_build_id
 .dart_tool/
 .flutter-plugins
 .flutter-plugins-dependencies
+.fvm/
 .pub-cache/
 .pub/
+coverage/
 /build/
 /dist/
 
@@ -37,6 +48,23 @@ migrate_working_dir/
 app.*.symbols
 app.*.map.json
 
-# Windows build artifacts
+# Windows local shortcuts, crash dumps & build artifacts
+*.lnk
+*.dmp
+*.pdb
 /windows/flutter/ephemeral/
 /windows/runner/generated_plugin_registrant.*
+
+# Inno Setup local outputs & backups
+installer/Output/
+*.iss.bak
+
+# Local SQLite databases & user JSON backups (never commit user data)
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.db
+*.db-wal
+*.db-shm
+plantree_backup_*.json
