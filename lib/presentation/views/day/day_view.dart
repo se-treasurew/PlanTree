@@ -31,6 +31,8 @@ class DayView extends ConsumerWidget {
     final DateTime localNow = ref.watch(localClockProvider)();
     final DateTime today = PeriodKeyUtils.dateOnly(localNow);
     final bool isCollapsed = ref.watch(dayReferenceCollapsedProvider);
+    final Set<Granularity> collapsedUpperSections =
+        ref.watch(dayReferenceCollapsedSectionsProvider);
     final bool timelineEnabled = ref.watch(dayTimelineEnabledProvider);
     final bool timelineZoomPanEnabled =
         ref.watch(dayTimelineZoomPanEnabledProvider);
@@ -72,10 +74,7 @@ class DayView extends ConsumerWidget {
     }
     void changeStatus(TaskItem t, TaskStatus s) =>
         workflow.runAction(() => actions.setStatus(t.id, s));
-    void unscheduleTask(TaskItem t) => workflow.runAction(
-          () => actions.unscheduleTask(t.id),
-          successMessage: '已取消排期',
-        );
+    void unscheduleTask(TaskItem t) => workflow.unscheduleTaskWithUndo(t);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -126,6 +125,13 @@ class DayView extends ConsumerWidget {
               if (!isCollapsed)
                 DayReferenceSidebar(
                   sections: upperSections,
+                  collapsedGranularities: collapsedUpperSections,
+                  onToggleSection: (Granularity g) => ref
+                      .read(dayReferenceCollapsedSectionsProvider.notifier)
+                      .toggle(g),
+                  onExpandSection: (Granularity g) => ref
+                      .read(dayReferenceCollapsedSectionsProvider.notifier)
+                      .expand(g),
                   onCreateUpperTask: (Granularity g, String key) =>
                       workflow.openCreateDialog(
                     initialGranularity: g,
@@ -200,13 +206,7 @@ class DayView extends ConsumerWidget {
                     localNow: localNow,
                     zoomPanEnabled: timelineZoomPanEnabled,
                     onScheduleTask: (TaskItem task, int start, int end) =>
-                        workflow.runAction(
-                      () => actions.scheduleTask(
-                        taskId: task.id,
-                        startMinute: start,
-                        endMinute: end,
-                      ),
-                    ),
+                        workflow.scheduleTaskWithUndo(task, start, end),
                     onCreateScheduledSlot: (int start, int end) =>
                         workflow.openCreateDialog(
                       initialGranularity: Granularity.day,

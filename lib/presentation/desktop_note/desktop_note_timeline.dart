@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../domain/models/desktop_note_snapshot.dart';
 import '../../domain/services/timeline_layout_service.dart';
+import '../widgets/threshold_draggable.dart';
 import '../widgets/timeline_zoom_controls.dart';
 import 'desktop_note_chrome.dart';
 import 'desktop_note_timeline_canvas.dart';
@@ -13,19 +14,11 @@ import 'desktop_note_timeline_parts.dart';
 class DesktopNoteTimeline extends StatefulWidget {
   const DesktopNoteTimeline({
     super.key,
-    required this.selectedDateKey,
-    required this.isViewingToday,
-    required this.scheduledTasks,
-    required this.onScheduleTask,
-    required this.onCreateScheduledTask,
-    required this.onUnscheduleTask,
-    required this.onToggleDone,
-    required this.onOpenInMainPanel,
-    required this.onDeferNext,
-    required this.onCancelTask,
-    required this.onDeleteTask,
-    this.zoomPanEnabled = true,
-    this.localClock,
+    required this.selectedDateKey, required this.isViewingToday, required this.scheduledTasks,
+    required this.onScheduleTask, required this.onCreateScheduledTask, required this.onUnscheduleTask,
+    required this.onToggleDone, required this.onOpenInMainPanel, required this.onDeferNext,
+    required this.onCancelTask, required this.onDeleteTask,
+    this.zoomPanEnabled = true, this.localClock,
   });
 
   final String selectedDateKey;
@@ -50,6 +43,7 @@ class _DesktopNoteTimelineState extends State<DesktopNoteTimeline> {
   final TextEditingController _createController = TextEditingController();
   final FocusNode _createFocus = FocusNode();
   final TimelineRightDragGuard _rightDragGuard = TimelineRightDragGuard();
+  final TimelineDragCancelController _dragCancel = TimelineDragCancelController();
 
   Timer? _clockTimer;
   late DateTime _localNow;
@@ -94,19 +88,15 @@ class _DesktopNoteTimelineState extends State<DesktopNoteTimeline> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.zoomPanEnabled && !widget.zoomPanEnabled) _pixelsPerMinute = kNoteTimelineDefaultPpm;
     if (oldWidget.selectedDateKey != widget.selectedDateKey) {
-      _pendingCreateRange = null;
-      _hoverRange = null;
-      _createController.clear();
+      _pendingCreateRange = null; _hoverRange = null; _createController.clear();
       _jumpToOffset(_preferredScrollOffset());
     }
   }
 
   @override
   void dispose() {
-    _clockTimer?.cancel();
-    _scrollController.dispose();
-    _createController.dispose();
-    _createFocus.dispose();
+    _dragCancel.dispose(); _clockTimer?.cancel(); _scrollController.dispose();
+    _createController.dispose(); _createFocus.dispose();
     super.dispose();
   }
 
@@ -115,13 +105,9 @@ class _DesktopNoteTimelineState extends State<DesktopNoteTimeline> {
       currentPpm: _pixelsPerMinute, zoomFactor: factor,
       minPpm: kNoteTimelineMinPpm, maxPpm: kNoteTimelineMaxPpm,
       currentScrollOffset: _scrollController.hasClients ? _scrollController.offset : 0.0,
-      cursorViewportY: cursorViewportY, verticalPadding: kNoteTimelineVPadding,
-      viewportHeight: _lastViewportHeight,
+      cursorViewportY: cursorViewportY, verticalPadding: kNoteTimelineVPadding, viewportHeight: _lastViewportHeight,
     );
-    setState(() {
-      _pixelsPerMinute = next.pixelsPerMinute;
-      _hoverRange = null;
-    });
+    setState(() { _pixelsPerMinute = next.pixelsPerMinute; _hoverRange = null; });
     _jumpToOffset(next.scrollOffset);
   }
 
@@ -135,15 +121,23 @@ class _DesktopNoteTimelineState extends State<DesktopNoteTimeline> {
     _jumpToOffset(_preferredScrollOffset(ppm: kNoteTimelineDefaultPpm));
   }
 
-  TimelineSlotRange _dropRange(DesktopNoteTaskEntry task, Offset globalOffset) {
+  TimelineSlotRange _dropRange(DesktopNoteDragData data, Offset globalOffset) {
     final RenderBox? box = _trackKey.currentContext?.findRenderObject() as RenderBox?;
     final double dy = box == null ? 0 : box.globalToLocal(globalOffset).dy;
-    final int snapped = _layout.snapFloorMinute(
-      _layout.minuteFromOffsetY(dy - kNoteTimelineVPadding, pixelsPerMinute: _pixelsPerMinute),
-    );
-    return task.isScheduled
-        ? _layout.computeMoveSchedule(targetStartMinute: snapped, originalDurationMinutes: task.endMinute! - task.startMinute!)
-        : _layout.computeDropSchedule(snappedStartMinute: snapped);
+    final DesktopNoteTaskEntry task = data.task;
+    if (data.fromTimeline && task.isScheduled) {
+      final double grabY = data.grabOffset?.localY ?? 0.0;
+      final int snapped = _layout.snapMinute(_layout.minuteFromOffsetY(dy - kNoteTimelineVPadding - grabY, pixelsPerMinute: _pixelsPerMinute));
+      return _layout.computeMoveSchedule(targetStartMinute: snapped, originalDurationMinutes: task.endMinute! - task.startMinute!);
+    }
+    final int snapped = _layout.snapFloorMinute(_layout.minuteFromOffsetY(dy - kNoteTimelineVPadding, pixelsPerMinute: _pixelsPerMinute));
+    return _layout.computeDropSchedule(snappedStartMinute: snapped);
+  }
+
+  void _watchDragCancel() {
+    if (!_dragCancel.isActive && !_dragCancel.isCancelled) {
+      _dragCancel.beginDrag(onCancelled: () { if (mounted) setState(() => _dropPreview = null); });
+    }
   }
 
   void _openCreate(TimelineSlotRange range) {
@@ -165,6 +159,7 @@ class _DesktopNoteTimelineState extends State<DesktopNoteTimeline> {
     final List<TimelinePositionedItem<DesktopNoteTaskEntry>> blocks = _layout.layoutNoteBlocks(widget.scheduledTasks);
     final double totalHeight = (1440 * _pixelsPerMinute) + (kNoteTimelineVPadding * 2);
     final int scalePercent = (_pixelsPerMinute / kNoteTimelineDefaultPpm * 100).round();
+    final bool isOverview = _layout.isOverviewZoom(_pixelsPerMinute, defaultPpm: kNoteTimelineDefaultPpm);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -195,21 +190,29 @@ class _DesktopNoteTimelineState extends State<DesktopNoteTimeline> {
                           key: const ValueKey<String>('note_timeline_drop_target'),
                           onWillAcceptWithDetails: (_) => true,
                           onMove: (DragTargetDetails<DesktopNoteDragData> d) {
-                            final TimelineSlotRange next = _dropRange(d.data.task, d.offset);
+                            _watchDragCancel();
+                            if (_dragCancel.isCancelled) return;
+                            final TimelineSlotRange next = _dropRange(d.data, d.offset);
                             if (_dropPreview != next) setState(() => _dropPreview = next);
                           },
                           onLeave: (_) => setState(() => _dropPreview = null),
                           onAcceptWithDetails: (DragTargetDetails<DesktopNoteDragData> d) {
-                            final TimelineSlotRange r = _dropRange(d.data.task, d.offset);
+                            final bool aborted = _dragCancel.consumeCancelled();
                             setState(() => _dropPreview = null);
-                            widget.onScheduleTask(d.data.task.id, r.startMinute, r.endMinute);
+                            if (aborted) return;
+                            final TimelineSlotRange r = _dropRange(d.data, d.offset);
+                            final DesktopNoteTaskEntry t = d.data.task;
+                            if (t.isScheduled && t.startMinute == r.startMinute && t.endMinute == r.endMinute) return;
+                            widget.onScheduleTask(t.id, r.startMinute, r.endMinute);
                           },
                           builder: (_, _, _) => DesktopNoteTimelineStack(
                             trackKey: _trackKey, totalHeight: totalHeight, width: c.maxWidth, trackWidth: trackW,
                             pixelsPerMinute: _pixelsPerMinute, layoutService: _layout, blocks: blocks,
                             previewRange: preview, hoverRange: _hoverRange, resizingTaskId: _resizingTaskId,
                             resizePreviewRange: _resizePreviewRange, isViewingToday: widget.isViewingToday,
-                            localNow: _localNow, shouldSuppressContextMenu: _rightDragGuard.consumeSuppressed,
+                            localNow: _localNow, isOverviewZoom: isOverview, dragCancelController: _dragCancel,
+                            onDragStarted: _watchDragCancel, onDragEnded: _dragCancel.endDrag,
+                            shouldSuppressContextMenu: _rightDragGuard.consumeSuppressed,
                             onHoverRangeChanged: (TimelineSlotRange? r) => setState(() => _hoverRange = r),
                             onDragPreviewChanged: (TimelineSlotRange? r) => setState(() => _dragCreatePreview = r),
                             onSlotSelected: _openCreate, onToggleDone: widget.onToggleDone,

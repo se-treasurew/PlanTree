@@ -7,14 +7,24 @@ import '../../widgets/period_formatters.dart';
 
 /// Top 36px header strip for [DayTimelinePane].
 class TimelinePaneHeader extends StatelessWidget {
-  const TimelinePaneHeader({super.key, this.zoomPanEnabled = true});
+  const TimelinePaneHeader({
+    super.key,
+    this.zoomPanEnabled = true,
+    this.isOverviewZoom = false,
+  });
 
   final bool zoomPanEnabled;
+  final bool isOverviewZoom;
 
   @override
   Widget build(BuildContext context) {
     final AppTokens tokens = context.tokens;
     final TextTheme textTheme = Theme.of(context).textTheme;
+    final String hint = isOverviewZoom
+        ? '全览缩放 · 放大至 ≥40% 可拖动改期'
+        : (zoomPanEnabled
+            ? '滚轮缩放 · 右键拖拽 · Esc 取消拖移'
+            : '拖入排期(30m) · 单击/框选新建');
 
     return Container(
       height: 36,
@@ -37,13 +47,13 @@ class TimelinePaneHeader extends StatelessWidget {
           SizedBox(width: tokens.space2),
           Expanded(
             child: Text(
-              zoomPanEnabled
-                  ? '滚轮缩放 · 右键拖拽 · 拖入/框选排期'
-                  : '拖入排期(30m) · 单击/框选新建',
+              hint,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.right,
-              style: textTheme.labelSmall?.copyWith(color: tokens.textMuted),
+              style: textTheme.labelSmall?.copyWith(
+                color: isOverviewZoom ? tokens.accentPrimary : tokens.textMuted,
+              ),
             ),
           ),
         ],

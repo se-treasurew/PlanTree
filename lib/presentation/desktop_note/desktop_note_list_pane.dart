@@ -76,10 +76,13 @@ class DesktopNoteListPane extends StatelessWidget {
 
     return DragTarget<DesktopNoteDragData>(
       key: const ValueKey<String>('note_split_list_drop_target'),
-      onWillAcceptWithDetails:
-          (DragTargetDetails<DesktopNoteDragData> d) => d.data.fromTimeline,
-      onAcceptWithDetails: (DragTargetDetails<DesktopNoteDragData> d) =>
-          onUnscheduleTask(d.data.task.id),
+      onWillAcceptWithDetails: (DragTargetDetails<DesktopNoteDragData> d) =>
+          d.data.fromTimeline &&
+          !(d.data.cancelController?.isCancelled ?? false),
+      onAcceptWithDetails: (DragTargetDetails<DesktopNoteDragData> d) {
+        if (d.data.cancelController?.consumeCancelled() ?? false) return;
+        onUnscheduleTask(d.data.task.id);
+      },
       builder: (BuildContext context, List<DesktopNoteDragData?> cand, _) {
         return ColoredBox(
           color: cand.isNotEmpty ? tokens.bgSelected : tokens.bgSurface,

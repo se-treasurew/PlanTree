@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../domain/models/desktop_note_snapshot.dart';
+import '../widgets/threshold_draggable.dart';
 import 'desktop_note_chrome.dart';
 
 /// Compact horizontal tray shown above the single-column Desktop Note timeline
@@ -31,8 +32,10 @@ class DesktopNoteUnscheduledTray extends StatelessWidget {
       key: const ValueKey<String>('note_unscheduled_tray'),
       onWillAcceptWithDetails:
           (DragTargetDetails<DesktopNoteDragData> details) =>
-              details.data.fromTimeline,
+              details.data.fromTimeline &&
+              !(details.data.cancelController?.isCancelled ?? false),
       onAcceptWithDetails: (DragTargetDetails<DesktopNoteDragData> details) {
+        if (details.data.cancelController?.consumeCancelled() ?? false) return;
         onUnscheduleTask(details.data.task.id);
       },
       builder: (
@@ -168,7 +171,7 @@ class _UnscheduledChipState extends State<_UnscheduledChip> {
     return Tooltip(
       message: '拖到下方时间轴排期（默认 30 分钟）',
       waitDuration: const Duration(milliseconds: 400),
-      child: Draggable<DesktopNoteDragData>(
+      child: ThresholdDraggable<DesktopNoteDragData>(
         key: ValueKey<String>('note_tray_chip_${widget.task.id}'),
         data: DesktopNoteDragData(task: widget.task, fromTimeline: false),
         dragAnchorStrategy: pointerDragAnchorStrategy,

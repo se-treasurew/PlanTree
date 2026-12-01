@@ -376,4 +376,61 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('2026年11月30日 · 周一'), findsOneWidget);
   });
+
+  testWidgets('independently collapses and expands Week, Month, and Year reference sections', (
+    WidgetTester tester,
+  ) async {
+    await pumpDayApp(
+      tester,
+      seed: (LocalTaskRepository repo) async {
+        await repo.createTask(
+          const CreateTaskInput(
+            title: '周参考目标A',
+            granularity: Granularity.week,
+            periodKey: '2026-W49',
+          ),
+        );
+        await repo.createTask(
+          const CreateTaskInput(
+            title: '月参考目标B',
+            granularity: Granularity.month,
+            periodKey: '2026-11',
+          ),
+        );
+        await repo.createTask(
+          const CreateTaskInput(
+            title: '年参考目标C',
+            granularity: Granularity.year,
+            periodKey: '2026',
+          ),
+        );
+      },
+    );
+
+    expect(find.text('周参考目标A'), findsOneWidget);
+    expect(find.text('月参考目标B'), findsOneWidget);
+    expect(find.text('年参考目标C'), findsOneWidget);
+
+    // Collapse Week section only -> hides Week task while Month & Year remain visible
+    await tester.tap(find.byKey(const ValueKey<String>('toggle_upper_section_week')));
+    await tester.pumpAndSettle();
+    expect(find.text('周参考目标A'), findsNothing);
+    expect(find.text('月参考目标B'), findsOneWidget);
+    expect(find.text('年参考目标C'), findsOneWidget);
+
+    // Collapse Month & Year independently too
+    await tester.tap(find.byKey(const ValueKey<String>('toggle_upper_section_month')));
+    await tester.tap(find.byKey(const ValueKey<String>('toggle_upper_section_year')));
+    await tester.pumpAndSettle();
+    expect(find.text('月参考目标B'), findsNothing);
+    expect(find.text('年参考目标C'), findsNothing);
+
+    // Clicking '+' on collapsed Week section auto-expands it and opens create dialog
+    await tester.tap(find.byKey(const ValueKey<String>('add_upper_week')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey<String>('editor_title_input')), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(find.text('周参考目标A'), findsOneWidget);
+  });
 }

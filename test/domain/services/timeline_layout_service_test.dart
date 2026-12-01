@@ -280,5 +280,21 @@ void main() {
       expect(byId['n3']!.columnCount, 1);
       expect(byId['n3']!.columnIndex, 0);
     });
+
+    test('computes adaptive hour label step, half-hour visibility, and overview zoom guard down to 20%', () {
+      expect(service.hourLabelStep(1.0), 1); // 60px/h
+      expect(service.hourLabelStep(0.40), 1); // 24px/h
+      expect(service.hourLabelStep(0.20), 2); // 12px/h (Main Panel 20%)
+      expect(service.hourLabelStep(0.16), 3); // 9.6px/h (Desktop Note 20%)
+
+      expect(service.shouldShowHalfHourLines(0.60), isTrue);
+      expect(service.shouldShowHalfHourLines(0.50), isFalse);
+
+      expect(service.isOverviewZoom(0.20, defaultPpm: 1.0), isTrue);
+      expect(service.isOverviewZoom(0.39, defaultPpm: 1.0), isTrue);
+      expect(service.isOverviewZoom(0.40, defaultPpm: 1.0), isFalse);
+      expect(service.isOverviewZoom(0.16, defaultPpm: 0.8), isTrue);
+      expect(service.isOverviewZoom(0.32, defaultPpm: 0.8), isFalse);
+    });
   });
 }

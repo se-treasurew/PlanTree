@@ -103,6 +103,35 @@ final dayReferenceCollapsedProvider =
   DayReferenceCollapsedNotifier.new,
 );
 
+/// Tracks which upper reference sections (Week / Month / Year) are individually
+/// collapsed inside Day View's left reference sidebar.
+class DayReferenceCollapsedSectionsNotifier extends Notifier<Set<Granularity>> {
+  @override
+  Set<Granularity> build() => const <Granularity>{};
+
+  void toggle(Granularity granularity) {
+    final Set<Granularity> next = Set<Granularity>.of(state);
+    if (!next.remove(granularity)) {
+      next.add(granularity);
+    }
+    state = Set<Granularity>.unmodifiable(next);
+  }
+
+  void expand(Granularity granularity) {
+    if (!state.contains(granularity)) {
+      return;
+    }
+    final Set<Granularity> next = Set<Granularity>.of(state)
+      ..remove(granularity);
+    state = Set<Granularity>.unmodifiable(next);
+  }
+}
+
+final dayReferenceCollapsedSectionsProvider =
+    NotifierProvider<DayReferenceCollapsedSectionsNotifier, Set<Granularity>>(
+  DayReferenceCollapsedSectionsNotifier.new,
+);
+
 class OverdueExpandedNotifier extends Notifier<bool> {
   @override
   bool build() => false;

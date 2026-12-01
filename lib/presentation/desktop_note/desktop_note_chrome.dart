@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../domain/models/desktop_note_snapshot.dart';
+import '../widgets/threshold_draggable.dart';
 
 /// Shared drag payload between the Desktop Note task list, unscheduled chip
 /// tray, and `00:00–24:00` timeline.
@@ -10,10 +11,14 @@ class DesktopNoteDragData {
   const DesktopNoteDragData({
     required this.task,
     required this.fromTimeline,
+    this.grabOffset,
+    this.cancelController,
   });
 
   final DesktopNoteTaskEntry task;
   final bool fromTimeline;
+  final DragGrabOffset? grabOffset;
+  final TimelineDragCancelController? cancelController;
 }
 
 /// Inset rounded inline quick-add input pill for the Desktop Note list pane.

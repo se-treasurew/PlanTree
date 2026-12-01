@@ -121,9 +121,14 @@ class _DayTaskPaneState extends State<DayTaskPane> {
       onWillAcceptWithDetails: (DragTargetDetails<TaskDragData> details) =>
           widget.timelineEnabled &&
           details.data.fromTimeline &&
-          details.data.task.isScheduled,
-      onAcceptWithDetails: (DragTargetDetails<TaskDragData> details) =>
-          widget.onUnscheduleTask(details.data.task),
+          details.data.task.isScheduled &&
+          !(details.data.cancelController?.isCancelled ?? false),
+      onAcceptWithDetails: (DragTargetDetails<TaskDragData> details) {
+        if (details.data.cancelController?.consumeCancelled() ?? false) {
+          return;
+        }
+        widget.onUnscheduleTask(details.data.task);
+      },
       builder: (BuildContext _, List<TaskDragData?> candidates, _) {
         return ColoredBox(
           color: tokens.bgSurface,

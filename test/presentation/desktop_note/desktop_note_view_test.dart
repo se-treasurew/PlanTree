@@ -354,4 +354,38 @@ void main() {
       expect(find.byKey(const ValueKey<String>('note_timeline_zoom_reset')), findsNothing);
     },
   );
+
+  testWidgets(
+    'DesktopNoteView timeline zooms down to 20% overview with micro-bars and zero overflow',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(320, 420);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final List<String> events = <String>[];
+      await tester.pumpWidget(
+        _wrapNote(
+          snapshot: _buildSampleSnapshot(viewMode: DesktopNoteViewMode.timeline),
+          events: events,
+        ),
+      );
+      await tester.pump();
+
+      for (int i = 0; i < 15; i++) {
+        await tester.tap(find.byKey(const ValueKey<String>('note_timeline_zoom_out')));
+        await tester.pump();
+      }
+      expect(tester.takeException(), isNull);
+      expect(find.text('20%'), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('note_timeline_block_t_sched')), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('note_tl_resize_bottom_t_sched')), findsNothing);
+
+      // Reset restores 100% and re-enables resize handles
+      await tester.tap(find.byKey(const ValueKey<String>('note_timeline_zoom_reset')));
+      await tester.pump();
+      expect(find.text('100%'), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('note_tl_resize_bottom_t_sched')), findsOneWidget);
+    },
+  );
 }

@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart' show DatabaseConnection, driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter/gestures.dart' show kSecondaryMouseButton;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -350,5 +351,108 @@ void main() {
     await env.settingsRepo.setTimelineZoomPanEnabled(false);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey<String>('day_timeline_zoom_reset')), findsNothing);
+  });
+
+  testWidgets('prevents hair-trigger drag jitter, preserves grab offset, supports Esc cancel, Undo, and 20% overview zoom', (
+    WidgetTester tester,
+  ) async {
+    late TaskItem scheduled;
+    final env = await pumpTimelineApp(
+      tester,
+      seed: (LocalTaskRepository repo) async {
+        scheduled = await repo.createTask(
+          const CreateTaskInput(
+            title: '深度架构设计',
+            granularity: Granularity.day,
+            periodKey: '2026-11-30',
+            startMinute: 540, // 09:00
+            endMinute: 660, // 11:00 (120px tall at 100%)
+            remindOffsetMinutes: 15,
+          ),
+        );
+      },
+    );
+
+    final Finder blockFinder =
+        find.byKey(ValueKey<String>('timeline_block_${scheduled.id}'));
+    final Rect blockRect = tester.getRect(blockFinder);
+
+    // 1. Slight mouse jitter (6px) in the lower half of the 2-hour block must NOT move it!
+    final Offset lowerHalfGrab = Offset(blockRect.center.dx, blockRect.top + 90);
+    final TestGesture jitter = await tester.startGesture(lowerHalfGrab);
+    await tester.pump();
+    await jitter.moveBy(const Offset(0, 6));
+    await tester.pump();
+    await jitter.up();
+    await tester.pumpAndSettle();
+    // Note: small tap may open editor if within tap slop -> dismiss if opened
+    if (find.text('取消').evaluate().isNotEmpty) {
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+    }
+    TaskItem current = (await env.taskRepo.getById(scheduled.id))!;
+    expect(current.startMinute, 540);
+    expect(current.endMinute, 660);
+
+    // 2. Intentional drag from lower half (+90px inside block) by +60px moves 09:00->10:00 (preserves grab offset!)
+    final TestGesture moveDrag = await tester.startGesture(lowerHalfGrab);
+    await tester.pump();
+    await moveDrag.moveBy(const Offset(0, 20));
+    await tester.pump();
+    await moveDrag.moveBy(const Offset(0, 40));
+    await tester.pump();
+    await moveDrag.up();
+    await tester.pumpAndSettle();
+
+    current = (await env.taskRepo.getById(scheduled.id))!;
+    expect(current.startMinute, 600);
+    expect(current.endMinute, 720);
+
+    // 3. One-click Undo restores original 09:00-11:00 and remindOffsetMinutes=15
+    expect(find.byKey(const ValueKey<String>('snackbar_action_button')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey<String>('snackbar_action_button')));
+    await tester.pumpAndSettle();
+    current = (await env.taskRepo.getById(scheduled.id))!;
+    expect(current.startMinute, 540);
+    expect(current.endMinute, 660);
+    expect(current.remindOffsetMinutes, 15);
+
+    // 4. Pressing Esc during drag aborts the reschedule cleanly
+    final Rect restoredRect = tester.getRect(blockFinder);
+    final TestGesture escDrag = await tester.startGesture(restoredRect.center);
+    await tester.pump();
+    await escDrag.moveBy(const Offset(0, 90));
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    await escDrag.up();
+    await tester.pumpAndSettle();
+    current = (await env.taskRepo.getById(scheduled.id))!;
+    expect(current.startMinute, 540);
+    expect(current.endMinute, 660);
+
+    // 5. Zooming out reaches 20% overview mode cleanly with zero overflow and locks resize handles
+    for (int i = 0; i < 15; i++) {
+      await tester.tap(find.byKey(const ValueKey<String>('day_timeline_zoom_out')));
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('20%'), findsOneWidget);
+    expect(find.text('全览缩放 · 放大至 ≥40% 可拖动改期'), findsOneWidget);
+    expect(
+      find.byKey(ValueKey<String>('timeline_resize_bottom_${scheduled.id}')),
+      findsNothing,
+    );
+
+    // Reset restores 100% and re-enables resize handles
+    await tester.tap(find.byKey(const ValueKey<String>('day_timeline_zoom_reset')));
+    await tester.pumpAndSettle();
+    expect(find.text('100%'), findsOneWidget);
+    expect(
+      find.byKey(ValueKey<String>('timeline_resize_bottom_${scheduled.id}')),
+      findsOneWidget,
+    );
   });
 }

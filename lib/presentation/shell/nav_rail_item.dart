@@ -38,9 +38,9 @@ class _NavRailItemState extends State<NavRailItem> {
 
     return Tooltip(
       message: widget.tooltip,
-      preferBelow: false,
-      verticalOffset: 0,
-      margin: EdgeInsets.only(left: tokens.space2),
+      preferBelow: true,
+      verticalOffset: 26,
+      waitDuration: const Duration(milliseconds: 500),
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hovered = true),
@@ -52,39 +52,42 @@ class _NavRailItemState extends State<NavRailItem> {
             button: true,
             selected: widget.selected,
             label: widget.tooltip,
-            child: AnimatedContainer(
-              duration: tokens.hoverDuration,
-              curve: Curves.easeOut,
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: background,
-                borderRadius: BorderRadius.circular(tokens.radiusMd),
-                border: widget.selected
-                    ? Border.all(
-                        color: tokens.borderSubtle,
-                        width: tokens.borderWidth,
-                      )
-                    : null,
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: <Widget>[
-                  Icon(widget.icon, size: 18, color: foreground),
-                  const SizedBox(height: 2),
-                  Text(
-                    widget.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.clip,
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          fontSize: 10.5,
-                          fontWeight: widget.selected
-                              ? FontWeight.w600
-                              : FontWeight.w500,
-                          color: foreground,
-                        ),
-                  ),
-                ],
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: AnimatedContainer(
+                duration: tokens.hoverDuration,
+                curve: Curves.easeOut,
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: background,
+                  borderRadius: BorderRadius.circular(tokens.radiusMd),
+                  border: widget.selected
+                      ? Border.all(
+                          color: tokens.borderSubtle,
+                          width: tokens.borderWidth,
+                        )
+                      : null,
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[
+                    Icon(widget.icon, size: 18, color: foreground),
+                    const SizedBox(height: 2),
+                    Text(
+                      widget.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.clip,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            fontSize: 10.5,
+                            fontWeight: widget.selected
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                            color: foreground,
+                          ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

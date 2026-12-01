@@ -71,32 +71,34 @@ class _WeekDayColumnState extends State<WeekDayColumn> {
             cursor: SystemMouseCursors.click,
             onEnter: (_) => setState(() => _headerHovered = true),
             onExit: (_) => setState(() => _headerHovered = false),
-            child: AnimatedContainer(
-              duration: tokens.hoverDuration,
-              padding: EdgeInsets.symmetric(
-                horizontal: tokens.space2,
-                vertical: tokens.space2,
-              ),
-              decoration: BoxDecoration(
-                color: _headerHovered
-                    ? tokens.bgHover
-                    : (widget.isSelected ? tokens.bgSelected : tokens.bgCanvas),
-                border: Border(
-                  bottom: BorderSide(
-                    color: widget.isToday
-                        ? tokens.accentPrimary
-                        : tokens.borderSubtle,
-                    width: tokens.borderWidth,
+            child: GestureDetector(
+              key: ValueKey<String>('week_day_header_${widget.dayKey}'),
+              behavior: HitTestBehavior.opaque,
+              onTap: widget.onOpenDay,
+              child: AnimatedContainer(
+                duration: tokens.hoverDuration,
+                padding: EdgeInsets.symmetric(
+                  horizontal: tokens.space2,
+                  vertical: tokens.space2,
+                ),
+                decoration: BoxDecoration(
+                  color: _headerHovered
+                      ? tokens.bgHover
+                      : (widget.isSelected
+                          ? tokens.bgSelected
+                          : tokens.bgCanvas),
+                  border: Border(
+                    bottom: BorderSide(
+                      color: widget.isToday
+                          ? tokens.accentPrimary
+                          : tokens.borderSubtle,
+                      width: tokens.borderWidth,
+                    ),
                   ),
                 ),
-              ),
-              child: Row(
-                children: <Widget>[
-                  Expanded(
-                    child: GestureDetector(
-                      key: ValueKey<String>('week_day_header_${widget.dayKey}'),
-                      behavior: HitTestBehavior.opaque,
-                      onTap: widget.onOpenDay,
+                child: Row(
+                  children: <Widget>[
+                    Expanded(
                       child: Row(
                         children: <Widget>[
                           Text(
@@ -131,55 +133,63 @@ class _WeekDayColumnState extends State<WeekDayColumn> {
                         ],
                       ),
                     ),
-                  ),
-                  GestureDetector(
-                    key: ValueKey<String>('week_add_day_${widget.dayKey}'),
-                    behavior: HitTestBehavior.opaque,
-                    onTap: widget.onQuickAdd,
-                    child: Tooltip(
-                      message: '新增日任务',
-                      child: Padding(
-                        padding: const EdgeInsets.all(2),
-                        child: Icon(
-                          Icons.add,
-                          size: 14,
-                          color: tokens.textSecondary,
+                    GestureDetector(
+                      key: ValueKey<String>('week_add_day_${widget.dayKey}'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: widget.onQuickAdd,
+                      child: Tooltip(
+                        message: '新增日任务',
+                        child: Padding(
+                          padding: const EdgeInsets.all(4),
+                          child: Icon(
+                            Icons.add,
+                            size: 14,
+                            color: tokens.textSecondary,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
           Expanded(
-            child: widget.tasks.isEmpty
-                ? Padding(
-                    padding: EdgeInsets.all(tokens.space3),
-                    child: Text(
-                      '无日任务',
-                      style: textTheme.labelSmall?.copyWith(
-                        color: tokens.textMuted,
+            child: GestureDetector(
+              key: ValueKey<String>('week_day_body_${widget.dayKey}'),
+              behavior: HitTestBehavior.translucent,
+              onTap: widget.onOpenDay,
+              child: widget.tasks.isEmpty
+                  ? Align(
+                      alignment: Alignment.topLeft,
+                      child: Padding(
+                        padding: EdgeInsets.all(tokens.space3),
+                        child: Text(
+                          '无日任务',
+                          style: textTheme.labelSmall?.copyWith(
+                            color: tokens.textMuted,
+                          ),
+                        ),
                       ),
+                    )
+                  : ListView.separated(
+                      padding: EdgeInsets.all(tokens.space2),
+                      itemCount: widget.tasks.length,
+                      separatorBuilder: (BuildContext _, int _) =>
+                          SizedBox(height: tokens.space1),
+                      itemBuilder: (BuildContext _, int index) {
+                        final TaskItem task = widget.tasks[index];
+                        return WeekTaskCard(
+                          task: task,
+                          isOverdue: widget.isPastDay && task.isTodo,
+                          onToggleDone: () => widget.onToggleDone(task),
+                          onEdit: () => widget.onEdit(task),
+                          onOpenTree: () => widget.onOpenTree(task),
+                          menuCallbacks: widget.menuCallbacksBuilder?.call(task),
+                        );
+                      },
                     ),
-                  )
-                : ListView.separated(
-                    padding: EdgeInsets.all(tokens.space2),
-                    itemCount: widget.tasks.length,
-                    separatorBuilder: (BuildContext _, int _) =>
-                        SizedBox(height: tokens.space1),
-                    itemBuilder: (BuildContext _, int index) {
-                      final TaskItem task = widget.tasks[index];
-                      return WeekTaskCard(
-                        task: task,
-                        isOverdue: widget.isPastDay && task.isTodo,
-                        onToggleDone: () => widget.onToggleDone(task),
-                        onEdit: () => widget.onEdit(task),
-                        onOpenTree: () => widget.onOpenTree(task),
-                        menuCallbacks: widget.menuCallbacksBuilder?.call(task),
-                      );
-                    },
-                  ),
+            ),
           ),
         ],
       ),

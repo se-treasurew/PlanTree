@@ -360,6 +360,43 @@ void main() {
 
     expect(find.text('2026年12月02日 · 周三'), findsOneWidget);
     expect(find.text('周三评审'), findsOneWidget);
+
+    // Verify zero dead-padding edges on week day header AND blank column body jump in ONE click
+    final ProviderContainer container = workspaceContainer(tester);
+    await tester.tap(find.byKey(const ValueKey<String>('nav_week')));
+    await tester.pumpAndSettle();
+
+    final Rect headerRect = tester.getRect(
+      find.byKey(const ValueKey<String>('week_day_header_2026-12-02')),
+    );
+    for (final Offset edgePoint in <Offset>[
+      Offset(headerRect.left + 2, headerRect.top + 2),
+      Offset(headerRect.left + 2, headerRect.bottom - 2),
+      Offset(headerRect.center.dx, headerRect.top + 2),
+    ]) {
+      await tester.tapAt(edgePoint);
+      await tester.pumpAndSettle();
+      expect(container.read(shellNavigationProvider), AppSection.day);
+      expect(container.read(selectedDateProvider), DateTime(2026, 12, 2));
+      await tester.tap(find.byKey(const ValueKey<String>('nav_week')));
+      await tester.pumpAndSettle();
+    }
+
+    // Blank day column body also opens Day View on a single click
+    await tester.tap(
+      find.byKey(const ValueKey<String>('week_day_body_2026-12-03')),
+    );
+    await tester.pumpAndSettle();
+    expect(container.read(shellNavigationProvider), AppSection.day);
+    expect(container.read(selectedDateProvider), DateTime(2026, 12, 3));
+
+    // Clicking a task card inside Week View opens edit dialog without jumping to Day View
+    await tester.tap(find.byKey(const ValueKey<String>('nav_week')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('周三评审'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey<String>('editor_title_input')), findsOneWidget);
+    expect(container.read(shellNavigationProvider), AppSection.week);
   });
 
   testWidgets(

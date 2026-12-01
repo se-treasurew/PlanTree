@@ -87,6 +87,38 @@ class TimelineLayoutService {
   static const int defaultDropDurationMinutes =
       MinuteUtils.defaultTimelineDurationMinutes;
   static const int defaultScrollMinute = 8 * 60;
+  static const double overviewZoomRatioThreshold = 0.40;
+
+  /// Returns how many hours to step between rendered hour labels so labels
+  /// never collide at dense overview zoom levels (down to 20%).
+  int hourLabelStep(double pixelsPerMinute) {
+    final double hourHeight = 60.0 * pixelsPerMinute;
+    if (hourHeight >= 22.0) {
+      return 1;
+    }
+    if (hourHeight >= 11.0) {
+      return 2;
+    }
+    return 3;
+  }
+
+  /// Returns whether half-hour hairline grid lines have enough vertical room.
+  bool shouldShowHalfHourLines(double pixelsPerMinute) {
+    return (60.0 * pixelsPerMinute) >= 34.0;
+  }
+
+  /// Returns true when zoomed out below 40% of [defaultPpm] (overview mode),
+  /// where direct block drag-move and edge resizing are locked against misclicks.
+  bool isOverviewZoom(
+    double pixelsPerMinute, {
+    required double defaultPpm,
+  }) {
+    if (defaultPpm <= 0) {
+      return false;
+    }
+    return (pixelsPerMinute / defaultPpm) <
+        (overviewZoomRatioThreshold - 1e-9);
+  }
 
   /// Rounds [rawMinute] to the nearest [step] (default 15 min) within `[min, max]`.
   int snapMinute(

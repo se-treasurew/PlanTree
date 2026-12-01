@@ -8,6 +8,7 @@ import '../../core/theme/app_tokens.dart';
 import '../../domain/models/desktop_note_snapshot.dart';
 import '../../domain/services/timeline_layout_service.dart';
 import '../widgets/period_formatters.dart';
+import '../widgets/threshold_draggable.dart';
 import 'desktop_note_chrome.dart';
 import 'desktop_note_timeline_parts.dart';
 
@@ -15,28 +16,25 @@ import 'desktop_note_timeline_parts.dart';
 class DesktopNoteTimelineBlock extends StatefulWidget {
   const DesktopNoteTimelineBlock({
     super.key,
-    required this.task,
-    required this.displayRange,
-    required this.pixelsPerMinute,
-    required this.layoutService,
-    required this.onToggleDone,
-    required this.onUnschedule,
-    required this.onOpenInMainPanel,
-    required this.onDeferNext,
-    required this.onCancel,
-    required this.onDelete,
-    required this.onResizePreview,
-    required this.onResizeCommit,
-    this.shouldSuppressContextMenu,
+    required this.task, required this.displayRange, required this.blockHeight,
+    required this.pixelsPerMinute, required this.layoutService,
+    required this.onToggleDone, required this.onUnschedule, required this.onOpenInMainPanel,
+    required this.onDeferNext, required this.onCancel, required this.onDelete,
+    required this.onResizePreview, required this.onResizeCommit,
+    this.allowDirectDrag = true, this.allowEdgeResize = true,
+    this.dragCancelController, this.onDragStarted, this.onDragEnded, this.shouldSuppressContextMenu,
   });
 
   final DesktopNoteTaskEntry task;
   final TimelineSlotRange displayRange;
-  final double pixelsPerMinute;
+  final double blockHeight, pixelsPerMinute;
   final TimelineLayoutService layoutService;
   final VoidCallback onToggleDone, onUnschedule, onOpenInMainPanel, onDeferNext, onCancel, onDelete;
   final ValueChanged<TimelineSlotRange?> onResizePreview;
   final ValueChanged<TimelineSlotRange> onResizeCommit;
+  final bool allowDirectDrag, allowEdgeResize;
+  final TimelineDragCancelController? dragCancelController;
+  final VoidCallback? onDragStarted, onDragEnded;
   final bool Function()? shouldSuppressContextMenu;
 
   @override
@@ -45,6 +43,7 @@ class DesktopNoteTimelineBlock extends StatefulWidget {
 }
 
 class _DesktopNoteTimelineBlockState extends State<DesktopNoteTimelineBlock> {
+  final DragGrabOffset _grabOffset = DragGrabOffset();
   bool _hovered = false;
   double _resizeStartGlobalDy = 0;
   TimelineSlotRange? _activeResizeRange;
@@ -58,22 +57,18 @@ class _DesktopNoteTimelineBlockState extends State<DesktopNoteTimelineBlock> {
   }
 
   void _updateResize({required bool isTop, required DragUpdateDetails details}) {
-    final double totalDy = details.globalPosition.dy - _resizeStartGlobalDy;
-    final int deltaMinutes = widget.layoutService.snapMinute(
-      totalDy / widget.pixelsPerMinute,
-      min: -1440,
-      max: 1440,
+    final int delta = widget.layoutService.snapMinute(
+      (details.globalPosition.dy - _resizeStartGlobalDy) / widget.pixelsPerMinute,
+      min: -1440, max: 1440,
     );
     final TimelineSlotRange next = isTop
         ? widget.layoutService.computeResizeTop(
-            originalStartMinute: widget.task.startMinute!,
-            originalEndMinute: widget.task.endMinute!,
-            snappedNewStartMinute: widget.task.startMinute! + deltaMinutes,
+            originalStartMinute: widget.task.startMinute!, originalEndMinute: widget.task.endMinute!,
+            snappedNewStartMinute: widget.task.startMinute! + delta,
           )
         : widget.layoutService.computeResizeBottom(
-            originalStartMinute: widget.task.startMinute!,
-            originalEndMinute: widget.task.endMinute!,
-            snappedNewEndMinute: widget.task.endMinute! + deltaMinutes,
+            originalStartMinute: widget.task.startMinute!, originalEndMinute: widget.task.endMinute!,
+            snappedNewEndMinute: widget.task.endMinute! + delta,
           );
     _activeResizeRange = next;
     widget.onResizePreview(next);
@@ -81,12 +76,9 @@ class _DesktopNoteTimelineBlockState extends State<DesktopNoteTimelineBlock> {
 
   void _finishResize() {
     final TimelineSlotRange? committed = _activeResizeRange;
-    _activeResizeRange = null;
-    _resizeStartGlobalDy = 0;
+    _activeResizeRange = null; _resizeStartGlobalDy = 0;
     widget.onResizePreview(null);
-    if (committed != null &&
-        (committed.startMinute != widget.task.startMinute ||
-            committed.endMinute != widget.task.endMinute)) {
+    if (committed != null && (committed.startMinute != widget.task.startMinute || committed.endMinute != widget.task.endMinute)) {
       widget.onResizeCommit(committed);
     }
   }
@@ -97,87 +89,96 @@ class _DesktopNoteTimelineBlockState extends State<DesktopNoteTimelineBlock> {
     final TextTheme textTheme = Theme.of(context).textTheme;
     final DesktopNoteTaskEntry task = widget.task;
     final TimelineSlotRange range = widget.displayRange;
-    final bool isSingleLine = range.durationMinutes <= 45;
+    final bool isMicro = widget.blockHeight < 15.0;
+    final bool isSingleLine = !isMicro && widget.blockHeight < 38.0;
     final bool muted = task.isDone || task.isCancelled;
-    final String rangeText = PeriodFormatters.formatScheduleRange(
-      range.startMinute,
-      range.endMinute,
-    );
+    final String rangeText = PeriodFormatters.formatScheduleRange(range.startMinute, range.endMinute);
 
     final Widget card = MouseRegion(
-      cursor: SystemMouseCursors.grab,
+      cursor: widget.allowDirectDrag ? SystemMouseCursors.grab : SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       child: AnimatedContainer(
         duration: tokens.hoverDuration,
         decoration: BoxDecoration(
-          color: muted
-              ? (_hovered ? tokens.bgHover : tokens.bgCanvas)
-              : tokens.bgSelected.withValues(alpha: _hovered ? 0.95 : 0.62),
-          borderRadius: BorderRadius.circular(tokens.radiusMd),
-          border: Border.all(
-            color: muted
-                ? (_hovered ? tokens.borderStrong : tokens.borderSubtle)
-                : tokens.accentPrimary.withValues(alpha: _hovered ? 0.72 : 0.28),
-            width: tokens.borderWidth,
-          ),
+          color: isMicro
+              ? (muted ? tokens.borderStrong : tokens.accentPrimary.withValues(alpha: _hovered ? 1.0 : 0.78))
+              : (muted
+                  ? (_hovered ? tokens.bgHover : tokens.bgCanvas)
+                  : tokens.bgSelected.withValues(alpha: _hovered ? 0.95 : 0.62)),
+          borderRadius: BorderRadius.circular(isMicro ? tokens.radiusSm : tokens.radiusMd),
+          border: isMicro
+              ? null
+              : Border.all(
+                  color: muted
+                      ? (_hovered ? tokens.borderStrong : tokens.borderSubtle)
+                      : tokens.accentPrimary.withValues(alpha: _hovered ? 0.72 : 0.28),
+                  width: tokens.borderWidth,
+                ),
         ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(tokens.radiusMd - 1),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Container(
-                width: 3,
-                color: muted ? tokens.textMuted : tokens.accentPrimary,
-              ),
-              Expanded(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: isSingleLine ? 0 : 3,
-                  ),
-                  child: _buildBody(textTheme, tokens, muted, isSingleLine, rangeText),
+        child: isMicro
+            ? const SizedBox.expand()
+            : ClipRRect(
+                borderRadius: BorderRadius.circular(tokens.radiusMd - 1),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Container(width: 3, color: muted ? tokens.textMuted : tokens.accentPrimary),
+                    Expanded(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 6, vertical: isSingleLine ? 0 : 3),
+                        child: _buildBody(textTheme, tokens, muted, isSingleLine, rangeText),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
-          ),
-        ),
       ),
     );
+
+    final Widget interactive = Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (PointerDownEvent e) => _grabOffset.localY = e.localPosition.dy,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onToggleDone,
+        onSecondaryTapUp: (TapUpDetails d) {
+          if (widget.shouldSuppressContextMenu?.call() ?? false) return;
+          unawaited(
+            showDesktopNoteTaskMenu(
+              context: context, globalPosition: d.globalPosition, task: task,
+              onToggleDone: widget.onToggleDone, onUnschedule: widget.onUnschedule,
+              onOpenInMainPanel: widget.onOpenInMainPanel, onDeferNext: widget.onDeferNext,
+              onCancel: widget.onCancel, onDelete: widget.onDelete,
+            ),
+          );
+        },
+        child: isMicro ? Tooltip(message: '${task.title} ($rangeText)', child: card) : card,
+      ),
+    );
+
+    final Widget body = widget.allowDirectDrag
+        ? ThresholdDraggable<DesktopNoteDragData>(
+            data: DesktopNoteDragData(
+              task: task, fromTimeline: true,
+              grabOffset: _grabOffset, cancelController: widget.dragCancelController,
+            ),
+            dragAnchorStrategy: pointerDragAnchorStrategy,
+            onDragStarted: widget.onDragStarted,
+            onDragEnd: (_) => widget.onDragEnded?.call(),
+            feedback: DesktopNoteDragFeedback(text: '${task.title} ($rangeText)'),
+            childWhenDragging: Opacity(opacity: 0.35, child: card),
+            child: interactive,
+          )
+        : interactive;
+    final bool showResize = widget.allowEdgeResize && widget.blockHeight >= 22.0;
 
     return Stack(
       fit: StackFit.expand,
       children: <Widget>[
-        Draggable<DesktopNoteDragData>(
-          data: DesktopNoteDragData(task: task, fromTimeline: true),
-          dragAnchorStrategy: pointerDragAnchorStrategy,
-          feedback: DesktopNoteDragFeedback(text: '${task.title} ($rangeText)'),
-          childWhenDragging: Opacity(opacity: 0.35, child: card),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: widget.onToggleDone,
-            onSecondaryTapUp: (TapUpDetails d) {
-              if (widget.shouldSuppressContextMenu?.call() ?? false) return;
-              unawaited(
-                showDesktopNoteTaskMenu(
-                  context: context,
-                  globalPosition: d.globalPosition,
-                  task: task,
-                  onToggleDone: widget.onToggleDone,
-                  onUnschedule: widget.onUnschedule,
-                  onOpenInMainPanel: widget.onOpenInMainPanel,
-                  onDeferNext: widget.onDeferNext,
-                  onCancel: widget.onCancel,
-                  onDelete: widget.onDelete,
-                ),
-              );
-            },
-            child: card,
-          ),
-        ),
-        _buildResizeHandle(isTop: true),
-        _buildResizeHandle(isTop: false),
+        body,
+        if (showResize) _buildResizeHandle(isTop: true),
+        if (showResize) _buildResizeHandle(isTop: false),
       ],
     );
   }

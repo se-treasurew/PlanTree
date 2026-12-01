@@ -6,6 +6,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/minute_utils.dart';
 import '../../domain/models/desktop_note_snapshot.dart';
+import '../widgets/threshold_draggable.dart';
 import 'desktop_note_chrome.dart';
 import 'desktop_note_timeline_parts.dart';
 
@@ -190,7 +191,7 @@ class _DesktopNoteTaskRowState extends State<DesktopNoteTaskRow> {
     if (!widget.enableTimelineDrag) {
       return rowContent;
     }
-    return Draggable<DesktopNoteDragData>(
+    return ThresholdDraggable<DesktopNoteDragData>(
       data: DesktopNoteDragData(task: task, fromTimeline: false),
       dragAnchorStrategy: pointerDragAnchorStrategy,
       feedback: DesktopNoteDragFeedback(text: task.title),

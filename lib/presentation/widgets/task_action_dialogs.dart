@@ -6,18 +6,24 @@ import '../../domain/models/domain_exception.dart';
 import '../../domain/models/task_item.dart';
 import 'linear_surface_button.dart';
 
-/// Displays a flat, restrained notice for action outcomes and domain errors.
+/// Displays a flat, restrained notice for action outcomes and domain errors,
+/// with an optional one-click inline action (e.g. Undo after timeline drag).
 void showTaskActionFeedback(
   BuildContext context,
   String message, {
   bool isError = false,
+  String? actionLabel,
+  VoidCallback? onAction,
+  Duration duration = const Duration(seconds: 4),
 }) {
   final AppTokens tokens = context.tokens;
-  ScaffoldMessenger.of(context)
+  final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+  messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(
         elevation: 0,
+        duration: duration,
         behavior: SnackBarBehavior.floating,
         width: 420,
         backgroundColor: isError ? tokens.semanticOverdueBg : tokens.bgCanvas,
@@ -28,11 +34,31 @@ void showTaskActionFeedback(
             width: tokens.borderWidth,
           ),
         ),
-        content: Text(
-          message,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: isError ? tokens.semanticOverdue : tokens.textPrimary,
+        content: Row(
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                message,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: isError
+                          ? tokens.semanticOverdue
+                          : tokens.textPrimary,
+                    ),
               ),
+            ),
+            if (actionLabel != null && onAction != null) ...<Widget>[
+              SizedBox(width: tokens.space2),
+              LinearSurfaceButton(
+                key: const ValueKey<String>('snackbar_action_button'),
+                label: actionLabel,
+                compact: true,
+                onTap: () {
+                  messenger.hideCurrentSnackBar();
+                  onAction();
+                },
+              ),
+            ],
+          ],
         ),
       ),
     );

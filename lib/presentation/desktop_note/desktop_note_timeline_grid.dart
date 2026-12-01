@@ -26,8 +26,14 @@ class DesktopNoteTimelineGridPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    const TimelineLayoutService layout = TimelineLayoutService();
+    final int labelStep = layout.hourLabelStep(pixelsPerMinute);
+    final bool showHalfHour = layout.shouldShowHalfHourLines(pixelsPerMinute);
     final Paint hourPaint = Paint()
       ..color = tokens.borderSubtle.withValues(alpha: 0.72)
+      ..strokeWidth = tokens.borderWidth;
+    final Paint minorHourPaint = Paint()
+      ..color = tokens.borderSubtle.withValues(alpha: 0.28)
       ..strokeWidth = tokens.borderWidth;
     final Paint halfHourPaint = Paint()
       ..color = tokens.borderSubtle.withValues(alpha: 0.28)
@@ -45,23 +51,30 @@ class DesktopNoteTimelineGridPainter extends CustomPainter {
     for (int hour = 0; hour <= 24; hour++) {
       final int minute = hour * 60;
       final double y = verticalPadding + (minute * pixelsPerMinute);
+      final bool isMajorHour = hour % labelStep == 0 || hour == 24;
 
-      canvas.drawLine(Offset(labelWidth, y), Offset(lineEndX, y), hourPaint);
-
-      final TextPainter tp = TextPainter(
-        text: TextSpan(
-          text: MinuteUtils.formatMinuteOfDay(minute),
-          style: tabularLabel,
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-
-      tp.paint(
-        canvas,
-        Offset(labelWidth - tp.width - 8, y - (tp.height / 2)),
+      canvas.drawLine(
+        Offset(labelWidth, y),
+        Offset(lineEndX, y),
+        isMajorHour ? hourPaint : minorHourPaint,
       );
 
-      if (hour < 24 && pixelsPerMinute >= 0.55) {
+      if (isMajorHour) {
+        final TextPainter tp = TextPainter(
+          text: TextSpan(
+            text: MinuteUtils.formatMinuteOfDay(minute),
+            style: tabularLabel,
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+
+        tp.paint(
+          canvas,
+          Offset(labelWidth - tp.width - 8, y - (tp.height / 2)),
+        );
+      }
+
+      if (hour < 24 && showHalfHour) {
         final double halfY = y + (30 * pixelsPerMinute);
         canvas.drawLine(
           Offset(labelWidth, halfY),

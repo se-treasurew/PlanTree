@@ -7,6 +7,7 @@ import '../../../domain/models/task_status.dart';
 import '../../../domain/services/timeline_layout_service.dart';
 import '../../widgets/task_context_menu.dart';
 import '../../widgets/task_drag_data.dart';
+import '../../widgets/threshold_draggable.dart';
 import '../../widgets/timeline_zoom_controls.dart';
 import 'timeline_grid_painter.dart';
 import 'timeline_overlays.dart';
@@ -39,7 +40,7 @@ class DayTimelinePane extends StatefulWidget {
   });
 
   static const double pixelsPerMinute = 1.0;
-  static const double minPixelsPerMinute = 0.5;
+  static const double minPixelsPerMinute = 0.20;
   static const double maxPixelsPerMinute = 2.5;
   static const double labelWidth = 52.0;
   static const double verticalPadding = 12.0;
@@ -72,6 +73,8 @@ class _DayTimelinePaneState extends State<DayTimelinePane> {
   late final ScrollController _scrollController;
   final GlobalKey _trackKey = GlobalKey();
   final TimelineRightDragGuard _rightDragGuard = TimelineRightDragGuard();
+  final TimelineDragCancelController _dragCancelController =
+      TimelineDragCancelController();
 
   double _pixelsPerMinute = DayTimelinePane.pixelsPerMinute;
   double _lastViewportHeight = 400.0;
@@ -101,6 +104,7 @@ class _DayTimelinePaneState extends State<DayTimelinePane> {
 
   @override
   void dispose() {
+    _dragCancelController.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -155,19 +159,38 @@ class _DayTimelinePaneState extends State<DayTimelinePane> {
     return box.globalToLocal(globalOffset).dy - DayTimelinePane.verticalPadding;
   }
 
-  TimelineSlotRange _computeDropRange(TaskItem task, Offset globalOffset) {
-    final double rawMin = widget.layoutService.minuteFromOffsetY(
-      _trackLocalDy(globalOffset),
-      pixelsPerMinute: _pixelsPerMinute,
-    );
-    final int snapped = widget.layoutService.snapFloorMinute(rawMin);
-    if (task.isScheduled) {
+  TimelineSlotRange _computeDropRange(TaskDragData dragData, Offset globalOffset) {
+    final TaskItem task = dragData.task;
+    if (dragData.fromTimeline && task.isScheduled) {
+      final double grabY = dragData.grabOffset?.localY ?? 0.0;
+      final double rawMin = widget.layoutService.minuteFromOffsetY(
+        _trackLocalDy(globalOffset) - grabY,
+        pixelsPerMinute: _pixelsPerMinute,
+      );
+      final int snapped = widget.layoutService.snapMinute(rawMin);
       return widget.layoutService.computeMoveSchedule(
         targetStartMinute: snapped,
         originalDurationMinutes: task.endMinute! - task.startMinute!,
       );
     }
+    final double rawMin = widget.layoutService.minuteFromOffsetY(
+      _trackLocalDy(globalOffset),
+      pixelsPerMinute: _pixelsPerMinute,
+    );
+    final int snapped = widget.layoutService.snapFloorMinute(rawMin);
     return widget.layoutService.computeDropSchedule(snappedStartMinute: snapped);
+  }
+
+  void _ensureDragCancelWatch() {
+    if (!_dragCancelController.isActive && !_dragCancelController.isCancelled) {
+      _dragCancelController.beginDrag(
+        onCancelled: () {
+          if (mounted) {
+            setState(() => _dropPreview = null);
+          }
+        },
+      );
+    }
   }
 
   void _handleBlankTapUp(TapUpDetails details) {
@@ -236,6 +259,10 @@ class _DayTimelinePaneState extends State<DayTimelinePane> {
         (1440 * _pixelsPerMinute) + (DayTimelinePane.verticalPadding * 2);
     final int scalePercent =
         (_pixelsPerMinute / DayTimelinePane.pixelsPerMinute * 100).round();
+    final bool isOverviewZoom = widget.layoutService.isOverviewZoom(
+      _pixelsPerMinute,
+      defaultPpm: DayTimelinePane.pixelsPerMinute,
+    );
 
     return Container(
       key: const ValueKey<String>('day_timeline_pane'),
@@ -251,7 +278,10 @@ class _DayTimelinePaneState extends State<DayTimelinePane> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          TimelinePaneHeader(zoomPanEnabled: widget.zoomPanEnabled),
+          TimelinePaneHeader(
+            zoomPanEnabled: widget.zoomPanEnabled,
+            isOverviewZoom: isOverviewZoom,
+          ),
           Expanded(
             child: LayoutBuilder(
               builder: (BuildContext context, BoxConstraints viewport) {
@@ -284,8 +314,12 @@ class _DayTimelinePaneState extends State<DayTimelinePane> {
                                     details.data.task.granularity ==
                                         Granularity.day,
                             onMove: (DragTargetDetails<TaskDragData> details) {
+                              _ensureDragCancelWatch();
+                              if (_dragCancelController.isCancelled) {
+                                return;
+                              }
                               final TimelineSlotRange next = _computeDropRange(
-                                details.data.task,
+                                details.data,
                                 details.offset,
                               );
                               if (_dropPreview != next) {
@@ -295,13 +329,24 @@ class _DayTimelinePaneState extends State<DayTimelinePane> {
                             onLeave: (_) => setState(() => _dropPreview = null),
                             onAcceptWithDetails:
                                 (DragTargetDetails<TaskDragData> details) {
+                              final bool wasCancelled =
+                                  _dragCancelController.consumeCancelled();
+                              setState(() => _dropPreview = null);
+                              if (wasCancelled) {
+                                return;
+                              }
                               final TimelineSlotRange range = _computeDropRange(
-                                details.data.task,
+                                details.data,
                                 details.offset,
                               );
-                              setState(() => _dropPreview = null);
+                              final TaskItem task = details.data.task;
+                              if (task.isScheduled &&
+                                  task.startMinute == range.startMinute &&
+                                  task.endMinute == range.endMinute) {
+                                return;
+                              }
                               widget.onScheduleTask(
-                                details.data.task,
+                                task,
                                 range.startMinute,
                                 range.endMinute,
                               );
@@ -360,7 +405,11 @@ class _DayTimelinePaneState extends State<DayTimelinePane> {
                                       ),
                                     for (final TimelineBlockLayout block
                                         in blocks)
-                                      _buildPositionedBlock(block, trackWidth),
+                                      _buildPositionedBlock(
+                                        block,
+                                        trackWidth,
+                                        isOverviewZoom: isOverviewZoom,
+                                      ),
                                     if (widget.isToday)
                                       TimelineCurrentTimeLine(
                                         localNow: widget.localNow,
@@ -408,7 +457,11 @@ class _DayTimelinePaneState extends State<DayTimelinePane> {
     );
   }
 
-  Widget _buildPositionedBlock(TimelineBlockLayout block, double trackWidth) {
+  Widget _buildPositionedBlock(
+    TimelineBlockLayout block,
+    double trackWidth, {
+    required bool isOverviewZoom,
+  }) {
     final TimelineSlotRange range =
         (_resizingTaskId == block.task.id && _resizePreviewRange != null)
             ? _resizePreviewRange!
@@ -426,8 +479,9 @@ class _DayTimelinePaneState extends State<DayTimelinePane> {
           range.startMinute,
           pixelsPerMinute: _pixelsPerMinute,
         );
+    final double minHeight = isOverviewZoom ? 6.0 : 15.0;
     final double height = (range.durationMinutes * _pixelsPerMinute)
-        .clamp(15.0, 1440.0 * _pixelsPerMinute);
+        .clamp(minHeight, 1440.0 * _pixelsPerMinute);
 
     return Positioned(
       key: ValueKey<String>('timeline_block_${block.task.id}'),
@@ -438,8 +492,20 @@ class _DayTimelinePaneState extends State<DayTimelinePane> {
       child: TimelineTaskBlock(
         task: block.task,
         displayRange: range,
+        blockHeight: height,
         pixelsPerMinute: _pixelsPerMinute,
         layoutService: widget.layoutService,
+        allowDirectDrag: !isOverviewZoom,
+        allowEdgeResize: !isOverviewZoom,
+        dragCancelController: _dragCancelController,
+        onDragStarted: () => _dragCancelController.beginDrag(
+          onCancelled: () {
+            if (mounted) {
+              setState(() => _dropPreview = null);
+            }
+          },
+        ),
+        onDragEnded: _dragCancelController.endDrag,
         shouldSuppressContextMenu: _rightDragGuard.consumeSuppressed,
         onTap: () => widget.onEditTask(block.task),
         onToggleDone: () => widget.onToggleDone(block.task),

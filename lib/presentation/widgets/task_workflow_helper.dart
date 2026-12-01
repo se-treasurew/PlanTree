@@ -6,6 +6,7 @@ import '../../domain/models/task_item.dart';
 import '../../domain/models/task_status.dart';
 import '../../domain/repositories/task_repository.dart';
 import '../providers/day_view_providers.dart';
+import 'period_formatters.dart';
 import 'period_picker_dialog.dart';
 import 'task_action_dialogs.dart';
 import 'task_context_menu.dart';
@@ -31,11 +32,18 @@ class TaskWorkflowHelper {
   Future<void> runAction(
     Future<void> Function() op, {
     String? successMessage,
+    String? actionLabel,
+    VoidCallback? onAction,
   }) async {
     try {
       await op();
       if (successMessage != null && context.mounted) {
-        showTaskActionFeedback(context, successMessage);
+        showTaskActionFeedback(
+          context,
+          successMessage,
+          actionLabel: actionLabel,
+          onAction: onAction,
+        );
       }
     } catch (error) {
       if (context.mounted) {
@@ -46,6 +54,67 @@ class TaskWorkflowHelper {
         );
       }
     }
+  }
+
+  Future<void> scheduleTaskWithUndo(
+    TaskItem task,
+    int startMinute,
+    int endMinute,
+  ) {
+    final int? prevStart = task.startMinute;
+    final int? prevEnd = task.endMinute;
+    final int? prevRemind = task.remindOffsetMinutes;
+    final String rangeText =
+        PeriodFormatters.formatScheduleRange(startMinute, endMinute);
+    final String prefix = prevStart == null ? '已排期至' : '已移至';
+    return runAction(
+      () => _actions.scheduleTask(
+        taskId: task.id,
+        startMinute: startMinute,
+        endMinute: endMinute,
+      ),
+      successMessage: '$prefix $rangeText',
+      actionLabel: '撤销',
+      onAction: () {
+        if (prevStart != null && prevEnd != null) {
+          runAction(
+            () => _actions.updateTask(
+              UpdateTaskInput(
+                taskId: task.id,
+                startMinute: prevStart,
+                endMinute: prevEnd,
+                remindOffsetMinutes: prevRemind,
+              ),
+            ),
+          );
+        } else {
+          runAction(() => _actions.unscheduleTask(task.id));
+        }
+      },
+    );
+  }
+
+  Future<void> unscheduleTaskWithUndo(TaskItem task) {
+    final int? prevStart = task.startMinute;
+    final int? prevEnd = task.endMinute;
+    final int? prevRemind = task.remindOffsetMinutes;
+    return runAction(
+      () => _actions.unscheduleTask(task.id),
+      successMessage: '已取消排期',
+      actionLabel: (prevStart != null && prevEnd != null) ? '撤销' : null,
+      onAction: (prevStart != null && prevEnd != null)
+          ? () => runAction(
+                () => _actions.updateTask(
+                  UpdateTaskInput(
+                    taskId: task.id,
+                    startMinute: prevStart,
+                    endMinute: prevEnd,
+                    remindOffsetMinutes: prevRemind,
+                  ),
+                ),
+              )
+          : null,
+    );
   }
 
   Future<void> openCreateDialog({

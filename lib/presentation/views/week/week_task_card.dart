@@ -41,11 +41,13 @@ class _WeekTaskCardState extends State<WeekTaskCard> {
     final bool muted = task.isDone || task.isCancelled;
 
     return MouseRegion(
+      cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       child: GestureDetector(
         key: ValueKey<String>('week_task_${task.id}'),
         behavior: HitTestBehavior.opaque,
+        onTap: widget.onEdit,
         onSecondaryTapUp: (TapUpDetails details) {
           showTaskContextMenu(
             context: context,

@@ -8,23 +8,30 @@ import '../../../domain/services/timeline_layout_service.dart';
 import '../../widgets/period_formatters.dart';
 import '../../widgets/task_context_menu.dart';
 import '../../widgets/task_drag_data.dart';
+import '../../widgets/threshold_draggable.dart';
 
 /// Single positioned scheduled task block on [DayTimelinePane].
 ///
 /// Supports clicking to edit, right-clicking for full context menu (including
-/// unscheduling), dragging to move or unschedule back to the center list, and
-/// dragging the top/bottom 6px handles to resize in 15m steps.
+/// unscheduling), threshold-guarded dragging to move or unschedule back to the
+/// center list, and top/bottom 6px handles to resize in 15m steps.
 class TimelineTaskBlock extends StatefulWidget {
   const TimelineTaskBlock({
     super.key,
     required this.task,
     required this.displayRange,
+    required this.blockHeight,
     required this.pixelsPerMinute,
     required this.layoutService,
     required this.onTap,
     required this.onToggleDone,
     required this.onResizePreview,
     required this.onResizeCommit,
+    this.allowDirectDrag = true,
+    this.allowEdgeResize = true,
+    this.dragCancelController,
+    this.onDragStarted,
+    this.onDragEnded,
     this.onOpenTree,
     this.menuCallbacks,
     this.shouldSuppressContextMenu,
@@ -32,12 +39,18 @@ class TimelineTaskBlock extends StatefulWidget {
 
   final TaskItem task;
   final TimelineSlotRange displayRange;
+  final double blockHeight;
   final double pixelsPerMinute;
   final TimelineLayoutService layoutService;
   final VoidCallback onTap;
   final VoidCallback onToggleDone;
   final ValueChanged<TimelineSlotRange?> onResizePreview;
   final ValueChanged<TimelineSlotRange> onResizeCommit;
+  final bool allowDirectDrag;
+  final bool allowEdgeResize;
+  final TimelineDragCancelController? dragCancelController;
+  final VoidCallback? onDragStarted;
+  final VoidCallback? onDragEnded;
   final VoidCallback? onOpenTree;
   final TaskContextMenuCallbacks? menuCallbacks;
   final bool Function()? shouldSuppressContextMenu;
@@ -47,6 +60,7 @@ class TimelineTaskBlock extends StatefulWidget {
 }
 
 class _TimelineTaskBlockState extends State<TimelineTaskBlock> {
+  final DragGrabOffset _grabOffset = DragGrabOffset();
   bool _hovered = false;
   double _resizeStartGlobalDy = 0;
   TimelineSlotRange? _activeResizeRange;
@@ -99,7 +113,8 @@ class _TimelineTaskBlockState extends State<TimelineTaskBlock> {
     final TextTheme textTheme = Theme.of(context).textTheme;
     final TaskItem task = widget.task;
     final TimelineSlotRange range = widget.displayRange;
-    final bool isSingleLine = range.durationMinutes <= 40;
+    final bool isMicro = widget.blockHeight < 15.0;
+    final bool isSingleLine = !isMicro && widget.blockHeight < 44.0;
     final bool muted = task.isDone || task.isCancelled;
     final String rangeText = PeriodFormatters.formatScheduleRange(
       range.startMinute,
@@ -107,105 +122,156 @@ class _TimelineTaskBlockState extends State<TimelineTaskBlock> {
     );
 
     final Widget blockCard = MouseRegion(
-      cursor: SystemMouseCursors.grab,
+      cursor: widget.allowDirectDrag
+          ? SystemMouseCursors.grab
+          : SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       child: AnimatedContainer(
         duration: tokens.hoverDuration,
         decoration: BoxDecoration(
-          color: _hovered
-              ? tokens.bgSelected
-              : (muted ? tokens.bgCanvas : tokens.bgSurface),
-          borderRadius: BorderRadius.circular(tokens.radiusMd),
-          border: Border.all(
-            color: _hovered ? tokens.accentPrimary : tokens.borderStrong,
-            width: tokens.borderWidth,
+          color: isMicro
+              ? (muted
+                  ? tokens.borderStrong
+                  : (_hovered
+                      ? tokens.accentPrimary
+                      : tokens.accentPrimary.withValues(alpha: 0.78)))
+              : (_hovered
+                  ? tokens.bgSelected
+                  : (muted ? tokens.bgCanvas : tokens.bgSurface)),
+          borderRadius: BorderRadius.circular(
+            isMicro ? tokens.radiusSm : tokens.radiusMd,
           ),
+          border: isMicro
+              ? null
+              : Border.all(
+                  color: _hovered ? tokens.accentPrimary : tokens.borderStrong,
+                  width: tokens.borderWidth,
+                ),
         ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(tokens.radiusMd - 1),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Container(
-                width: 3,
-                color: muted ? tokens.textMuted : tokens.accentPrimary,
-              ),
-              Expanded(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: tokens.space2,
-                    vertical: isSingleLine ? 0 : 4,
-                  ),
-                  child: isSingleLine
-                      ? _buildSingleLineBody(textTheme, tokens, muted, rangeText)
-                      : _buildMultiLineBody(textTheme, tokens, muted, rangeText),
+        child: isMicro
+            ? const SizedBox.expand()
+            : ClipRRect(
+                borderRadius: BorderRadius.circular(tokens.radiusMd - 1),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Container(
+                      width: 3,
+                      color: muted ? tokens.textMuted : tokens.accentPrimary,
+                    ),
+                    Expanded(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: tokens.space2,
+                          vertical: isSingleLine ? 0 : 4,
+                        ),
+                        child: isSingleLine
+                            ? _buildSingleLineBody(
+                                textTheme,
+                                tokens,
+                                muted,
+                                rangeText,
+                              )
+                            : _buildMultiLineBody(
+                                textTheme,
+                                tokens,
+                                muted,
+                                rangeText,
+                              ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
-          ),
-        ),
       ),
     );
+
+    final Widget interactiveCard = Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (PointerDownEvent e) =>
+          _grabOffset.localY = e.localPosition.dy,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        onDoubleTap: widget.onToggleDone,
+        onSecondaryTapUp: (TapUpDetails details) {
+          if (widget.shouldSuppressContextMenu?.call() ?? false) {
+            return;
+          }
+          showTaskContextMenu(
+            context: context,
+            globalPosition: details.globalPosition,
+            task: task,
+            callbacks: widget.menuCallbacks ??
+                TaskContextMenuCallbacks(
+                  onToggleDone: widget.onToggleDone,
+                  onEdit: widget.onTap,
+                  onOpenTree: widget.onOpenTree,
+                ),
+          );
+        },
+        child: isMicro
+            ? Tooltip(
+                message: '${task.title} ($rangeText)',
+                waitDuration: const Duration(milliseconds: 180),
+                child: blockCard,
+              )
+            : blockCard,
+      ),
+    );
+
+    final Widget body = widget.allowDirectDrag
+        ? ThresholdDraggable<TaskDragData>(
+            data: TaskDragData(
+              task: task,
+              fromTimeline: true,
+              grabOffset: _grabOffset,
+              cancelController: widget.dragCancelController,
+            ),
+            dragAnchorStrategy: pointerDragAnchorStrategy,
+            onDragStarted: widget.onDragStarted,
+            onDragEnd: (_) => widget.onDragEnded?.call(),
+            feedback: Material(
+              type: MaterialType.transparency,
+              child: Container(
+                constraints: const BoxConstraints(maxWidth: 220),
+                padding: EdgeInsets.symmetric(
+                  horizontal: tokens.space2,
+                  vertical: tokens.space1,
+                ),
+                decoration: BoxDecoration(
+                  color: tokens.bgSelected,
+                  borderRadius: BorderRadius.circular(tokens.radiusMd),
+                  border: Border.all(
+                    color: tokens.accentPrimary,
+                    width: tokens.borderWidth,
+                  ),
+                ),
+                child: Text(
+                  '${task.title} ($rangeText)',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTheme.tabular(
+                    textTheme.labelSmall!.copyWith(color: tokens.accentPrimary),
+                  ),
+                ),
+              ),
+            ),
+            childWhenDragging: Opacity(opacity: 0.35, child: blockCard),
+            child: interactiveCard,
+          )
+        : interactiveCard;
+
+    final bool showResize =
+        widget.allowEdgeResize && widget.blockHeight >= 22.0;
 
     return Stack(
       fit: StackFit.expand,
       children: <Widget>[
-        Draggable<TaskDragData>(
-          data: TaskDragData(task: task, fromTimeline: true),
-          dragAnchorStrategy: pointerDragAnchorStrategy,
-          feedback: Material(
-            type: MaterialType.transparency,
-            child: Container(
-              constraints: const BoxConstraints(maxWidth: 220),
-              padding: EdgeInsets.symmetric(
-                horizontal: tokens.space2,
-                vertical: tokens.space1,
-              ),
-              decoration: BoxDecoration(
-                color: tokens.bgSelected,
-                borderRadius: BorderRadius.circular(tokens.radiusMd),
-                border: Border.all(
-                  color: tokens.accentPrimary,
-                  width: tokens.borderWidth,
-                ),
-              ),
-              child: Text(
-                '${task.title} ($rangeText)',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppTheme.tabular(
-                  textTheme.labelSmall!.copyWith(color: tokens.accentPrimary),
-                ),
-              ),
-            ),
-          ),
-          childWhenDragging: Opacity(opacity: 0.35, child: blockCard),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: widget.onTap,
-            onDoubleTap: widget.onToggleDone,
-            onSecondaryTapUp: (TapUpDetails details) {
-              if (widget.shouldSuppressContextMenu?.call() ?? false) {
-                return;
-              }
-              showTaskContextMenu(
-                context: context,
-                globalPosition: details.globalPosition,
-                task: task,
-                callbacks: widget.menuCallbacks ??
-                    TaskContextMenuCallbacks(
-                      onToggleDone: widget.onToggleDone,
-                      onEdit: widget.onTap,
-                      onOpenTree: widget.onOpenTree,
-                    ),
-              );
-            },
-            child: blockCard,
-          ),
-        ),
-        _buildResizeHandle(isTop: true),
-        _buildResizeHandle(isTop: false),
+        body,
+        if (showResize) _buildResizeHandle(isTop: true),
+        if (showResize) _buildResizeHandle(isTop: false),
       ],
     );
   }

@@ -6,6 +6,7 @@ import '../../domain/models/task_status.dart';
 import 'task_context_menu.dart';
 import 'task_drag_data.dart';
 import 'task_tile_parts.dart';
+import 'threshold_draggable.dart';
 
 /// Width-agnostic Linear task row reusable across desktop panes and future
 /// Android V2.0 screens. Right-clicking opens the full context menu cleanly
@@ -74,7 +75,7 @@ class _TaskTileState extends State<TaskTile> {
     }
 
     final AppTokens tokens = context.tokens;
-    return Draggable<TaskDragData>(
+    return ThresholdDraggable<TaskDragData>(
       data: TaskDragData(task: widget.task, fromTimeline: false),
       dragAnchorStrategy: pointerDragAnchorStrategy,
       feedback: Material(

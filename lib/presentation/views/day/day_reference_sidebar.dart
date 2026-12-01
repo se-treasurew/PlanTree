@@ -1,20 +1,19 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/granularity.dart';
 import '../../../domain/models/task_item.dart';
 import '../../../domain/models/task_status.dart';
 import '../../providers/day_view_providers.dart';
-import '../../widgets/linear_surface_button.dart';
-import '../../widgets/period_formatters.dart';
 import '../../widgets/task_context_menu.dart';
+import 'upper_reference_section_header.dart';
 import 'upper_task_drop_row.dart';
 
 /// Collapsible 240px left reference sidebar for Day View.
 ///
-/// Shows enabled upper-level Week / Month / Year tasks for the selected date
-/// and accepts dragged Day tasks to establish `parent_id` attribution links.
+/// Shows enabled upper-level Week / Month / Year tasks for the selected date,
+/// allows collapsing each granularity independently, and accepts dragged Day
+/// tasks to establish `parent_id` attribution links.
 class DayReferenceSidebar extends StatelessWidget {
   const DayReferenceSidebar({
     super.key,
@@ -24,6 +23,9 @@ class DayReferenceSidebar extends StatelessWidget {
     required this.onToggleDone,
     required this.onDeleteUpperTask,
     required this.onAttachChild,
+    this.collapsedGranularities = const <Granularity>{},
+    this.onToggleSection,
+    this.onExpandSection,
     this.onOpenTree,
     this.onDeferNext,
     this.onDeferPick,
@@ -35,6 +37,9 @@ class DayReferenceSidebar extends StatelessWidget {
   static const double sidebarWidth = 240.0;
 
   final List<UpperReferenceSection> sections;
+  final Set<Granularity> collapsedGranularities;
+  final ValueChanged<Granularity>? onToggleSection;
+  final ValueChanged<Granularity>? onExpandSection;
   final void Function(Granularity granularity, String periodKey)
       onCreateUpperTask;
   final ValueChanged<TaskItem> onEditUpperTask;
@@ -88,109 +93,84 @@ class DayReferenceSidebar extends StatelessWidget {
                     ),
                   ),
                 ),
-                for (final UpperReferenceSection section in sections) ...<Widget>[
-                  _UpperSectionHeader(
-                    section: section,
-                    onAdd: () => onCreateUpperTask(
-                      section.granularity,
-                      section.periodKey,
-                    ),
-                  ),
-                  SizedBox(height: tokens.space1),
-                  if (section.tasks.isEmpty)
-                    Padding(
-                      padding: EdgeInsets.only(
-                        left: tokens.space2,
-                        bottom: tokens.space3,
-                      ),
-                      child: Text(
-                        '暂无${section.granularity.label}任务',
-                        style: textTheme.labelSmall?.copyWith(
-                          color: tokens.textMuted,
-                        ),
-                      ),
-                    )
-                  else ...<Widget>[
-                    for (final TaskItem task in section.tasks)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 4),
-                        child: UpperTaskDropRow(
-                          task: task,
-                          onTap: () => onEditUpperTask(task),
-                          onToggleDone: () => onToggleDone(task),
-                          onDelete: () => onDeleteUpperTask(task),
-                          onAttachChild: (TaskItem child) =>
-                              onAttachChild(child, task),
-                          onOpenTree: onOpenTree == null
-                              ? null
-                              : () => onOpenTree!(task),
-                          menuCallbacks: TaskContextMenuCallbacks(
-                            onToggleDone: () => onToggleDone(task),
-                            onEdit: () => onEditUpperTask(task),
-                            onOpenTree: onOpenTree == null
-                                ? null
-                                : () => onOpenTree!(task),
-                            onDeferNext: onDeferNext == null
-                                ? null
-                                : () => onDeferNext!(task),
-                            onDeferPick: onDeferPick == null
-                                ? null
-                                : () => onDeferPick!(task),
-                            onCopyNext: onCopyNext == null
-                                ? null
-                                : () => onCopyNext!(task),
-                            onCopyPick: onCopyPick == null
-                                ? null
-                                : () => onCopyPick!(task),
-                            onChangeStatus: onChangeStatus == null
-                                ? null
-                                : (TaskStatus s) => onChangeStatus!(task, s),
-                            onDelete: () => onDeleteUpperTask(task),
-                          ),
-                        ),
-                      ),
-                    SizedBox(height: tokens.space3),
-                  ],
-                ],
+                for (final UpperReferenceSection section in sections)
+                  ..._buildSection(tokens, textTheme, section),
               ],
             ),
     );
   }
-}
 
-class _UpperSectionHeader extends StatelessWidget {
-  const _UpperSectionHeader({
-    required this.section,
-    required this.onAdd,
-  });
-
-  final UpperReferenceSection section;
-  final VoidCallback onAdd;
-
-  @override
-  Widget build(BuildContext context) {
-    final TextTheme textTheme = Theme.of(context).textTheme;
-    return Row(
-      children: <Widget>[
-        Expanded(
-          child: Text(
-            PeriodFormatters.formatGranularitySectionTitle(
-              section.granularity,
-              section.periodKey,
+  List<Widget> _buildSection(
+    AppTokens tokens,
+    TextTheme textTheme,
+    UpperReferenceSection section,
+  ) {
+    final bool isCollapsed =
+        collapsedGranularities.contains(section.granularity);
+    return <Widget>[
+      UpperReferenceSectionHeader(
+        section: section,
+        isCollapsed: isCollapsed,
+        onToggle: onToggleSection == null
+            ? null
+            : () => onToggleSection!(section.granularity),
+        onExpandForDrag: onExpandSection == null
+            ? null
+            : () => onExpandSection!(section.granularity),
+        onAdd: () {
+          onExpandSection?.call(section.granularity);
+          onCreateUpperTask(section.granularity, section.periodKey);
+        },
+      ),
+      if (isCollapsed)
+        SizedBox(height: tokens.space2)
+      else ...<Widget>[
+        SizedBox(height: tokens.space1),
+        if (section.tasks.isEmpty)
+          Padding(
+            padding: EdgeInsets.only(
+              left: tokens.space2,
+              bottom: tokens.space3,
             ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppTheme.tabular(textTheme.titleSmall!),
-          ),
-        ),
-        LinearSurfaceButton(
-          key: ValueKey<String>('add_upper_${section.granularity.name}'),
-          icon: Icons.add,
-          compact: true,
-          tooltip: '新建${section.granularity.label}任务',
-          onTap: onAdd,
-        ),
+            child: Text(
+              '暂无${section.granularity.label}任务',
+              style: textTheme.labelSmall?.copyWith(color: tokens.textMuted),
+            ),
+          )
+        else ...<Widget>[
+          for (final TaskItem task in section.tasks)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: UpperTaskDropRow(
+                task: task,
+                onTap: () => onEditUpperTask(task),
+                onToggleDone: () => onToggleDone(task),
+                onDelete: () => onDeleteUpperTask(task),
+                onAttachChild: (TaskItem child) => onAttachChild(child, task),
+                onOpenTree: onOpenTree == null ? null : () => onOpenTree!(task),
+                menuCallbacks: TaskContextMenuCallbacks(
+                  onToggleDone: () => onToggleDone(task),
+                  onEdit: () => onEditUpperTask(task),
+                  onOpenTree:
+                      onOpenTree == null ? null : () => onOpenTree!(task),
+                  onDeferNext:
+                      onDeferNext == null ? null : () => onDeferNext!(task),
+                  onDeferPick:
+                      onDeferPick == null ? null : () => onDeferPick!(task),
+                  onCopyNext:
+                      onCopyNext == null ? null : () => onCopyNext!(task),
+                  onCopyPick:
+                      onCopyPick == null ? null : () => onCopyPick!(task),
+                  onChangeStatus: onChangeStatus == null
+                      ? null
+                      : (TaskStatus s) => onChangeStatus!(task, s),
+                  onDelete: () => onDeleteUpperTask(task),
+                ),
+              ),
+            ),
+          SizedBox(height: tokens.space3),
+        ],
       ],
-    );
+    ];
   }
 }
