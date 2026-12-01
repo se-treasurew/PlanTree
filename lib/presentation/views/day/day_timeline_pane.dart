@@ -30,6 +30,7 @@ class DayTimelinePane extends StatefulWidget {
     required this.onEditTask,
     required this.onToggleDone,
     this.zoomPanEnabled = true,
+    this.showLeftBorder = true,
     this.dragLockThresholdPercent =
         TimelineLayoutService.defaultDragLockThresholdPercent,
     this.onOpenTree,
@@ -54,6 +55,7 @@ class DayTimelinePane extends StatefulWidget {
   final bool isToday;
   final DateTime localNow;
   final bool zoomPanEnabled;
+  final bool showLeftBorder;
   final int dragLockThresholdPercent;
   final void Function(TaskItem task, int startMinute, int endMinute)
       onScheduleTask;
@@ -263,12 +265,14 @@ class _DayTimelinePaneState extends State<DayTimelinePane> {
       key: const ValueKey<String>('day_timeline_pane'),
       decoration: BoxDecoration(
         color: tokens.bgSurface,
-        border: Border(
-          left: BorderSide(
-            color: tokens.borderSubtle,
-            width: tokens.borderWidth,
-          ),
-        ),
+        border: widget.showLeftBorder
+            ? Border(
+                left: BorderSide(
+                  color: tokens.borderSubtle,
+                  width: tokens.borderWidth,
+                ),
+              )
+            : null,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

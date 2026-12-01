@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/platform/day_pane_layout_store.dart';
 import '../../core/utils/period_key_utils.dart';
 import '../../domain/models/app_settings.dart';
 import '../../domain/models/granularity.dart';
@@ -7,6 +10,7 @@ import '../../domain/models/overdue_day_page.dart';
 import '../../domain/models/task_item.dart';
 import '../../domain/models/task_status.dart';
 import '../../domain/repositories/task_repository.dart';
+import '../../domain/services/day_pane_layout_service.dart';
 import 'repository_providers.dart';
 
 /// Grouped upper-level reference tasks displayed in Day View's left sidebar.
@@ -369,4 +373,97 @@ class TaskActionsController {
 
 final taskActionsProvider = Provider<TaskActionsController>(
   (Ref ref) => TaskActionsController(ref),
+);
+
+final dayPaneLayoutServiceProvider = Provider<DayPaneLayoutService>(
+  (Ref ref) => const DayPaneLayoutService(),
+);
+
+final dayPaneLayoutStoreProvider = Provider<DayPaneLayoutStore>(
+  (Ref ref) => InMemoryDayPaneLayoutStore(),
+);
+
+final dayPaneLayoutInitialPrefsProvider = Provider<DayPaneLayoutPrefs>(
+  (Ref ref) => const DayPaneLayoutPrefs(),
+);
+
+class DayPaneLayoutNotifier extends Notifier<DayPaneLayoutPrefs> {
+  Timer? _saveTimer;
+
+  @override
+  DayPaneLayoutPrefs build() {
+    ref.onDispose(() {
+      _saveTimer?.cancel();
+      _saveTimer = null;
+    });
+    return ref.watch(dayPaneLayoutInitialPrefsProvider);
+  }
+
+  void resizeSidebar({
+    required double totalWidth,
+    required bool showTimeline,
+    required double deltaX,
+    double dividerWidth = 6.0,
+  }) {
+    final DayPaneLayoutPrefs next =
+        ref.read(dayPaneLayoutServiceProvider).resizeSidebarByDelta(
+              totalWidth: totalWidth,
+              showTimeline: showTimeline,
+              current: state,
+              deltaX: deltaX,
+              dividerWidth: dividerWidth,
+            );
+    if (next != state) {
+      state = next;
+      _scheduleSave();
+    }
+  }
+
+  void resizeTimelineSplit({
+    required double totalWidth,
+    required bool showSidebar,
+    required double deltaX,
+    double dividerWidth = 6.0,
+  }) {
+    final DayPaneLayoutPrefs next =
+        ref.read(dayPaneLayoutServiceProvider).resizeTimelineSplitByDelta(
+              totalWidth: totalWidth,
+              showSidebar: showSidebar,
+              current: state,
+              deltaX: deltaX,
+              dividerWidth: dividerWidth,
+            );
+    if (next != state) {
+      state = next;
+      _scheduleSave();
+    }
+  }
+
+  void resetSidebar() {
+    state = state.copyWith(sidebarWidth: DayPaneLayoutPrefs.defaultSidebarWidth);
+    _saveNow();
+  }
+
+  void resetTimelineSplit() {
+    state = state.copyWith(
+      timelineFraction: DayPaneLayoutPrefs.defaultTimelineFraction,
+    );
+    _saveNow();
+  }
+
+  void _scheduleSave() {
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(milliseconds: 250), _saveNow);
+  }
+
+  void _saveNow() {
+    _saveTimer?.cancel();
+    _saveTimer = null;
+    unawaited(ref.read(dayPaneLayoutStoreProvider).save(state));
+  }
+}
+
+final dayPaneLayoutProvider =
+    NotifierProvider<DayPaneLayoutNotifier, DayPaneLayoutPrefs>(
+  DayPaneLayoutNotifier.new,
 );

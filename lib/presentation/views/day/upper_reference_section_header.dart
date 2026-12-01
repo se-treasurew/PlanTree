@@ -6,6 +6,7 @@ import '../../../domain/models/granularity.dart';
 import '../../providers/day_view_providers.dart';
 import '../../widgets/linear_surface_button.dart';
 import '../../widgets/period_formatters.dart';
+import '../../widgets/period_range_tooltip.dart';
 import '../../widgets/task_drag_data.dart';
 
 /// Collapsible section header for Week / Month / Year groups inside Day View's
@@ -16,12 +17,14 @@ class UpperReferenceSectionHeader extends StatefulWidget {
     required this.section,
     required this.isCollapsed,
     required this.onAdd,
+    this.isCurrentPeriod = true,
     this.onToggle,
     this.onExpandForDrag,
   });
 
   final UpperReferenceSection section;
   final bool isCollapsed;
+  final bool isCurrentPeriod;
   final VoidCallback onAdd;
   final VoidCallback? onToggle;
   final VoidCallback? onExpandForDrag;
@@ -92,14 +95,19 @@ class _UpperReferenceSectionHeaderState
                         ),
                         const SizedBox(width: 2),
                         Expanded(
-                          child: Text(
-                            PeriodFormatters.formatGranularitySectionTitle(
-                              section.granularity,
-                              section.periodKey,
+                          child: PeriodRangeTooltip(
+                            granularity: section.granularity,
+                            periodKey: section.periodKey,
+                            child: Text(
+                              PeriodFormatters.formatGranularitySectionTitle(
+                                section.granularity,
+                                section.periodKey,
+                                isCurrentPeriod: widget.isCurrentPeriod,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTheme.tabular(textTheme.titleSmall!),
                             ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTheme.tabular(textTheme.titleSmall!),
                           ),
                         ),
                         SizedBox(width: tokens.space1),

@@ -5,6 +5,7 @@ import '../../core/theme/app_tokens.dart';
 import '../../domain/models/task_item.dart';
 import '../../domain/models/task_status.dart';
 import 'period_formatters.dart';
+import 'period_range_tooltip.dart';
 
 /// Crisp 4px-radius status checkbox atom for tasks.
 class TaskStatusCheckbox extends StatelessWidget {
@@ -70,11 +71,15 @@ class TaskMetaBadges extends StatelessWidget {
 
     if (parentTask != null) {
       badges.add(
-        _MetaBadge(
-          label:
-              '↑ ${PeriodFormatters.formatPeriodBadge(parentTask!.granularity, parentTask!.periodKey)} · ${parentTask!.title}',
-          background: tokens.bgSelected,
-          foreground: tokens.accentPrimary,
+        PeriodRangeTooltip(
+          granularity: parentTask!.granularity,
+          periodKey: parentTask!.periodKey,
+          child: _MetaBadge(
+            label:
+                '↑ ${PeriodFormatters.formatPeriodBadge(parentTask!.granularity, parentTask!.periodKey)} · ${parentTask!.title}',
+            background: tokens.bgSelected,
+            foreground: tokens.accentPrimary,
+          ),
         ),
       );
     }

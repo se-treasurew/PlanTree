@@ -23,6 +23,8 @@ class WeekDayColumn extends StatefulWidget {
     required this.onToggleDone,
     required this.onEdit,
     required this.onOpenTree,
+    this.monthBoundaryLabel,
+    this.emphasizeLeftBorder = false,
     this.menuCallbacksBuilder,
   });
 
@@ -33,6 +35,8 @@ class WeekDayColumn extends StatefulWidget {
   final bool isPastDay;
   final List<TaskItem> tasks;
   final bool isLastColumn;
+  final String? monthBoundaryLabel;
+  final bool emphasizeLeftBorder;
   final VoidCallback onOpenDay;
   final VoidCallback onQuickAdd;
   final ValueChanged<TaskItem> onToggleDone;
@@ -55,14 +59,14 @@ class _WeekDayColumnState extends State<WeekDayColumn> {
     return Container(
       decoration: BoxDecoration(
         color: widget.isToday ? tokens.bgSelected : tokens.bgSurface,
-        border: widget.isLastColumn
-            ? null
-            : Border(
-                right: BorderSide(
-                  color: tokens.borderSubtle,
-                  width: tokens.borderWidth,
-                ),
-              ),
+        border: Border(
+          left: widget.emphasizeLeftBorder
+              ? BorderSide(color: tokens.borderStrong, width: tokens.borderWidth)
+              : BorderSide.none,
+          right: widget.isLastColumn
+              ? BorderSide.none
+              : BorderSide(color: tokens.borderSubtle, width: tokens.borderWidth),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -130,6 +134,33 @@ class _WeekDayColumnState extends State<WeekDayColumn> {
                               ),
                             ),
                           ),
+                          if (widget.monthBoundaryLabel != null) ...<Widget>[
+                            SizedBox(width: tokens.space1),
+                            Container(
+                              key: ValueKey<String>(
+                                'week_month_boundary_${widget.dayKey}',
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 1,
+                              ),
+                              decoration: BoxDecoration(
+                                color: tokens.bgSelected,
+                                borderRadius:
+                                    BorderRadius.circular(tokens.radiusSm),
+                              ),
+                              child: Text(
+                                widget.monthBoundaryLabel!,
+                                style: AppTheme.tabular(
+                                  textTheme.labelSmall!.copyWith(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w600,
+                                    color: tokens.accentPrimary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),

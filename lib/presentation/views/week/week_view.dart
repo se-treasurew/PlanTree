@@ -78,9 +78,15 @@ class WeekView extends ConsumerWidget {
       ref.read(relationDrawerTaskIdProvider.notifier).open(task.id);
     }
 
+    final bool isViewingCurrentWeek =
+        weekKey == PeriodKeyUtils.formatIsoWeekKey(today);
+    final bool isCrossMonthWeek = days.first.month != days.last.month;
+    final bool isCrossYearWeek = days.first.year != days.last.year;
+
     Widget buildColumn(int index) {
       final DateTime dayDate = days[index];
       final String dayKey = PeriodKeyUtils.formatDayKey(dayDate);
+      final bool isMonthStart = isCrossMonthWeek && dayDate.day == 1;
       return WeekDayColumn(
         date: dayDate,
         dayKey: dayKey,
@@ -89,6 +95,13 @@ class WeekView extends ConsumerWidget {
         isPastDay: dayDate.isBefore(today),
         tasks: dayTasksByKey[dayKey] ?? const <TaskItem>[],
         isLastColumn: index == 6,
+        monthBoundaryLabel: isMonthStart
+            ? PeriodFormatters.formatMonthBoundaryLabel(
+                dayDate,
+                crossYear: isCrossYearWeek,
+              )
+            : null,
+        emphasizeLeftBorder: isMonthStart,
         onOpenDay: () => openFinerWorkspace(
           context,
           ref,
@@ -117,6 +130,7 @@ class WeekView extends ConsumerWidget {
           PeriodNavBar(
             periodTitle: PeriodFormatters.formatWeekHeader(selectedDate),
             todayLabel: '本周',
+            isViewingCurrentPeriod: isViewingCurrentWeek,
             onPrevious: () =>
                 ref.read(selectedDateProvider.notifier).shiftWeeks(-1),
             onToday: () => ref.read(selectedDateProvider.notifier).goToToday(),
@@ -138,7 +152,7 @@ class WeekView extends ConsumerWidget {
             ),
           ),
           PeriodGoalStrip(
-            title: '本周目标',
+            title: isViewingCurrentWeek ? '本周目标' : '当周目标',
             addButtonLabel: '新增周目标',
             tasks: weekGoals,
             onAddGoal: () => workflow.openCreateDialog(

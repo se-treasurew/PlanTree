@@ -7,6 +7,7 @@ import '../../domain/models/parent_candidate.dart';
 import 'linear_surface_button.dart';
 import 'parent_picker_option_row.dart';
 import 'period_formatters.dart';
+import 'period_range_tooltip.dart';
 
 /// Output value returned by [showTaskEditorDialog] when the user saves.
 class TaskEditorResult {
@@ -165,13 +166,17 @@ class _TaskParentSelectorFieldState extends State<TaskParentSelectorField> {
                                     .copyWith(color: tokens.textMuted),
                               ),
                             )
-                          : Text(
-                              '[${PeriodFormatters.formatPeriodBadge(selected.task.granularity, selected.task.periodKey)}] ${selected.task.title}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTheme.tabular(
-                                (textTheme.bodySmall ?? const TextStyle())
-                                    .copyWith(color: tokens.textPrimary),
+                          : PeriodRangeTooltip(
+                              granularity: selected.task.granularity,
+                              periodKey: selected.task.periodKey,
+                              child: Text(
+                                '[${PeriodFormatters.formatPeriodBadge(selected.task.granularity, selected.task.periodKey)}] ${selected.task.title}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTheme.tabular(
+                                  (textTheme.bodySmall ?? const TextStyle())
+                                      .copyWith(color: tokens.textPrimary),
+                                ),
                               ),
                             ),
                     ),

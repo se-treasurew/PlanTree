@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/utils/period_key_utils.dart';
 import '../../../domain/models/granularity.dart';
 import '../../../domain/models/task_item.dart';
 import '../../../domain/models/task_status.dart';
@@ -23,6 +24,9 @@ class DayReferenceSidebar extends StatelessWidget {
     required this.onToggleDone,
     required this.onDeleteUpperTask,
     required this.onAttachChild,
+    this.width = sidebarWidth,
+    this.showRightBorder = true,
+    this.today,
     this.collapsedGranularities = const <Granularity>{},
     this.onToggleSection,
     this.onExpandSection,
@@ -37,6 +41,9 @@ class DayReferenceSidebar extends StatelessWidget {
   static const double sidebarWidth = 240.0;
 
   final List<UpperReferenceSection> sections;
+  final double width;
+  final bool showRightBorder;
+  final DateTime? today;
   final Set<Granularity> collapsedGranularities;
   final ValueChanged<Granularity>? onToggleSection;
   final ValueChanged<Granularity>? onExpandSection;
@@ -60,15 +67,17 @@ class DayReferenceSidebar extends StatelessWidget {
 
     return Container(
       key: const ValueKey<String>('day_reference_sidebar'),
-      width: sidebarWidth,
+      width: width,
       decoration: BoxDecoration(
         color: tokens.bgCanvas,
-        border: Border(
-          right: BorderSide(
-            color: tokens.borderSubtle,
-            width: tokens.borderWidth,
-          ),
-        ),
+        border: showRightBorder
+            ? Border(
+                right: BorderSide(
+                  color: tokens.borderSubtle,
+                  width: tokens.borderWidth,
+                ),
+              )
+            : null,
       ),
       child: sections.isEmpty
           ? Center(
@@ -107,10 +116,14 @@ class DayReferenceSidebar extends StatelessWidget {
   ) {
     final bool isCollapsed =
         collapsedGranularities.contains(section.granularity);
+    final bool isCurrentPeriod = today == null ||
+        section.periodKey ==
+            section.granularity.periodKeyForDate(PeriodKeyUtils.dateOnly(today!));
     return <Widget>[
       UpperReferenceSectionHeader(
         section: section,
         isCollapsed: isCollapsed,
+        isCurrentPeriod: isCurrentPeriod,
         onToggle: onToggleSection == null
             ? null
             : () => onToggleSection!(section.granularity),

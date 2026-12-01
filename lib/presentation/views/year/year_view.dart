@@ -68,6 +68,8 @@ class YearView extends ConsumerWidget {
       ref.read(relationDrawerTaskIdProvider.notifier).open(task.id);
     }
 
+    final bool isViewingCurrentYear = selectedDate.year == today.year;
+
     return ColoredBox(
       color: tokens.bgSurface,
       child: Column(
@@ -76,6 +78,7 @@ class YearView extends ConsumerWidget {
           PeriodNavBar(
             periodTitle: PeriodFormatters.formatYearHeader(selectedDate),
             todayLabel: '今年',
+            isViewingCurrentPeriod: isViewingCurrentYear,
             onPrevious: () =>
                 ref.read(selectedDateProvider.notifier).shiftYears(-1),
             onToday: () => ref.read(selectedDateProvider.notifier).goToToday(),
@@ -97,7 +100,7 @@ class YearView extends ConsumerWidget {
             ),
           ),
           PeriodGoalStrip(
-            title: '年度目标',
+            title: isViewingCurrentYear ? '今年目标' : '${selectedDate.year}年目标',
             addButtonLabel: '新增年目标',
             tasks: yearGoals,
             onAddGoal: () => workflow.openCreateDialog(

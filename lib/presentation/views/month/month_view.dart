@@ -71,6 +71,14 @@ class MonthView extends ConsumerWidget {
       ref.read(relationDrawerTaskIdProvider.notifier).open(task.id);
     }
 
+    final bool isViewingCurrentMonth =
+        displayYear == today.year && displayMonth == today.month;
+    final String monthGoalTitle = isViewingCurrentMonth
+        ? '本月目标'
+        : (displayYear == today.year
+            ? '$displayMonth月目标'
+            : '$displayYear年$displayMonth月目标');
+
     return ColoredBox(
       color: tokens.bgSurface,
       child: Column(
@@ -82,6 +90,7 @@ class MonthView extends ConsumerWidget {
               displayMonth,
             ),
             todayLabel: '本月',
+            isViewingCurrentPeriod: isViewingCurrentMonth,
             onPrevious: () =>
                 ref.read(selectedDateProvider.notifier).shiftMonths(-1),
             onToday: () => ref.read(selectedDateProvider.notifier).goToToday(),
@@ -104,7 +113,7 @@ class MonthView extends ConsumerWidget {
             ),
           ),
           PeriodGoalStrip(
-            title: '本月目标',
+            title: monthGoalTitle,
             addButtonLabel: '新增月目标',
             tasks: monthGoals,
             onAddGoal: () => workflow.openCreateDialog(

@@ -5,6 +5,7 @@ import '../../core/theme/app_tokens.dart';
 import '../../domain/models/parent_candidate.dart';
 import '../../domain/models/task_status.dart';
 import 'period_formatters.dart';
+import 'period_range_tooltip.dart';
 
 /// Compact Linear Crisp Light section header inside the parent task picker.
 class ParentPickerSectionHeader extends StatelessWidget {
@@ -190,26 +191,19 @@ class _ParentPickerOptionRowState extends State<ParentPickerOptionRow> {
           child: Row(
             children: <Widget>[
               if (entry != null) ...<Widget>[
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                  decoration: BoxDecoration(
-                    color: tokens.bgSurface,
-                    borderRadius: BorderRadius.circular(tokens.radiusSm),
-                    border: Border.all(
-                      color: tokens.borderSubtle,
-                      width: tokens.borderWidth,
+                PeriodRangeTooltip(
+                  granularity: entry.task.granularity, periodKey: entry.task.periodKey,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                    decoration: BoxDecoration(
+                      color: tokens.bgSurface, borderRadius: BorderRadius.circular(tokens.radiusSm),
+                      border: Border.all(color: tokens.borderSubtle, width: tokens.borderWidth),
                     ),
-                  ),
-                  child: Text(
-                    PeriodFormatters.formatPeriodBadge(
-                      entry.task.granularity,
-                      entry.task.periodKey,
-                    ),
-                    style: AppTheme.tabular(
-                      (textTheme.labelSmall ?? const TextStyle()).copyWith(
-                        fontSize: 10.5,
-                        color: muted ? tokens.textMuted : tokens.textSecondary,
-                      ),
+                    child: Text(
+                      PeriodFormatters.formatPeriodBadge(entry.task.granularity, entry.task.periodKey),
+                      style: AppTheme.tabular((textTheme.labelSmall ?? const TextStyle()).copyWith(
+                        fontSize: 10.5, color: muted ? tokens.textMuted : tokens.textSecondary,
+                      )),
                     ),
                   ),
                 ),

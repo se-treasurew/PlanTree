@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app.dart';
+import 'core/platform/day_pane_layout_store.dart';
 import 'core/platform/desktop_lifecycle_service.dart';
 import 'core/platform/desktop_note_bounds_store.dart';
 import 'core/platform/desktop_note_coordinator.dart';
@@ -24,6 +25,7 @@ import 'data/repositories/local_task_repository.dart';
 import 'domain/models/app_settings.dart';
 import 'domain/repositories/settings_repository.dart';
 import 'domain/repositories/task_repository.dart';
+import 'domain/services/day_pane_layout_service.dart';
 import 'presentation/desktop_note/desktop_note_app.dart';
 import 'presentation/providers/day_view_providers.dart';
 import 'presentation/providers/repository_providers.dart';
@@ -72,12 +74,21 @@ Future<void> main(List<String> args) async {
     );
   }
 
+  final DayPaneLayoutStore dayPaneLayoutStore = Platform.isWindows
+      ? FileDayPaneLayoutStore()
+      : InMemoryDayPaneLayoutStore();
+  final DayPaneLayoutPrefs initialDayPaneLayout =
+      await dayPaneLayoutStore.load();
+
   final ProviderContainer container = ProviderContainer(
     overrides: [
       desktopLifecycleServiceProvider.overrideWithValue(lifecycleService),
       startupLaunchServiceProvider.overrideWithValue(startupLaunchService),
       taskRepositoryProvider.overrideWithValue(taskRepository),
       settingsRepositoryProvider.overrideWithValue(settingsRepository),
+      dayPaneLayoutStoreProvider.overrideWithValue(dayPaneLayoutStore),
+      dayPaneLayoutInitialPrefsProvider
+          .overrideWithValue(initialDayPaneLayout),
     ],
   );
 

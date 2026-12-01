@@ -4,9 +4,9 @@ import 'package:drift/drift.dart' show DatabaseConnection, driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter/gestures.dart' show kSecondaryMouseButton;
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:plantree/app.dart';
 import 'package:plantree/core/platform/noop_desktop_lifecycle_service.dart';
 import 'package:plantree/data/local/app_database.dart';
@@ -73,7 +73,7 @@ void main() {
   }
 
   testWidgets(
-    'keeps date navigation positions when the today badge is hidden',
+    'keeps date navigation positions fixed across current-status pill and return button states',
     (WidgetTester tester) async {
       await pumpDayApp(tester);
 
@@ -86,38 +86,107 @@ void main() {
         for (final String key in controlKeys)
           key: tester.getRect(find.byKey(ValueKey<String>(key))),
       };
-      final Finder badge = find.byKey(
-        const ValueKey<String>('period_subtitle_badge'),
-      );
-      expect(tester.widget<Visibility>(badge).visible, isTrue);
+      // On today: calm status badge without undo arrow, sidebar says 本周/本月/本年.
+      expect(find.byIcon(Icons.undo_rounded), findsNothing);
+      expect(find.text('本周 · 2026-W49'), findsOneWidget);
+      expect(find.text('本月 · 2026-11'), findsOneWidget);
 
-      for (final String key in <String>[
-        'nav_next_period',
-        'nav_prev_period',
-        'nav_prev_period',
-      ]) {
-        await tester.tap(find.byKey(ValueKey<String>(key)));
-        await tester.pumpAndSettle();
-        for (final String controlKey in controlKeys) {
-          expect(
-            tester.getRect(find.byKey(ValueKey<String>(controlKey))),
-            initialRects[controlKey],
-          );
-        }
-      }
-      expect(find.text('2026年11月29日 · 周日'), findsOneWidget);
-      expect(tester.widget<Visibility>(badge).visible, isFalse);
-
-      await tester.tap(find.byKey(const ValueKey<String>('nav_today_period')));
+      // Navigate to next day (2026-12-01, crosses month boundary): undo arrow appears
+      // while `< / 今天 / >` stay pixel-identical, and month header switches to 该月.
+      await tester.tap(find.byKey(const ValueKey<String>('nav_next_period')));
       await tester.pumpAndSettle();
-      expect(find.text('2026年11月30日 · 周一'), findsOneWidget);
-      expect(tester.widget<Visibility>(badge).visible, isTrue);
+      expect(find.text('2026年12月01日 · 周二'), findsOneWidget);
+      expect(find.byIcon(Icons.undo_rounded), findsOneWidget);
+      expect(find.text('该月 · 2026-12'), findsOneWidget);
       for (final String controlKey in controlKeys) {
         expect(
           tester.getRect(find.byKey(ValueKey<String>(controlKey))),
           initialRects[controlKey],
         );
       }
+
+      // Navigate back to 2026-11-29 (previous week).
+      await tester.tap(find.byKey(const ValueKey<String>('nav_prev_period')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey<String>('nav_prev_period')));
+      await tester.pumpAndSettle();
+      expect(find.text('2026年11月29日 · 周日'), findsOneWidget);
+      expect(find.text('该周 · 2026-W48'), findsOneWidget);
+      expect(find.byIcon(Icons.undo_rounded), findsOneWidget);
+
+      // Clicking return button jumps cleanly back to today and restores status pill.
+      await tester.tap(find.byKey(const ValueKey<String>('nav_today_period')));
+      await tester.pumpAndSettle();
+      expect(find.text('2026年11月30日 · 周一'), findsOneWidget);
+      expect(find.byIcon(Icons.undo_rounded), findsNothing);
+      for (final String controlKey in controlKeys) {
+        expect(
+          tester.getRect(find.byKey(ValueKey<String>(controlKey))),
+          initialRects[controlKey],
+        );
+      }
+    },
+  );
+
+  testWidgets(
+    'resizes Day View three panes via draggable splitters, resets on double tap, and provides week range tooltip',
+    (WidgetTester tester) async {
+      await pumpDayApp(tester);
+
+      // Week section header exposes hover tooltip with Monday–Sunday range.
+      final Tooltip weekTooltip = tester.widget<Tooltip>(
+        find.ancestor(
+          of: find.text('本周 · 2026-W49'),
+          matching: find.byType(Tooltip),
+        ).first,
+      );
+      expect(weekTooltip.message, '2026-W49 · 11/30–12/06');
+
+      final Finder sidebarFinder =
+          find.byKey(const ValueKey<String>('day_reference_sidebar'));
+      final Finder timelineFinder =
+          find.byKey(const ValueKey<String>('day_timeline_pane'));
+      final Finder sidebarDivider =
+          find.byKey(const ValueKey<String>('day_sidebar_divider'));
+      final Finder timelineDivider =
+          find.byKey(const ValueKey<String>('day_timeline_divider'));
+
+      final double initialSidebarW = tester.getSize(sidebarFinder).width;
+      final double initialTimelineW = tester.getSize(timelineFinder).width;
+      expect(initialSidebarW, closeTo(240.0, 0.5));
+
+      // Drag left divider right by +80px -> sidebar grows to ~320px.
+      await tester.drag(sidebarDivider, const Offset(80, 0));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(sidebarFinder).width, closeTo(320.0, 2.0));
+
+      // Double-tap left divider -> resets sidebar width back to 240px.
+      final Offset sidebarDivCenter = tester.getCenter(sidebarDivider);
+      await tester.tapAt(sidebarDivCenter);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tapAt(sidebarDivCenter);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(sidebarFinder).width, closeTo(240.0, 0.5));
+
+      // Drag center<->timeline divider left by -90px -> timeline grows by ~90px.
+      await tester.drag(timelineDivider, const Offset(-90, 0));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSize(timelineFinder).width,
+        closeTo(initialTimelineW + 90.0, 3.0),
+      );
+
+      // Double-tap center<->timeline divider -> resets to 50/50 split.
+      final Offset timelineDivCenter = tester.getCenter(timelineDivider);
+      await tester.tapAt(timelineDivCenter);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tapAt(timelineDivCenter);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSize(timelineFinder).width,
+        closeTo(initialTimelineW, 1.0),
+      );
+      expect(tester.takeException(), isNull);
     },
   );
 

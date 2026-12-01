@@ -924,4 +924,154 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey<String>('tree_graph_canvas')), findsOneWidget);
   });
+
+  testWidgets(
+    'Cross-month Week View highlights month boundary and Week/Month/Year nav pills distinguish current vs other periods',
+    (WidgetTester tester) async {
+      await pumpWorkspace(tester);
+
+      // Week View on 2026-W49 (11/30–12/06) -> shows 12月 boundary pill on 2026-12-01.
+      await tester.tap(find.byKey(const ValueKey<String>('nav_week')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey<String>('week_month_boundary_2026-12-01')),
+        findsOneWidget,
+      );
+      expect(find.text('12月'), findsOneWidget);
+      expect(find.text('本周目标 (0)'), findsOneWidget);
+      expect(find.byIcon(Icons.undo_rounded), findsNothing);
+
+      // Next week -> undo return button + dynamic goal title.
+      await tester.tap(find.byKey(const ValueKey<String>('nav_next_period')));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.undo_rounded), findsOneWidget);
+      expect(find.text('当周目标 (0)'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey<String>('nav_today_period')));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.undo_rounded), findsNothing);
+
+      // Month View current vs next month.
+      await tester.tap(find.byKey(const ValueKey<String>('nav_month')));
+      await tester.pumpAndSettle();
+      expect(find.text('本月目标 (0)'), findsOneWidget);
+      expect(find.byIcon(Icons.undo_rounded), findsNothing);
+      await tester.tap(find.byKey(const ValueKey<String>('nav_next_period')));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.undo_rounded), findsOneWidget);
+      expect(find.text('12月目标 (0)'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey<String>('nav_today_period')));
+      await tester.pumpAndSettle();
+
+      // Year View current vs next year.
+      await tester.tap(find.byKey(const ValueKey<String>('nav_year')));
+      await tester.pumpAndSettle();
+      expect(find.text('今年目标 (0)'), findsOneWidget);
+      expect(find.byIcon(Icons.undo_rounded), findsNothing);
+      await tester.tap(find.byKey(const ValueKey<String>('nav_next_period')));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.undo_rounded), findsOneWidget);
+      expect(find.text('2027年目标 (0)'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey<String>('nav_today_period')));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.undo_rounded), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'Tree Graph supports mind-map drag reparenting with auto-expand, Undo, detach-to-root, week tooltip, and rejects illegal drops',
+    (WidgetTester tester) async {
+      late TaskItem yearA;
+      late TaskItem yearB;
+      late TaskItem monthA;
+      late TaskItem weekB;
+      late TaskItem dayA;
+
+      final env = await pumpWorkspace(
+        tester,
+        seed: (LocalTaskRepository tasks, LocalSettingsRepository _) async {
+          yearA = await tasks.createTask(
+            const CreateTaskInput(title: '年度主线 A', granularity: Granularity.year, periodKey: '2026'),
+          );
+          yearB = await tasks.createTask(
+            const CreateTaskInput(title: '年度主线 B', granularity: Granularity.year, periodKey: '2026'),
+          );
+          monthA = await tasks.createTask(
+            CreateTaskInput(title: '十一月模块 A', granularity: Granularity.month, periodKey: '2026-11', parentId: yearA.id),
+          );
+          weekB = await tasks.createTask(
+            CreateTaskInput(title: '跨月周任务 B', granularity: Granularity.week, periodKey: '2026-W49', parentId: yearB.id),
+          );
+          dayA = await tasks.createTask(
+            CreateTaskInput(title: '待改挂日任务', granularity: Granularity.day, periodKey: '2026-11-30', parentId: monthA.id),
+          );
+        },
+      );
+
+      await tester.tap(find.byKey(const ValueKey<String>('nav_tree')));
+      await tester.pumpAndSettle();
+
+      // Week node badge exposes Monday–Sunday date tooltip.
+      final Tooltip weekTip = tester.widget<Tooltip>(
+        find.ancestor(
+          of: find.text('周 · 2026-W49'),
+          matching: find.byType(Tooltip),
+        ).first,
+      );
+      expect(weekTip.message, '2026-W49 · 11/30–12/06');
+
+      // Collapse yearB first to verify dropping onto a collapsed parent auto-expands it.
+      await tester.tap(find.byKey(ValueKey<String>('graph_node_${yearB.id}')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(ValueKey<String>('graph_node_${weekB.id}')), findsNothing);
+
+      // Drag dayA onto collapsed yearB -> reparents, auto-expands yearB, shows Undo.
+      final Offset dayStart = tester.getCenter(find.byKey(ValueKey<String>('graph_node_${dayA.id}')));
+      final Offset yearBTarget = tester.getCenter(find.byKey(ValueKey<String>('graph_node_${yearB.id}')));
+      final TestGesture drag1 = await tester.startGesture(dayStart);
+      await tester.pump();
+      await drag1.moveTo(dayStart + const Offset(20, 0));
+      await tester.pump();
+      await drag1.moveTo(yearBTarget);
+      await tester.pump();
+      await drag1.up();
+      await tester.pumpAndSettle();
+
+      expect((await env.taskRepo.getById(dayA.id))?.parentId, yearB.id);
+      expect(find.byKey(ValueKey<String>('graph_node_${weekB.id}')), findsOneWidget);
+      expect(find.text('撤销'), findsOneWidget);
+
+      // Click Undo -> restores dayA back under monthA.
+      await tester.tap(find.text('撤销'));
+      await tester.pumpAndSettle();
+      expect((await env.taskRepo.getById(dayA.id))?.parentId, monthA.id);
+
+      // Drag dayA up to the detach-to-root drop zone -> becomes standalone root.
+      final Offset dayStart2 = tester.getCenter(find.byKey(ValueKey<String>('graph_node_${dayA.id}')));
+      final TestGesture drag2 = await tester.startGesture(dayStart2);
+      await tester.pump();
+      await drag2.moveTo(dayStart2 + const Offset(0, -24));
+      await tester.pump();
+      final Finder detachZone = find.byKey(const ValueKey<String>('tree_detach_root_drop_zone'));
+      expect(detachZone, findsOneWidget);
+      await drag2.moveTo(tester.getCenter(detachZone));
+      await tester.pump();
+      await drag2.up();
+      await tester.pumpAndSettle();
+      expect((await env.taskRepo.getById(dayA.id))?.parentId, isNull);
+
+      // Attempt illegal drag: monthA onto finer dayA -> rejected cleanly.
+      final Offset monthStart = tester.getCenter(find.byKey(ValueKey<String>('graph_node_${monthA.id}')));
+      final Offset dayTarget = tester.getCenter(find.byKey(ValueKey<String>('graph_node_${dayA.id}')));
+      final TestGesture drag3 = await tester.startGesture(monthStart);
+      await tester.pump();
+      await drag3.moveTo(monthStart + const Offset(20, 0));
+      await tester.pump();
+      await drag3.moveTo(dayTarget);
+      await tester.pump();
+      await drag3.up();
+      await tester.pumpAndSettle();
+      expect((await env.taskRepo.getById(monthA.id))?.parentId, yearA.id);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

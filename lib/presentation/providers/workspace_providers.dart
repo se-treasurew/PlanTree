@@ -111,6 +111,14 @@ class CollapsedTreeNodeIdsNotifier extends Notifier<Set<String>> {
     state = Set<String>.unmodifiable(next);
   }
 
+  void expand(String taskId) {
+    if (!state.contains(taskId)) {
+      return;
+    }
+    final Set<String> next = Set<String>.of(state)..remove(taskId);
+    state = Set<String>.unmodifiable(next);
+  }
+
   void expandAll() => state = const <String>{};
 
   void collapseAll(Iterable<String> parentIds) {

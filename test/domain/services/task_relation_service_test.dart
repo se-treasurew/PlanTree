@@ -279,5 +279,27 @@ void main() {
       );
       expect(byPeriodKey.otherCandidates.map((ParentCandidateEntry e) => e.task.id), <String>['y_next']);
     });
+
+    test('canReparentByDrag enforces strict partial order and rejects self, current parent, and deleted nodes', () {
+      final TaskItem year = _task(id: 'y1', granularity: Granularity.year, periodKey: '2026');
+      final TaskItem year2 = _task(id: 'y2', granularity: Granularity.year, periodKey: '2026');
+      final TaskItem month = _task(id: 'm1', granularity: Granularity.month, periodKey: '2026-12', parentId: 'y1');
+      final TaskItem week = _task(id: 'w1', granularity: Granularity.week, periodKey: '2026-W49', parentId: 'm1');
+      final TaskItem day = _task(id: 'd1', granularity: Granularity.day, periodKey: '2026-12-01', parentId: 'w1');
+      final TaskItem deletedYear = _task(id: 'y_del', granularity: Granularity.year, periodKey: '2026', deletedAtUtcMs: 999);
+
+      expect(service.canReparentByDrag(draggedTask: day, targetParent: year), isTrue);
+      expect(service.canReparentByDrag(draggedTask: day, targetParent: month), isTrue);
+      expect(service.canReparentByDrag(draggedTask: month, targetParent: year2), isTrue);
+
+      // Already attached to same parent -> redundant
+      expect(service.canReparentByDrag(draggedTask: day, targetParent: week), isFalse);
+      expect(service.canReparentByDrag(draggedTask: month, targetParent: year), isFalse);
+      // Self, equal, finer, or deleted target -> forbidden
+      expect(service.canReparentByDrag(draggedTask: month, targetParent: month), isFalse);
+      expect(service.canReparentByDrag(draggedTask: month, targetParent: week), isFalse);
+      expect(service.canReparentByDrag(draggedTask: year, targetParent: year2), isFalse);
+      expect(service.canReparentByDrag(draggedTask: day, targetParent: deletedYear), isFalse);
+    });
   });
 }

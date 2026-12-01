@@ -37,6 +37,22 @@ class TaskRelationService {
     }
   }
 
+  /// Returns whether dragging [draggedTask] onto [targetParent] is a valid,
+  /// non-redundant reparent operation under strict partial order.
+  ///
+  /// Because `targetParent.granularity > draggedTask.granularity`, cycles are
+  /// mathematically impossible.
+  bool canReparentByDrag({
+    required TaskItem draggedTask,
+    required TaskItem targetParent,
+  }) {
+    return !draggedTask.isDeleted &&
+        !targetParent.isDeleted &&
+        targetParent.id != draggedTask.id &&
+        targetParent.id != draggedTask.parentId &&
+        targetParent.granularity.canBeParentOf(draggedTask.granularity);
+  }
+
   /// Returns all surviving direct children attached to [parentId], ordered
   /// deterministically.
   List<TaskItem> findDirectSurvivingChildren({

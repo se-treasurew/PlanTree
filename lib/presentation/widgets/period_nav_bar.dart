@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import 'linear_surface_button.dart';
+import 'period_current_pill.dart';
 
 /// Shared top period navigation bar across time-scale views.
 ///
@@ -21,6 +22,7 @@ class PeriodNavBar extends StatefulWidget {
     this.showSidebarToggle = false,
     this.isSidebarCollapsed = false,
     this.onToggleSidebar,
+    this.isViewingCurrentPeriod = false,
     this.subtitleBadge,
     this.subtitleBadgeVisible = true,
     this.trailingActions = const <Widget>[],
@@ -36,6 +38,7 @@ class PeriodNavBar extends StatefulWidget {
   final bool showSidebarToggle;
   final bool isSidebarCollapsed;
   final VoidCallback? onToggleSidebar;
+  final bool isViewingCurrentPeriod;
   final String? subtitleBadge;
 
   /// Hides the badge while retaining its size to keep navigation controls still.
@@ -155,11 +158,10 @@ class _PeriodNavBarState extends State<PeriodNavBar> {
             onTap: widget.onPrevious,
           ),
           SizedBox(width: tokens.space1),
-          LinearSurfaceButton(
+          PeriodCurrentPill(
             key: const ValueKey<String>('nav_today_period'),
             label: widget.todayLabel,
-            compact: true,
-            tooltip: '回到${widget.todayLabel} (Ctrl+T)',
+            isViewingCurrentPeriod: widget.isViewingCurrentPeriod,
             onTap: widget.onToday,
           ),
           SizedBox(width: tokens.space1),
