@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app.dart';
+import 'core/config/app_env.dart';
 import 'core/platform/app_update_gateway.dart';
 import 'core/platform/app_update_prefs_store.dart';
 import 'core/platform/day_pane_layout_store.dart';
@@ -48,7 +49,10 @@ Future<void> desktopNoteMain() async {
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  final AppDatabase database = AppDatabase.defaults();
+  final AppEnvironment environment = AppEnvironment.current();
+  final AppDatabase database = AppDatabase.defaults(
+    name: environment.databaseName,
+  );
   final TaskRepository taskRepository = LocalTaskRepository(database);
   final SettingsRepository settingsRepository = LocalSettingsRepository(
     database,
@@ -63,10 +67,13 @@ Future<void> main(List<String> args) async {
   final bool startMinimized = DesktopStartupPolicy.hasMinimizedArg(args);
   final DesktopLifecycleService lifecycleService = _createLifecycleService();
   final DesktopNoteService desktopNoteService = _createDesktopNoteService();
-  final DesktopNoteBoundsStore boundsStore = _createBoundsStore();
-  final StartupLaunchService startupLaunchService =
-      _createStartupLaunchService();
-  final NotificationService notificationService = _createNotificationService();
+  final DesktopNoteBoundsStore boundsStore = _createBoundsStore(environment);
+  final StartupLaunchService startupLaunchService = _createStartupLaunchService(
+    environment,
+  );
+  final NotificationService notificationService = _createNotificationService(
+    environment,
+  );
   final ReminderPollingRunner reminderPollingRunner = ReminderPollingRunner(
     taskRepository: taskRepository,
     notificationService: notificationService,
@@ -80,16 +87,23 @@ Future<void> main(List<String> args) async {
   }
 
   final DayPaneLayoutStore dayPaneLayoutStore = Platform.isWindows
-      ? FileDayPaneLayoutStore()
+      ? FileDayPaneLayoutStore(
+          file: environment.sandboxPreferenceFile('day_pane_layout.json'),
+        )
       : InMemoryDayPaneLayoutStore();
   final DayPaneLayoutPrefs initialDayPaneLayout =
       await dayPaneLayoutStore.load();
 
   final AppUpdatePrefsStore appUpdatePrefsStore = Platform.isWindows
-      ? FileAppUpdatePrefsStore()
+      ? FileAppUpdatePrefsStore(
+          file: environment.sandboxPreferenceFile('update_prefs.json'),
+        )
       : InMemoryAppUpdatePrefsStore();
-  final AppUpdatePrefs initialUpdatePrefs = await appUpdatePrefsStore.load();
-  final AppUpdateGateway appUpdateGateway = (!kIsWeb && Platform.isWindows)
+  final AppUpdatePrefs initialUpdatePrefs = environment.isSandbox
+      ? const AppUpdatePrefs(autoCheckEnabled: false)
+      : await appUpdatePrefsStore.load();
+  final AppUpdateGateway appUpdateGateway =
+      (!kIsWeb && Platform.isWindows && !environment.isSandbox)
       ? WindowsAppUpdateGateway()
       : const NoopAppUpdateGateway();
 
@@ -269,22 +283,26 @@ DesktopNoteService _createDesktopNoteService() {
   return NoopDesktopNoteService();
 }
 
-DesktopNoteBoundsStore _createBoundsStore() {
+DesktopNoteBoundsStore _createBoundsStore(AppEnvironment environment) {
   if (!kIsWeb && Platform.isWindows) {
-    return FileDesktopNoteBoundsStore();
+    return FileDesktopNoteBoundsStore(
+      filePathOverride: environment
+          .sandboxPreferenceFile('desktop_note_window.json')
+          ?.path,
+    );
   }
   return InMemoryDesktopNoteBoundsStore();
 }
 
-StartupLaunchService _createStartupLaunchService() {
-  if (!kIsWeb && Platform.isWindows) {
+StartupLaunchService _createStartupLaunchService(AppEnvironment environment) {
+  if (!kIsWeb && Platform.isWindows && !environment.isSandbox) {
     return WindowsStartupLaunchService();
   }
   return NoopStartupLaunchService();
 }
 
-NotificationService _createNotificationService() {
-  if (!kIsWeb && Platform.isWindows) {
+NotificationService _createNotificationService(AppEnvironment environment) {
+  if (!kIsWeb && Platform.isWindows && !environment.isSandbox) {
     return WindowsNotificationService();
   }
   return NoopNotificationService();

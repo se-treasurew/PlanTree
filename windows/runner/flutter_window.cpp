@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstring>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "flutter/generated_plugin_registrant.h"
@@ -45,8 +46,13 @@ bool ReadMapBool(const flutter::EncodableMap& map,
 }  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project,
-                             bool start_minimized)
-    : project_(project), start_minimized_(start_minimized) {}
+                             bool start_minimized,
+                             std::wstring window_marker,
+                             UINT activate_window_message)
+    : project_(project),
+      window_marker_(std::move(window_marker)),
+      activate_window_message_(activate_window_message),
+      start_minimized_(start_minimized) {}
 
 FlutterWindow::~FlutterWindow() {
   TerminateDesktopNoteChild();
@@ -295,10 +301,8 @@ bool FlutterWindow::OnCreate() {
   intercept_close_requests_ = false;
   close_request_pending_ = false;
 
-  activate_window_message_ =
-      ::RegisterWindowMessageW(kPlanTreeActivateMessageName);
   if (GetHandle() != nullptr) {
-    ::SetPropW(GetHandle(), kPlanTreeWindowPropName,
+    ::SetPropW(GetHandle(), window_marker_.c_str(),
                reinterpret_cast<HANDLE>(1));
   }
 
@@ -484,7 +488,7 @@ bool FlutterWindow::OnCreate() {
           HideDesktopNoteChild();
           HWND hwnd = GetHandle();
           if (hwnd != nullptr) {
-            ::RemovePropW(hwnd, kPlanTreeWindowPropName);
+            ::RemovePropW(hwnd, window_marker_.c_str());
             ::ShowWindow(hwnd, SW_HIDE);
           }
           result->Success(flutter::EncodableValue(true));
@@ -497,7 +501,7 @@ bool FlutterWindow::OnCreate() {
           TerminateDesktopNoteChild();
           HWND hwnd = GetHandle();
           if (hwnd != nullptr) {
-            ::RemovePropW(hwnd, kPlanTreeWindowPropName);
+            ::RemovePropW(hwnd, window_marker_.c_str());
           }
           ReleaseSingleInstanceMutex();
           result->Success(flutter::EncodableValue(true));
@@ -533,7 +537,7 @@ void FlutterWindow::OnDestroy() {
   TerminateDesktopNoteChild();
   window_host_channel_.reset();
   if (GetHandle() != nullptr) {
-    ::RemovePropW(GetHandle(), kPlanTreeWindowPropName);
+    ::RemovePropW(GetHandle(), window_marker_.c_str());
   }
   ReleaseSingleInstanceMutex();
   if (flutter_controller_) {
@@ -580,7 +584,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     }
     is_quitting_ = true;
     if (hwnd != nullptr) {
-      ::RemovePropW(hwnd, kPlanTreeWindowPropName);
+      ::RemovePropW(hwnd, window_marker_.c_str());
     }
     ReleaseSingleInstanceMutex();
     ::DestroyWindow(hwnd);

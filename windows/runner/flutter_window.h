@@ -27,8 +27,8 @@ class FlutterWindow : public Win32Window {
   // Creates a new FlutterWindow hosting a Flutter view running |project|.
   // When |start_minimized| is true, the window stays hidden for silent tray
   // startup until explicitly shown by Dart.
-  explicit FlutterWindow(const flutter::DartProject& project,
-                         bool start_minimized = false);
+  FlutterWindow(const flutter::DartProject& project, bool start_minimized,
+                std::wstring window_marker, UINT activate_window_message);
   virtual ~FlutterWindow();
 
   // Transfers ownership of the single-instance mutex so it can be released
@@ -57,8 +57,9 @@ class FlutterWindow : public Win32Window {
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
 
-  // Custom Win32 message registered to bring the existing instance to front.
-  UINT activate_window_message_ = 0;
+  // Profile-specific window discovery and activation.
+  const std::wstring window_marker_;
+  const UINT activate_window_message_;
 
   // UI-mediated closing and shutdown flags avoiding plugin WndProc races.
   bool start_minimized_ = false;

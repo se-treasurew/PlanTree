@@ -28,6 +28,22 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION_MINOR=${FLUTT
 target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION_PATCH=${FLUTTER_VERSION_PATCH}")
 target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION_BUILD=${FLUTTER_VERSION_BUILD}")
 
+# Win32 chooses the instance identity before the Flutter engine starts. Use
+# the same build setting as Dart for release builds made with
+# --dart-define=PLANTREE_ENV=dev (base64 in Flutter's generated DART_DEFINES).
+get_directory_property(PLANTREE_FLUTTER_TOOL_ENVIRONMENT
+  DIRECTORY "${FLUTTER_MANAGED_DIR}" DEFINITION FLUTTER_TOOL_ENVIRONMENT)
+foreach(tool_setting IN LISTS PLANTREE_FLUTTER_TOOL_ENVIRONMENT)
+  if(tool_setting MATCHES "^DART_DEFINES=(.*)$")
+    string(REPLACE "," ";" dart_defines "${CMAKE_MATCH_1}")
+    if("UExBTlRSRUVfRU5WPWRldg==" IN_LIST dart_defines)
+      target_compile_definitions(${BINARY_NAME} PRIVATE "PLANTREE_DEV_BUILD")
+    endif()
+  endif()
+endforeach()
+target_compile_definitions(${BINARY_NAME} PRIVATE
+  "$<$<OR:$<CONFIG:Debug>,$<CONFIG:Profile>>:PLANTREE_DEV_BUILD>")
+
 # Disable Windows macros that collide with C++ standard library functions.
 target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 

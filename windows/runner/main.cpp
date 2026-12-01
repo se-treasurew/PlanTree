@@ -5,7 +5,10 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
+#include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 
 #include "desktop_note_window.h"
 #include "flutter_window.h"
@@ -59,27 +62,84 @@ HWND ParseHostHwndArgument(const std::vector<std::string>& args) {
   return nullptr;
 }
 
+std::optional<std::wstring> ResolveProfile(
+    const std::vector<std::string>& args) {
+  constexpr std::string_view kOption = "--dev-instance";
+  constexpr std::string_view kNamedOption = "--dev-instance=";
+  std::optional<std::wstring> sandbox;
+  for (size_t index = 0; index < args.size(); ++index) {
+    const std::string_view argument = args[index];
+    if (argument != kOption && argument.rfind(kNamedOption, 0) != 0) {
+      continue;
+    }
+    if (sandbox.has_value()) {
+      return std::nullopt;
+    }
+
+    std::string_view name;
+    if (argument != kOption) {
+      name = argument.substr(kNamedOption.size());
+    } else if (index + 1 < args.size() &&
+               args[index + 1].rfind("-", 0) != 0) {
+      name = args[++index];
+    } else {
+      sandbox = L"dev";
+      continue;
+    }
+
+    if (name.empty() || name.size() > 32) {
+      return std::nullopt;
+    }
+    std::wstring normalized = L"dev-";
+    for (char character : name) {
+      if (character >= 'A' && character <= 'Z') {
+        character = static_cast<char>(character - 'A' + 'a');
+      }
+      if ((character < 'a' || character > 'z') &&
+          (character < '0' || character > '9') &&
+          character != '-' && character != '_') {
+        return std::nullopt;
+      }
+      normalized.push_back(static_cast<wchar_t>(character));
+    }
+    sandbox = std::move(normalized);
+  }
+#if defined(PLANTREE_DEV_BUILD)
+  return sandbox.value_or(L"dev");
+#else
+  return sandbox.value_or(L"prod");
+#endif
+}
+
+struct WindowLookup {
+  const std::wstring& marker;
+  HWND result = nullptr;
+};
+
 BOOL CALLBACK FindPlanTreeWindowProc(HWND hwnd, LPARAM lparam) {
-  if (::GetPropW(hwnd, kPlanTreeWindowPropName) != nullptr) {
-    *reinterpret_cast<HWND*>(lparam) = hwnd;
+  auto& lookup = *reinterpret_cast<WindowLookup*>(lparam);
+  if (::GetPropW(hwnd, lookup.marker.c_str()) != nullptr) {
+    lookup.result = hwnd;
     return FALSE;
   }
   return TRUE;
 }
 
-HWND FindExistingPlanTreeWindow() {
-  HWND found = nullptr;
-  ::EnumWindows(FindPlanTreeWindowProc, reinterpret_cast<LPARAM>(&found));
-  if (found != nullptr) {
-    return found;
+HWND FindExistingPlanTreeWindow(const std::wstring& marker,
+                                const std::wstring& title) {
+  WindowLookup lookup{marker};
+  ::EnumWindows(FindPlanTreeWindowProc, reinterpret_cast<LPARAM>(&lookup));
+  if (lookup.result != nullptr) {
+    return lookup.result;
   }
-  return ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", kPlanTreeWindowTitle);
+  return ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", title.c_str());
 }
 
-HWND WaitForExistingPlanTreeWindow() {
+HWND WaitForExistingPlanTreeWindow(const std::wstring& marker,
+                                   const std::wstring& title) {
   // Retry briefly in case the primary instance is mid-OnCreate.
   for (int attempt = 0; attempt < 10; ++attempt) {
-    HWND existing = FindExistingPlanTreeWindow();
+    HWND existing = FindExistingPlanTreeWindow(marker, title);
     if (existing != nullptr) {
       return existing;
     }
@@ -119,22 +179,46 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     return EXIT_SUCCESS;
   }
 
+  // Set this before starting Flutter. The companion inherits it from the
+  // primary process, and Dart opens the database for the same identity.
+  const auto profile = ResolveProfile(command_line_arguments);
+  if (!profile ||
+      !::SetEnvironmentVariableW(L"PLANTREE_EFFECTIVE_PROFILE",
+                                 profile->c_str())) {
+    ::OutputDebugStringW(L"PlanTree: invalid development profile.\n");
+    return EXIT_FAILURE;
+  }
+  const bool production = *profile == L"prod";
+  const std::wstring suffix = production ? L"" : L"." + *profile;
+  const std::wstring mutex_name = kPlanTreeMutexName + suffix;
+  const std::wstring window_marker = kPlanTreeWindowPropName + suffix;
+  const std::wstring activate_message_name = kPlanTreeActivateMessageName + suffix;
+  std::wstring title = kPlanTreeWindowTitle;
+  if (!production) {
+    title += L" [" + *profile + L"]";
+  }
+  const UINT activate_message =
+      ::RegisterWindowMessageW(activate_message_name.c_str());
+  if (activate_message == 0) {
+    return EXIT_FAILURE;
+  }
+
   // Single-instance guard: activate existing window (including tray-hidden
-  // state) and exit immediately if another instance is already running.
+  // state) and exit immediately if another process uses this profile.
   HANDLE single_instance_mutex =
-      ::CreateMutexW(nullptr, TRUE, kPlanTreeMutexName);
-  if (single_instance_mutex != nullptr &&
-      ::GetLastError() == ERROR_ALREADY_EXISTS) {
-    HWND existing = WaitForExistingPlanTreeWindow();
+      ::CreateMutexW(nullptr, TRUE, mutex_name.c_str());
+  if (single_instance_mutex == nullptr) {
+    return EXIT_FAILURE;
+  }
+  if (::GetLastError() == ERROR_ALREADY_EXISTS) {
+    HWND existing = WaitForExistingPlanTreeWindow(window_marker, title);
     if (existing != nullptr) {
       DWORD pid = 0;
       ::GetWindowThreadProcessId(existing, &pid);
       if (pid != 0) {
         ::AllowSetForegroundWindow(pid);
       }
-      const UINT activate_msg =
-          ::RegisterWindowMessageW(kPlanTreeActivateMessageName);
-      ::PostMessageW(existing, activate_msg, 0, 0);
+      ::PostMessageW(existing, activate_message, 0, 0);
     }
     ::CloseHandle(single_instance_mutex);
     return EXIT_SUCCESS;
@@ -156,12 +240,13 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
-  FlutterWindow window(project, start_minimized);
+  FlutterWindow window(project, start_minimized, window_marker,
+                       activate_message);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1200, 780);
   // Create first destroys any prior window. Adopt the mutex afterwards so
   // that cleanup cannot release the new instance's lock during startup.
-  const bool window_created = window.Create(kPlanTreeWindowTitle, origin, size);
+  const bool window_created = window.Create(title, origin, size);
   window.SetSingleInstanceMutex(single_instance_mutex);
   if (!window_created) {
     window.ReleaseSingleInstanceMutex();

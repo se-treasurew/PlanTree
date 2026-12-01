@@ -10,7 +10,8 @@ part 'app_database.g.dart';
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
-  AppDatabase.defaults() : super(driftDatabase(name: 'plantree'));
+  AppDatabase.defaults({String name = 'plantree', DriftNativeOptions? native})
+      : super(driftDatabase(name: name, native: native));
 
   @override
   int get schemaVersion => 2;
