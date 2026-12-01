@@ -1,9 +1,9 @@
 ﻿; PlanTree Windows x64 Inno Setup 6 Installer Script
 ; Build via: scripts\package_release.ps1
-; Or directly: ISCC.exe /DMyAppVersion=1.0.0 installer\plantree.iss
+; Or directly: ISCC.exe /DMyAppVersion=1.0.1 installer\plantree.iss
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.0.0"
+  #define MyAppVersion "1.0.1"
 #endif
 
 #ifndef ReleaseDir
