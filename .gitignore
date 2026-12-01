@@ -68,3 +68,6 @@ installer/Output/
 *.db-wal
 *.db-shm
 plantree_backup_*.json
+/server/data/
+/server/plantree-server
+/server/plantree-server.exe
