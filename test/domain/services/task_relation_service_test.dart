@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:plantree/domain/models/app_settings.dart';
 import 'package:plantree/domain/models/domain_exception.dart';
 import 'package:plantree/domain/models/granularity.dart';
+import 'package:plantree/domain/models/parent_candidate.dart';
 import 'package:plantree/domain/models/task_item.dart';
 import 'package:plantree/domain/models/task_status.dart';
 import 'package:plantree/domain/models/task_tree_node.dart';
@@ -11,6 +12,7 @@ TaskItem _task({
   required String id,
   required Granularity granularity,
   required String periodKey,
+  String? title,
   String? parentId,
   TaskStatus status = TaskStatus.todo,
   int? deletedAtUtcMs,
@@ -18,7 +20,7 @@ TaskItem _task({
 }) {
   return TaskItem(
     id: id,
-    title: 'Task $id',
+    title: title ?? 'Task $id',
     parentId: parentId,
     granularity: granularity,
     periodKey: periodKey,
@@ -185,6 +187,97 @@ void main() {
       );
       expect(relation.rootNode.task.id, 'y1');
       expect(relation.ancestorIds, <String>['y1', 'w1']);
+    });
+
+    test('matches parent periods via range overlap including cross-month and cross-year ISO weeks', () {
+      final TaskItem nov = _task(id: 'm11', granularity: Granularity.month, periodKey: '2026-11');
+      final TaskItem dec = _task(id: 'm12', granularity: Granularity.month, periodKey: '2026-12');
+      final TaskItem oct = _task(id: 'm10', granularity: Granularity.month, periodKey: '2026-10');
+      final TaskItem y2025 = _task(id: 'y25', granularity: Granularity.year, periodKey: '2025');
+      final TaskItem y2026 = _task(id: 'y26', granularity: Granularity.year, periodKey: '2026');
+      final TaskItem y2027 = _task(id: 'y27', granularity: Granularity.year, periodKey: '2027');
+      final TaskItem w49 = _task(id: 'w49', granularity: Granularity.week, periodKey: '2026-W49');
+      final TaskItem w50 = _task(id: 'w50', granularity: Granularity.week, periodKey: '2026-W50');
+
+      // 2026-12-01 falls in 2026-W49, 2026-12, 2026 (not 2026-W50 or 2026-11).
+      expect(service.isParentPeriodMatching(childGranularity: Granularity.day, childPeriodKey: '2026-12-01', parent: w49), isTrue);
+      expect(service.isParentPeriodMatching(childGranularity: Granularity.day, childPeriodKey: '2026-12-01', parent: dec), isTrue);
+      expect(service.isParentPeriodMatching(childGranularity: Granularity.day, childPeriodKey: '2026-12-01', parent: y2026), isTrue);
+      expect(service.isParentPeriodMatching(childGranularity: Granularity.day, childPeriodKey: '2026-12-01', parent: w50), isFalse);
+      expect(service.periodDistanceDays(childGranularity: Granularity.day, childPeriodKey: '2026-12-01', parent: w50), 6);
+      expect(service.isParentPeriodMatching(childGranularity: Granularity.day, childPeriodKey: '2026-12-01', parent: nov), isFalse);
+      expect(service.periodDistanceDays(childGranularity: Granularity.day, childPeriodKey: '2026-12-01', parent: nov), 1);
+
+      // Cross-month ISO week 2026-W49 (2026-11-30..2026-12-06) overlaps both Nov and Dec.
+      expect(service.isParentPeriodMatching(childGranularity: Granularity.week, childPeriodKey: '2026-W49', parent: nov), isTrue);
+      expect(service.isParentPeriodMatching(childGranularity: Granularity.week, childPeriodKey: '2026-W49', parent: dec), isTrue);
+      expect(service.isParentPeriodMatching(childGranularity: Granularity.week, childPeriodKey: '2026-W49', parent: oct), isFalse);
+
+      // Cross-year ISO week 2026-W01 (2025-12-29..2026-01-04) overlaps both 2025 and 2026.
+      expect(service.isParentPeriodMatching(childGranularity: Granularity.week, childPeriodKey: '2026-W01', parent: y2025), isTrue);
+      expect(service.isParentPeriodMatching(childGranularity: Granularity.week, childPeriodKey: '2026-W01', parent: y2026), isTrue);
+      expect(service.isParentPeriodMatching(childGranularity: Granularity.week, childPeriodKey: '2026-W01', parent: y2027), isFalse);
+
+      // MONTH -> YEAR matching
+      expect(service.isParentPeriodMatching(childGranularity: Granularity.month, childPeriodKey: '2026-12', parent: y2026), isTrue);
+      expect(service.isParentPeriodMatching(childGranularity: Granularity.month, childPeriodKey: '2026-12', parent: y2025), isFalse);
+    });
+
+    test('buildParentCandidates partitions recommended vs cross-period/finished, sorts by proximity, and searches across all', () {
+      final List<TaskItem> pool = <TaskItem>[
+        _task(id: 'y_cur', granularity: Granularity.year, periodKey: '2026', title: '年度产品线'),
+        _task(id: 'm_cur', granularity: Granularity.month, periodKey: '2026-12', title: '十二月发布'),
+        _task(id: 'w_cur', granularity: Granularity.week, periodKey: '2026-W49', title: '本周核心交付'),
+        _task(id: 'w_done', granularity: Granularity.week, periodKey: '2026-W49', title: '已完成周目标', status: TaskStatus.done),
+        _task(id: 'm_prev', granularity: Granularity.month, periodKey: '2026-11', title: '十一月收尾'),
+        _task(id: 'w_next', granularity: Granularity.week, periodKey: '2026-W50', title: '下周预研'),
+        _task(id: 'y_next', granularity: Granularity.year, periodKey: '2027', title: '明年远景'),
+        _task(id: 'd_self', granularity: Granularity.day, periodKey: '2026-12-01', title: '同级日任务'),
+        _task(id: 'y_del', granularity: Granularity.year, periodKey: '2026', title: '已删年目标', deletedAtUtcMs: 9999),
+      ];
+
+      final ParentCandidateCatalog catalog = service.buildParentCandidates(
+        childGranularity: Granularity.day,
+        childPeriodKey: '2026-12-01',
+        childId: 'd_self',
+        currentParentId: 'm_prev',
+        liveTasks: pool,
+      );
+
+      // Recommended: overlapping + TODO ordered WEEK -> MONTH -> YEAR
+      expect(
+        catalog.recommended.map((ParentCandidateEntry e) => e.task.id).toList(),
+        <String>['w_cur', 'm_cur', 'y_cur'],
+      );
+      // Other candidates: active cross-period nearest first (1d, 6d, 31d), then finished (DONE)
+      expect(
+        catalog.otherCandidates.map((ParentCandidateEntry e) => e.task.id).toList(),
+        <String>['m_prev', 'w_next', 'y_next', 'w_done'],
+      );
+      // Current selection preserves cross-period metadata
+      expect(catalog.currentSelection?.task.id, 'm_prev');
+      expect(catalog.currentSelection?.isCrossPeriod, isTrue);
+      expect(catalog.currentSelection?.isFinished, isFalse);
+
+      // Search filters across both recommended and cross-period/finished pools
+      final ParentCandidateCatalog byTitle = service.buildParentCandidates(
+        childGranularity: Granularity.day,
+        childPeriodKey: '2026-12-01',
+        currentParentId: 'm_prev',
+        liveTasks: pool,
+        searchQuery: '预研',
+      );
+      expect(byTitle.recommended, isEmpty);
+      expect(byTitle.otherCandidates.map((ParentCandidateEntry e) => e.task.id), <String>['w_next']);
+      expect(byTitle.currentSelection?.task.id, 'm_prev');
+
+      final ParentCandidateCatalog byPeriodKey = service.buildParentCandidates(
+        childGranularity: Granularity.day,
+        childPeriodKey: '2026-12-01',
+        liveTasks: pool,
+        searchQuery: '2027',
+      );
+      expect(byPeriodKey.otherCandidates.map((ParentCandidateEntry e) => e.task.id), <String>['y_next']);
     });
   });
 }

@@ -3,8 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../domain/models/granularity.dart';
-import '../../domain/models/task_item.dart';
+import '../../domain/models/parent_candidate.dart';
 import 'linear_surface_button.dart';
+import 'parent_picker_option_row.dart';
 import 'period_formatters.dart';
 
 /// Output value returned by [showTaskEditorDialog] when the user saves.
@@ -88,67 +89,122 @@ class TaskGranularityField extends StatelessWidget {
   }
 }
 
-/// Parent task picker filtered strictly to `parent.granularity > child`.
-class TaskParentDropdown extends StatelessWidget {
-  const TaskParentDropdown({
+/// Crisp Light parent selector trigger inside [showTaskEditorDialog] that
+/// opens the unified current-period-first parent picker dialog.
+class TaskParentSelectorField extends StatefulWidget {
+  const TaskParentSelectorField({
     super.key,
-    required this.value,
-    required this.candidates,
-    required this.onChanged,
+    required this.selectedEntry,
+    required this.recommendedCount,
+    required this.totalCandidateCount,
+    required this.onPick,
+    this.onClear,
   });
 
-  final String? value;
-  final List<TaskItem> candidates;
-  final ValueChanged<String?> onChanged;
+  final ParentCandidateEntry? selectedEntry;
+  final int recommendedCount;
+  final int totalCandidateCount;
+  final VoidCallback onPick;
+  final VoidCallback? onClear;
+
+  @override
+  State<TaskParentSelectorField> createState() =>
+      _TaskParentSelectorFieldState();
+}
+
+class _TaskParentSelectorFieldState extends State<TaskParentSelectorField> {
+  bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
     final AppTokens tokens = context.tokens;
     final TextTheme textTheme = Theme.of(context).textTheme;
+    final ParentCandidateEntry? selected = widget.selectedEntry;
+
+    final String emptyHint = widget.recommendedCount > 0
+        ? '无父任务（当前周期 ${widget.recommendedCount} 项可选）'
+        : (widget.totalCandidateCount > 0
+            ? '无父任务（其他周期 ${widget.totalCandidateCount} 项可选）'
+            : '无父任务（独立节点）');
 
     return Row(
       children: <Widget>[
         Text('父任务', style: textTheme.bodySmall),
         SizedBox(width: tokens.space2),
         Expanded(
-          child: DropdownButtonHideUnderline(
-            child: Container(
-              padding: EdgeInsets.symmetric(horizontal: tokens.space2),
-              decoration: BoxDecoration(
-                color: tokens.bgSurface,
-                borderRadius: BorderRadius.circular(tokens.radiusMd),
-                border: Border.all(
-                  color: tokens.borderSubtle,
-                  width: tokens.borderWidth,
-                ),
-              ),
-              child: DropdownButton<String?>(
-                key: const ValueKey<String>('editor_parent_dropdown'),
-                isExpanded: true,
-                isDense: true,
-                value: value,
-                dropdownColor: tokens.bgSurface,
-                elevation: 0,
-                style: AppTheme.tabular(
-                  textTheme.bodySmall!.copyWith(color: tokens.textPrimary),
-                ),
-                items: <DropdownMenuItem<String?>>[
-                  const DropdownMenuItem<String?>(
-                    value: null,
-                    child: Text('无父任务（独立节点）'),
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            onEnter: (_) => setState(() => _hovered = true),
+            onExit: (_) => setState(() => _hovered = false),
+            child: GestureDetector(
+              key: const ValueKey<String>('editor_parent_dropdown'),
+              behavior: HitTestBehavior.opaque,
+              onTap: widget.onPick,
+              child: AnimatedContainer(
+                duration: tokens.hoverDuration,
+                height: 34,
+                padding: EdgeInsets.symmetric(horizontal: tokens.space2),
+                decoration: BoxDecoration(
+                  color: _hovered ? tokens.bgHover : tokens.bgSurface,
+                  borderRadius: BorderRadius.circular(tokens.radiusMd),
+                  border: Border.all(
+                    color: _hovered ? tokens.borderStrong : tokens.borderSubtle,
+                    width: tokens.borderWidth,
                   ),
-                  ...candidates.map(
-                    (TaskItem parent) => DropdownMenuItem<String?>(
-                      value: parent.id,
-                      child: Text(
-                        '[${PeriodFormatters.formatPeriodBadge(parent.granularity, parent.periodKey)}] ${parent.title}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                ),
+                child: Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: selected == null
+                          ? Text(
+                              emptyHint,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTheme.tabular(
+                                (textTheme.bodySmall ?? const TextStyle())
+                                    .copyWith(color: tokens.textMuted),
+                              ),
+                            )
+                          : Text(
+                              '[${PeriodFormatters.formatPeriodBadge(selected.task.granularity, selected.task.periodKey)}] ${selected.task.title}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTheme.tabular(
+                                (textTheme.bodySmall ?? const TextStyle())
+                                    .copyWith(color: tokens.textPrimary),
+                              ),
+                            ),
                     ),
-                  ),
-                ],
-                onChanged: onChanged,
+                    if (selected != null &&
+                        (selected.isCrossPeriod ||
+                            selected.isFinished)) ...<Widget>[
+                      SizedBox(width: tokens.space1),
+                      ParentCandidateMetaPills(entry: selected),
+                    ],
+                    if (selected != null && widget.onClear != null) ...<Widget>[
+                      SizedBox(width: tokens.space1),
+                      GestureDetector(
+                        key: const ValueKey<String>('editor_parent_clear'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: widget.onClear,
+                        child: Padding(
+                          padding: const EdgeInsets.all(2),
+                          child: Icon(
+                            Icons.close_rounded,
+                            size: 14,
+                            color: tokens.textMuted,
+                          ),
+                        ),
+                      ),
+                    ],
+                    SizedBox(width: tokens.space1),
+                    Icon(
+                      Icons.unfold_more_rounded,
+                      size: 15,
+                      color: tokens.textSecondary,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
