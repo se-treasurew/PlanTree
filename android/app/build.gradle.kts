@@ -16,7 +16,10 @@ android {
 
     defaultConfig {
         applicationId = "com.plantree.app"
-        manifestPlaceholders["planTreeCleartext"] = "false"
+        // HTTPS is enforced by default in Dart; allow OS cleartext transport so
+        // loopback (127.0.0.1) and explicitly risk-confirmed HTTP self-hosted
+        // servers work when the user opts in.
+        manifestPlaceholders["planTreeCleartext"] = "true"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

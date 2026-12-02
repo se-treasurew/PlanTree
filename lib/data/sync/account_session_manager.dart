@@ -85,6 +85,15 @@ class AccountSessionManager implements AccountSyncController {
         (configured.isEmpty ? null : Uri.tryParse(configured));
   }
 
+  @override
+  String? get savedUsername =>
+      _profile.activeAccount?.username ?? _profile.lastUsername;
+
+  @override
+  bool get savedAllowInsecureHttp =>
+      _profile.activeAccount?.allowInsecureHttp ??
+      _profile.lastAllowInsecureHttp;
+
   Future<AccountWorkspace> initialize() async {
     _profile = await store.loadOrCreate();
     final SyncAccount? account = _profile.activeAccount;
@@ -138,10 +147,32 @@ class AccountSessionManager implements AccountSyncController {
   }
 
   @override
-  Future<SyncServerHealth> checkServer(Uri server) async {
-    final HttpSyncClient client = _client(server);
+  Future<int> offlineTaskCount() async =>
+      (await offline.tasks.getAllLive()).length;
+
+  @override
+  Future<SyncServerHealth> checkServer(
+    Uri server, {
+    bool allowInsecureHttp = false,
+  }) async {
+    final HttpSyncClient client = _client(
+      server,
+      allowInsecureHttp: allowInsecureHttp,
+    );
     try {
-      return await client.health();
+      final SyncServerHealth health = await client.health();
+      final bool persistedHttp =
+          client.serverUri.scheme == 'http' && allowInsecureHttp;
+      final SyncProfile updated = SyncProfile(
+        deviceId: _profile.deviceId,
+        activeAccount: _profile.activeAccount,
+        lastServer: client.serverUri,
+        lastUsername: _profile.lastUsername,
+        lastAllowInsecureHttp: persistedHttp,
+      );
+      await store.save(updated);
+      _profile = updated;
+      return health;
     } finally {
       client.dispose();
     }
@@ -154,11 +185,15 @@ class AccountSessionManager implements AccountSyncController {
     required String password,
     required bool register,
     required OfflineImportChoice importChoice,
+    bool allowInsecureHttp = false,
   }) => _serialize(() async {
     final Uri canonical = HttpSyncClient.normalizeServerUri(
       server,
-      allowInsecureLocal: environment.isSandbox,
+      allowInsecureLocal: environment.allowInsecureLocal,
+      allowInsecureHttp: allowInsecureHttp,
     );
+    final bool persistedInsecureHttp =
+        canonical.scheme == 'http' && allowInsecureHttp;
     final SyncAccount? oldAccount = _profile.activeAccount;
     final AccountWorkspace? oldWorkspace = _online;
     // Do not let an earlier session persist a rotated credential while login
@@ -170,6 +205,7 @@ class AccountSessionManager implements AccountSyncController {
     bool installed = false;
     final HttpSyncClient client = _client(
       canonical,
+      allowInsecureHttp: persistedInsecureHttp,
       onRefresh: (String? value) async {
         final SyncAccount? account = binding;
         if (account == null) {
@@ -193,6 +229,7 @@ class AccountSessionManager implements AccountSyncController {
         server: client.serverUri,
         userId: session.user.id,
         username: session.user.username,
+        allowInsecureHttp: persistedInsecureHttp,
       );
       final bool replacing =
           oldAccount?.server != account.server ||
@@ -215,6 +252,8 @@ class AccountSessionManager implements AccountSyncController {
         deviceId: _profile.deviceId,
         activeAccount: account,
         lastServer: account.server,
+        lastUsername: account.username,
+        lastAllowInsecureHttp: persistedInsecureHttp,
       );
       await store.save(next);
       if (replacing) {
@@ -256,6 +295,8 @@ class AccountSessionManager implements AccountSyncController {
       final SyncProfile next = SyncProfile(
         deviceId: _profile.deviceId,
         lastServer: account.server,
+        lastUsername: account.username,
+        lastAllowInsecureHttp: account.allowInsecureHttp,
       );
       await store.save(next);
       try {
@@ -281,6 +322,7 @@ class AccountSessionManager implements AccountSyncController {
   Future<void> _revokeOfflineSession(SyncAccount account, String token) async {
     final HttpSyncClient client = _client(
       account.server,
+      allowInsecureHttp: account.allowInsecureHttp,
       token: token,
       expectedUser: account.userId,
       timeout: const Duration(seconds: 6),
@@ -374,6 +416,7 @@ class AccountSessionManager implements AccountSyncController {
 
   Future<HttpSyncClient> _resumeClient(SyncAccount account) async => _client(
     account.server,
+    allowInsecureHttp: account.allowInsecureHttp,
     token: await store.readRefresh(account),
     expectedUser: account.userId,
     onRefresh: (String? value) => store.writeRefresh(account, value),
@@ -381,13 +424,15 @@ class AccountSessionManager implements AccountSyncController {
 
   HttpSyncClient _client(
     Uri server, {
+    bool allowInsecureHttp = false,
     String? token,
     String? expectedUser,
     Future<void> Function(String?)? onRefresh,
     Duration timeout = const Duration(seconds: 15),
   }) => HttpSyncClient(
     serverUri: server,
-    allowInsecureLocal: environment.isSandbox,
+    allowInsecureLocal: environment.allowInsecureLocal,
+    allowInsecureHttp: allowInsecureHttp,
     initialRefreshToken: token,
     expectedUserId: expectedUser,
     replaceRefreshToken: onRefresh,

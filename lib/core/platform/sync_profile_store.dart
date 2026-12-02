@@ -73,7 +73,20 @@ class SyncProfileStore {
       await save(profile);
       return profile;
     }
-    final Object? value = jsonDecode(await _file.readAsString());
+    try {
+      return _parseProfile(await _file.readAsString());
+    } on FormatException {
+      // Preserve damaged profile metadata for diagnosis and recover cleanly
+      // into offline mode so the Account & Sync UI stays accessible.
+      await _quarantineDamagedFile();
+      final SyncProfile fresh = SyncProfile(deviceId: const Uuid().v7());
+      await save(fresh);
+      return fresh;
+    }
+  }
+
+  SyncProfile _parseProfile(String raw) {
+    final Object? value = jsonDecode(raw);
     if (value is! Map<String, dynamic> ||
         value['version'] != 1 ||
         value['device_id'] is! String ||
@@ -81,6 +94,14 @@ class SyncProfileStore {
       throw const FormatException('账号配置文件无法读取');
     }
     final Object? last = value['last_server'];
+    final Object? lastUsername = value['last_username'];
+    final Object? lastAllowHttp = value['last_allow_insecure_http'];
+    if (lastUsername != null && lastUsername is! String) {
+      throw const FormatException('账号配置文件用户名格式错误');
+    }
+    if (lastAllowHttp != null && lastAllowHttp is! bool) {
+      throw const FormatException('账号配置文件 HTTP 选项格式错误');
+    }
     final Object? saved = value['active_account'];
     SyncAccount? account;
     if (saved != null) {
@@ -91,17 +112,33 @@ class SyncProfileStore {
           (saved['user_id'] as String).isEmpty) {
         throw const FormatException('账号配置文件缺少账户标识');
       }
+      final Object? allowHttp = saved['allow_insecure_http'];
+      if (allowHttp != null && allowHttp is! bool) {
+        throw const FormatException('账号配置文件 HTTP 选项格式错误');
+      }
       account = SyncAccount(
         server: Uri.parse(saved['server'] as String),
         userId: saved['user_id'] as String,
         username: saved['username'] as String,
+        allowInsecureHttp: allowHttp == true,
       );
     }
     return SyncProfile(
       deviceId: value['device_id'] as String,
       activeAccount: account,
       lastServer: last is String ? Uri.parse(last) : null,
+      lastUsername: lastUsername as String?,
+      lastAllowInsecureHttp: lastAllowHttp == true,
     );
+  }
+
+  Future<void> _quarantineDamagedFile() async {
+    try {
+      final String stamp = DateTime.now().millisecondsSinceEpoch.toString();
+      await _file.rename('${_file.path}.corrupt.$stamp');
+    } on FileSystemException {
+      // Fall through and let save() overwrite atomically.
+    }
   }
 
   Future<void> save(SyncProfile profile) async {
@@ -110,11 +147,15 @@ class SyncProfileStore {
       'version': 1,
       'device_id': profile.deviceId,
       'last_server': profile.lastServer?.toString(),
+      if (profile.lastUsername != null && profile.lastUsername!.isNotEmpty)
+        'last_username': profile.lastUsername,
+      if (profile.lastAllowInsecureHttp) 'last_allow_insecure_http': true,
       if (account != null)
-        'active_account': <String, String>{
+        'active_account': <String, Object?>{
           'server': account.server.toString(),
           'user_id': account.userId,
           'username': account.username,
+          if (account.allowInsecureHttp) 'allow_insecure_http': true,
         },
     });
     await _file.parent.create(recursive: true);

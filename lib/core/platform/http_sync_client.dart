@@ -12,23 +12,32 @@ class HttpSyncClient implements SyncRemote {
   HttpSyncClient({
     required Uri serverUri,
     bool allowInsecureLocal = false,
+    bool allowInsecureHttp = false,
     String? initialRefreshToken,
     this.expectedUserId,
     this._replaceRefreshToken,
     Duration requestTimeout = const Duration(seconds: 15),
     Duration eventIdleTimeout = const Duration(seconds: 60),
   }) : _transport = SyncHttpTransport(
-         normalizeServerUri(serverUri, allowInsecureLocal: allowInsecureLocal),
+         normalizeServerUri(
+           serverUri,
+           allowInsecureLocal: allowInsecureLocal,
+           allowInsecureHttp: allowInsecureHttp,
+         ),
          requestTimeout,
          eventIdleTimeout,
        ),
        _refreshToken = initialRefreshToken;
 
-  static Uri normalizeServerUri(Uri input, {bool allowInsecureLocal = false}) =>
-      SyncHttpTransport.normalizeServerUri(
-        input,
-        allowInsecureLocal: allowInsecureLocal,
-      );
+  static Uri normalizeServerUri(
+    Uri input, {
+    bool allowInsecureLocal = false,
+    bool allowInsecureHttp = false,
+  }) => SyncHttpTransport.normalizeServerUri(
+    input,
+    allowInsecureLocal: allowInsecureLocal,
+    allowInsecureHttp: allowInsecureHttp,
+  );
 
   Uri get serverUri => _transport.server;
 

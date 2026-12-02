@@ -18,9 +18,10 @@ void main() {
     );
     final SyncProfile offline = await store.loadOrCreate();
     final SyncAccount account = SyncAccount(
-      server: Uri.parse('https://plan.example.invalid'),
+      server: Uri.parse('http://192.168.1.20:8080'),
       userId: 'user',
       username: 'planner',
+      allowInsecureHttp: true,
     );
     await store.writeRefresh(account, 'synthetic-refresh-credential');
     await store.save(
@@ -28,13 +29,18 @@ void main() {
         deviceId: offline.deviceId,
         activeAccount: account,
         lastServer: account.server,
+        lastUsername: account.username,
+        lastAllowInsecureHttp: account.allowInsecureHttp,
       ),
     );
     final SyncProfile restored = await store.loadOrCreate();
     expect(restored.deviceId, offline.deviceId);
     expect(restored.activeAccount?.userId, account.userId);
     expect(restored.lastServer, account.server);
+    expect(restored.lastUsername, account.username);
+    expect(restored.lastAllowInsecureHttp, isTrue);
     expect(restored.activeAccount?.server, account.server);
+    expect(restored.activeAccount?.allowInsecureHttp, isTrue);
     expect(
       await file.readAsString(),
       isNot(contains('synthetic-refresh-credential')),
@@ -50,6 +56,27 @@ void main() {
     expect(await store.readRefresh(otherServer), isNull);
     await store.writeRefresh(account, null);
     expect(await store.readRefresh(account), isNull);
+  });
+
+  test('quarantines corrupted profile JSON and recovers into offline mode', () async {
+    final Directory dir = await Directory.systemTemp.createTemp('pt_corrupt_');
+    addTearDown(() => dir.delete(recursive: true));
+    final File file = File('${dir.path}${Platform.pathSeparator}profile.json');
+    await file.writeAsString('{corrupted json');
+    final SyncProfileStore store = SyncProfileStore(
+      metadata: file,
+      vault: _MemoryVault(),
+      environment: AppEnvironment.resolve(isReleaseBuild: true),
+    );
+
+    final SyncProfile recovered = await store.loadOrCreate();
+    expect(recovered.activeAccount, isNull);
+    expect(recovered.deviceId, isNotEmpty);
+    final List<FileSystemEntity> backups = dir
+        .listSync()
+        .where((FileSystemEntity e) => e.path.contains('.corrupt.'))
+        .toList();
+    expect(backups, hasLength(1));
   });
 }
 

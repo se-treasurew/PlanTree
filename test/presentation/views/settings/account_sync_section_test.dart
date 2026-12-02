@@ -4,77 +4,153 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:plantree/core/theme/app_theme.dart';
+import 'package:plantree/domain/models/domain_exception.dart';
 import 'package:plantree/domain/models/sync_profile.dart';
 import 'package:plantree/domain/models/sync_session.dart';
 import 'package:plantree/domain/repositories/account_sync_controller.dart';
 import 'package:plantree/domain/repositories/sync_backend.dart';
 import 'package:plantree/domain/services/sync_engine.dart';
 import 'package:plantree/presentation/providers/account_sync_providers.dart';
+import 'package:plantree/presentation/providers/shell_navigation_provider.dart';
+import 'package:plantree/presentation/shell/nav_rail_bar.dart';
+import 'package:plantree/presentation/views/settings/account_sync_feedback.dart';
 import 'package:plantree/presentation/views/settings/account_sync_section.dart';
 
 void main() {
-  testWidgets('checks address capability and waits for an import choice', (
-    tester,
-  ) async {
-    final _Controller controller = _Controller();
-    addTearDown(controller.dispose);
-    await _open(tester, controller);
+  testWidgets(
+    'checks server capability, shows inline offline merge choice, and connects',
+    (tester) async {
+      final _Controller controller = _Controller()..offlineTasks = 5;
+      addTearDown(controller.dispose);
+      await _open(tester, controller);
 
-    expect(find.text('离线模式'), findsOneWidget);
-    expect(controller.checks, 0);
-    await tester.tap(find.text('连接账号'));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const ValueKey<String>('account_sync_server')),
-      'https://sync.example.invalid',
-    );
-    await tester.tap(find.text('检测服务器'));
-    await tester.pumpAndSettle();
-    expect(find.text('连接正常 · 注册关闭'), findsOneWidget);
-    expect(find.text('注册账号'), findsNothing);
-    await _enterLogin(tester);
-    await tester.tap(find.text('取消'));
-    await tester.pumpAndSettle();
-    expect(controller.connectChoice, isNull);
+      expect(find.text('离线模式'), findsOneWidget);
+      expect(controller.checks, 0);
+      await tester.tap(find.text('连接服务器'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('account_sync_server')),
+        'https://sync.example.invalid',
+      );
+      await tester.tap(find.text('检测服务器'));
+      await tester.pumpAndSettle();
+      expect(find.text('连接正常 · 注册关闭'), findsOneWidget);
+      expect(find.text('注册账号'), findsNothing);
+      expect(find.text('本机离线任务处理（共 5 条）'), findsOneWidget);
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(controller.connectChoice, isNull);
 
-    await tester.tap(find.text('连接账号'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('检测服务器'));
-    await tester.pumpAndSettle();
-    await _enterLogin(tester);
-    await tester.tap(find.text('合并上传'));
-    await tester.pumpAndSettle();
-    expect(controller.connectChoice, OfflineImportChoice.merge);
-    expect(find.text('在线模式 · planner'), findsOneWidget);
-  });
+      await tester.tap(find.text('连接服务器'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('检测服务器'));
+      await tester.pumpAndSettle();
+      await _enterCredentialsAndSubmit(tester, submitLabel: '连接并同步');
+      expect(controller.connectChoice, OfflineImportChoice.merge);
+      expect(find.text('在线模式 · planner'), findsOneWidget);
+    },
+  );
 
-  testWidgets('allows registration and hides server error details', (
+  testWidgets(
+    'requires explicit HTTP consent for non-loopback HTTP and keeps dialog open on error',
+    (tester) async {
+      final _Controller controller = _Controller()
+        ..allowRegistration = true
+        ..offlineTasks = 3
+        ..connectError = const SyncRemoteException(
+          'username_taken',
+          'untrusted server text',
+        );
+      addTearDown(controller.dispose);
+      await _open(tester, controller);
+      await tester.tap(find.text('连接服务器'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('account_sync_server')),
+        'http://192.168.1.25:8080',
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey<String>('account_sync_allow_http')),
+        findsOneWidget,
+      );
+
+      // Blocked until user explicitly confirms HTTP risk.
+      await tester.tap(find.text('检测服务器'));
+      await tester.pumpAndSettle();
+      expect(controller.checks, 0);
+      expect(find.textContaining('请先勾选确认明文 HTTP 风险'), findsOneWidget);
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('account_sync_allow_http')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('检测服务器'));
+      await tester.pumpAndSettle();
+      expect(controller.checks, 1);
+      expect(controller.checkedAllowHttp, isTrue);
+      expect(find.text('连接正常 · 已开放注册'), findsOneWidget);
+
+      await tester.tap(find.text('注册账号'));
+      await tester.pumpAndSettle();
+
+      // Registration enforces >= 8 chars with at least 2 of letter/digit/symbol.
+      for (final String weak in <String>['abc1234', 'abcdefgh', '12345678']) {
+        await _enterCredentialsAndSubmit(
+          tester,
+          password: weak,
+          submitLabel: '注册并同步',
+        );
+        expect(find.text('密码至少 8 位，且须包含字母、数字、符号中的至少两种。'), findsOneWidget);
+        expect(controller.connectChoice, isNull);
+      }
+      expect(isValidAccountPassword('abcd1234'), isTrue);
+      expect(isValidAccountPassword('abcd!@#\$'), isTrue);
+      expect(isValidAccountPassword('1234!@#\$'), isTrue);
+      expect(isValidAccountPassword('!@#\$%^&*'), isFalse);
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('account_import_account_only')),
+      );
+      await tester.pumpAndSettle();
+      await _enterCredentialsAndSubmit(
+        tester,
+        password: 'abcd1234',
+        submitLabel: '注册并同步',
+      );
+      expect(controller.registered, isTrue);
+      expect(controller.connectedAllowHttp, isTrue);
+      expect(controller.connectChoice, OfflineImportChoice.accountOnly);
+      // Dialog remains open with error shown and form preserved.
+      expect(find.text('连接同步服务器'), findsOneWidget);
+      expect(find.text('此用户名已被使用。'), findsOneWidget);
+      expect(find.textContaining('untrusted server text'), findsNothing);
+    },
+  );
+
+  testWidgets('prefills saved server, username, and HTTP consent', (
     tester,
   ) async {
     final _Controller controller = _Controller()
-      ..allowRegistration = true
-      ..connectError = const SyncRemoteException(
-        'username_taken',
-        'untrusted server text',
-      );
+      ..server = Uri.parse('http://192.168.1.63:8080')
+      ..rememberedUsername = 'saved_user'
+      ..rememberedAllowHttp = true;
     addTearDown(controller.dispose);
     await _open(tester, controller);
-    await tester.tap(find.text('连接账号'));
+
+    await tester.tap(find.text('连接服务器'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('检测服务器'));
-    await tester.pumpAndSettle();
-    expect(find.text('连接正常 · 已开放注册'), findsOneWidget);
-    await tester.tap(find.text('注册账号'));
-    await _enterLogin(tester);
-    await tester.tap(find.text('仅使用账号数据'));
-    await tester.pumpAndSettle();
-    expect(controller.registered, isTrue);
-    expect(find.text('此用户名已被使用。'), findsOneWidget);
-    expect(find.textContaining('untrusted server text'), findsNothing);
+    expect(find.text('http://192.168.1.63:8080'), findsOneWidget);
+    expect(find.text('saved_user'), findsOneWidget);
+    final Checkbox box = tester.widget<Checkbox>(
+      find.byKey(const ValueKey<String>('account_sync_allow_http')),
+    );
+    expect(box.value, isTrue);
   });
 
   testWidgets(
-    'restores a conflict and keeps account active when export is canceled',
+    'restores a conflict, forwards domain validation messages, and signs out cleanly',
     (tester) async {
       final _Controller controller = _Controller()
         ..setOnline(pending: 2)
@@ -97,6 +173,12 @@ void main() {
           exports++;
           return false;
         },
+      );
+      expect(
+        accountSyncErrorText(
+          const DomainValidationException('原任务已删除。你可以复制此处保存的文本。'),
+        ),
+        '原任务已删除。你可以复制此处保存的文本。',
       );
       expect(find.text('待上传 2 条'), findsOneWidget);
       expect(find.text('1 处同步冲突待处理'), findsOneWidget);
@@ -124,20 +206,45 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('NavRailBar shows offline/online sync entry and opens settings', (
+    tester,
+  ) async {
+    AppSection? selected;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.crispLight(),
+        home: Scaffold(
+          body: NavRailBar(
+            activeSection: AppSection.day,
+            onSelect: (AppSection next) => selected = next,
+            syncState: const AccountSyncState(),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('离线'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey<String>('nav_sync_status')));
+    await tester.pumpAndSettle();
+    expect(selected, AppSection.settings);
+  });
 }
 
-Future<void> _enterLogin(WidgetTester tester) async {
+Future<void> _enterCredentialsAndSubmit(
+  WidgetTester tester, {
+  String password = 'test-only password',
+  required String submitLabel,
+}) async {
   await tester.enterText(
     find.byKey(const ValueKey<String>('account_sync_username')),
     'planner',
   );
   await tester.enterText(
     find.byKey(const ValueKey<String>('account_sync_password')),
-    'test-only password',
+    password,
   );
-  await tester.tap(find.text('继续'));
+  await tester.tap(find.text(submitLabel));
   await tester.pumpAndSettle();
-  expect(find.text('切换到在线模式'), findsOneWidget);
 }
 
 Future<void> _open(
@@ -145,7 +252,7 @@ Future<void> _open(
   _Controller controller, {
   Future<bool> Function()? export,
 }) async {
-  tester.view.physicalSize = const Size(368, 760);
+  tester.view.physicalSize = const Size(420, 820);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
@@ -168,9 +275,14 @@ class _Controller implements AccountSyncController {
   final StreamController<AccountSyncState> _changes =
       StreamController<AccountSyncState>.broadcast();
   final List<SyncConflictItem> copies = <SyncConflictItem>[];
-  final Uri server = Uri.parse('https://sync.example.invalid');
+  Uri server = Uri.parse('https://sync.example.invalid');
+  String? rememberedUsername;
+  bool rememberedAllowHttp = false;
   bool allowRegistration = false;
   bool registered = false;
+  bool checkedAllowHttp = false;
+  bool connectedAllowHttp = false;
+  int offlineTasks = 0;
   int checks = 0;
   int disconnections = 0;
   String? restored;
@@ -187,8 +299,21 @@ class _Controller implements AccountSyncController {
   Uri get defaultServer => server;
 
   @override
-  Future<SyncServerHealth> checkServer(Uri server) async {
+  String? get savedUsername => rememberedUsername;
+
+  @override
+  bool get savedAllowInsecureHttp => rememberedAllowHttp;
+
+  @override
+  Future<int> offlineTaskCount() async => offlineTasks;
+
+  @override
+  Future<SyncServerHealth> checkServer(
+    Uri server, {
+    bool allowInsecureHttp = false,
+  }) async {
     checks++;
+    checkedAllowHttp = allowInsecureHttp;
     return SyncServerHealth(
       serverVersion: '2',
       epoch: 'epoch',
@@ -204,11 +329,13 @@ class _Controller implements AccountSyncController {
     required String password,
     required bool register,
     required OfflineImportChoice importChoice,
+    bool allowInsecureHttp = false,
   }) async {
     registered = register;
     connectChoice = importChoice;
+    connectedAllowHttp = allowInsecureHttp;
     if (connectError case final Object error) throw error;
-    setOnline();
+    setOnline(serverOverride: server, allowHttp: allowInsecureHttp);
   }
 
   @override
@@ -231,9 +358,14 @@ class _Controller implements AccountSyncController {
     copies.removeWhere((SyncConflictItem item) => item.id == id);
   }
 
-  void setOnline({int pending = 0}) {
+  void setOnline({int pending = 0, Uri? serverOverride, bool allowHttp = false}) {
     state = AccountSyncState(
-      account: SyncAccount(server: server, userId: 'user', username: 'planner'),
+      account: SyncAccount(
+        server: serverOverride ?? server,
+        userId: 'user',
+        username: 'planner',
+        allowInsecureHttp: allowHttp,
+      ),
       sync: SyncStatus(
         phase: pending == 0 ? SyncPhase.synced : SyncPhase.pending,
         pending: pending,

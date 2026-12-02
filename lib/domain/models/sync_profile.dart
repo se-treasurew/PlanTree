@@ -3,11 +3,13 @@ class SyncAccount {
     required this.server,
     required this.userId,
     required this.username,
+    this.allowInsecureHttp = false,
   });
 
   final Uri server;
   final String userId;
   final String username;
+  final bool allowInsecureHttp;
 }
 
 class SyncProfile {
@@ -15,9 +17,13 @@ class SyncProfile {
     required this.deviceId,
     this.activeAccount,
     this.lastServer,
+    this.lastUsername,
+    this.lastAllowInsecureHttp = false,
   });
 
   final String deviceId;
   final SyncAccount? activeAccount;
   final Uri? lastServer;
+  final String? lastUsername;
+  final bool lastAllowInsecureHttp;
 }

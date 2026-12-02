@@ -73,7 +73,7 @@ func New(ctx context.Context, db *sql.DB, secret []byte) (*Service, error) {
 }
 
 func (service *Service) Register(ctx context.Context, credentials Credentials) (Session, error) {
-	if !validPasswordInput(credentials) || !validDevice(credentials) {
+	if !validRegisterInput(credentials) || !validDevice(credentials) {
 		return Session{}, ErrInvalid
 	}
 	hash, err := hashPassword(credentials.Password)
@@ -120,7 +120,7 @@ func (service *Service) Login(ctx context.Context, credentials Credentials) (Ses
 	if !validDevice(credentials) {
 		return Session{}, ErrInvalid
 	}
-	if !validPasswordInput(credentials) {
+	if !validLoginInput(credentials) {
 		return Session{}, ErrUnauthorized
 	}
 	var user User
@@ -186,10 +186,46 @@ WHERE device_sessions.id = ? AND device_sessions.device_id = ? AND users.id = ?
 	return user, nil
 }
 
-func validPasswordInput(credentials Credentials) bool {
+func validRegisterInput(credentials Credentials) bool {
 	return usernamePattern.MatchString(credentials.Username) &&
-		len(credentials.Password) <= 256 && utf8.ValidString(credentials.Password) &&
-		utf8.RuneCountInString(credentials.Password) >= 12
+		validRegistrationPassword(credentials.Password)
+}
+
+func validLoginInput(credentials Credentials) bool {
+	return usernamePattern.MatchString(credentials.Username) &&
+		len(credentials.Password) > 0 && len(credentials.Password) <= 256 &&
+		utf8.ValidString(credentials.Password)
+}
+
+func validRegistrationPassword(password string) bool {
+	if len(password) > 256 || !utf8.ValidString(password) || utf8.RuneCountInString(password) < 8 {
+		return false
+	}
+	var hasLetter, hasDigit, hasSymbol bool
+	for _, r := range password {
+		if unicode.IsControl(r) {
+			return false
+		}
+		switch {
+		case unicode.IsLetter(r):
+			hasLetter = true
+		case unicode.IsDigit(r):
+			hasDigit = true
+		case unicode.IsPunct(r) || unicode.IsSymbol(r):
+			hasSymbol = true
+		}
+	}
+	categories := 0
+	if hasLetter {
+		categories++
+	}
+	if hasDigit {
+		categories++
+	}
+	if hasSymbol {
+		categories++
+	}
+	return categories >= 2
 }
 
 func validDevice(credentials Credentials) bool {

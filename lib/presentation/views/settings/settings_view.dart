@@ -123,20 +123,20 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
+                      if (ref.watch(accountSyncControllerProvider) !=
+                          null) ...<Widget>[
+                        AccountSyncSection(
+                          exportBackup: () async =>
+                              !(await controller.exportJsonBackup()).cancelled,
+                        ),
+                        SizedBox(height: tokens.space6),
+                      ],
                       SettingsCalendarSection(
                         settings: settings,
                         controller: controller,
                         onOperation: _runSettingOp,
                         desktop: widget.showDesktopSections,
                       ),
-                      if (ref.watch(accountSyncControllerProvider) !=
-                          null) ...<Widget>[
-                        SizedBox(height: tokens.space6),
-                        AccountSyncSection(
-                          exportBackup: () async =>
-                              !(await controller.exportJsonBackup()).cancelled,
-                        ),
-                      ],
                       if (widget.platformSettings
                           case final Widget panel) ...<Widget>[
                         SizedBox(height: tokens.space6),

@@ -9,33 +9,36 @@ import 'package:plantree/domain/models/granularity.dart';
 import 'package:plantree/domain/repositories/task_repository.dart';
 
 void main() {
-  test('retains V1 paths for normal release builds', () {
-    final AppEnvironment environment = AppEnvironment.resolve(
+  test('defaults to real local data for both debug and release builds', () {
+    final AppEnvironment release = AppEnvironment.resolve(
       isReleaseBuild: true,
       nativeProfile: 'prod',
     );
+    final AppEnvironment debug = AppEnvironment.resolve(isReleaseBuild: false);
 
-    expect(environment.isSandbox, isFalse);
-    expect(environment.databaseName, 'plantree');
-    expect(environment.sandboxPreferenceFile('day_pane_layout.json'), isNull);
+    expect(release.isSandbox, isFalse);
+    expect(release.databaseName, 'plantree');
+    expect(release.allowInsecureLocal, isTrue);
+    expect(release.sandboxPreferenceFile('day_pane_layout.json'), isNull);
+    expect(debug.isSandbox, isFalse);
+    expect(debug.databaseName, 'plantree');
+    expect(debug.allowInsecureLocal, isTrue);
   });
 
-  test(
-    'debug, profile and explicitly configured builds select the sandbox',
-    () {
-      final AppEnvironment debug = AppEnvironment.resolve(
-        isReleaseBuild: false,
-      );
-      final AppEnvironment preview = AppEnvironment.resolve(
-        isReleaseBuild: true,
-        configuredEnvironment: 'dev',
-      );
+  test('explicitly configured builds select the sandbox', () {
+    final AppEnvironment preview = AppEnvironment.resolve(
+      isReleaseBuild: true,
+      configuredEnvironment: 'dev',
+    );
+    final AppEnvironment debugSandbox = AppEnvironment.resolve(
+      isReleaseBuild: false,
+      configuredEnvironment: 'dev',
+    );
 
-      expect(debug.isSandbox, isTrue);
-      expect(debug.databaseName, 'plantree_dev');
-      expect(preview.databaseName, debug.databaseName);
-    },
-  );
+    expect(preview.isSandbox, isTrue);
+    expect(preview.databaseName, 'plantree_dev');
+    expect(debugSandbox.databaseName, preview.databaseName);
+  });
 
   test('named instances select independent database and preferences paths', () {
     final AppEnvironment first = AppEnvironment.resolve(
@@ -124,6 +127,7 @@ void main() {
 
       final AppEnvironment environment = AppEnvironment.resolve(
         isReleaseBuild: false,
+        configuredEnvironment: 'dev',
       );
       final AppDatabase sandbox = AppDatabase.defaults(
         name: environment.databaseName,

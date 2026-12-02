@@ -48,23 +48,21 @@ class _AccountSyncSectionState extends ConsumerState<AccountSyncSection> {
     AccountSyncController controller, {
     SyncAccount? account,
   }) async {
-    final AccountSignIn? form = await showDialog<AccountSignIn>(
+    int offlineCount = 0;
+    if (account == null) {
+      try {
+        offlineCount = await controller.offlineTaskCount();
+      } catch (_) {
+        offlineCount = 0;
+      }
+    }
+    if (!mounted) return;
+    await showDialog<bool>(
       context: context,
-      builder: (_) =>
-          AccountSignInDialog(controller: controller, account: account),
-    );
-    if (form == null || !mounted) return;
-    final OfflineImportChoice? choice = account == null
-        ? await showAccountImportDialog(context)
-        : OfflineImportChoice.accountOnly;
-    if (choice == null || !mounted) return;
-    await _run(
-      () => controller.connect(
-        server: form.server,
-        username: form.username,
-        password: form.password,
-        register: form.register,
-        importChoice: choice,
+      builder: (_) => AccountSignInDialog(
+        controller: controller,
+        account: account,
+        offlineTaskCount: offlineCount,
       ),
     );
   }
@@ -111,8 +109,10 @@ class _AccountSyncSectionState extends ConsumerState<AccountSyncSection> {
         SettingsActionRow(
           label: online ? '在线模式 · ${account.username}' : '离线模式',
           description: online
-              ? account.server.toString()
-              : '任务保存在这台设备。登录后可在多台设备同步。',
+              ? (needsInsecureHttpConsent(account.server)
+                    ? '${account.server}（明文 HTTP）'
+                    : account.server.toString())
+              : '数据仅保存在本机，无需服务器即可使用。输入服务器地址可切换为在线同步。',
           trailing: Wrap(
             spacing: tokens.space2,
             runSpacing: tokens.space2,
@@ -120,7 +120,7 @@ class _AccountSyncSectionState extends ConsumerState<AccountSyncSection> {
               if (!online)
                 LinearSurfaceButton(
                   key: const ValueKey<String>('account_sync_open'),
-                  label: '连接账号',
+                  label: '连接服务器',
                   isPrimary: true,
                   onTap: busy ? null : () => unawaited(_signIn(controller)),
                 )

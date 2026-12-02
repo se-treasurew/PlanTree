@@ -30,7 +30,9 @@ class AppEnvironment {
     if (configuredEnvironment != 'prod' && configuredEnvironment != 'dev') {
       throw const FormatException('PLANTREE_ENV must be prod or dev.');
     }
-    final bool needsSandbox = !isReleaseBuild || configuredEnvironment == 'dev';
+    // Only enter the isolated sandbox when explicitly requested via
+    // --dart-define=PLANTREE_ENV=dev or a Windows --dev-instance launch flag.
+    final bool needsSandbox = configuredEnvironment == 'dev';
     if (nativeProfile != null) {
       if (!_profilePattern.hasMatch(nativeProfile)) {
         throw const FormatException('Invalid Windows PlanTree profile.');
@@ -48,6 +50,10 @@ class AppEnvironment {
   final String profile;
 
   bool get isSandbox => profile != 'prod';
+
+  /// Loopback HTTP (127.0.0.1 / localhost / ::1) never leaves this device and
+  /// stays available regardless of whether data sandbox isolation is enabled.
+  bool get allowInsecureLocal => true;
 
   String get databaseName => switch (profile) {
     'prod' => 'plantree',

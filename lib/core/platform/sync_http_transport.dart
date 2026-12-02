@@ -23,15 +23,23 @@ class SyncHttpTransport {
   final Duration eventIdleTimeout;
   final HttpClient _client;
 
-  static Uri normalizeServerUri(Uri input, {required bool allowInsecureLocal}) {
-    final bool isLoopback = const <String>{
-      '127.0.0.1',
-      '::1',
-      'localhost',
-    }.contains(input.host);
-    if (input.scheme != 'https' &&
-        !(input.scheme == 'http' && allowInsecureLocal && isLoopback)) {
-      throw const FormatException('同步服务器地址必须使用 HTTPS。');
+  static bool isLoopbackHost(String host) => const <String>{
+    '127.0.0.1',
+    '::1',
+    'localhost',
+  }.contains(host.toLowerCase());
+
+  static Uri normalizeServerUri(
+    Uri input, {
+    required bool allowInsecureLocal,
+    bool allowInsecureHttp = false,
+  }) {
+    final bool isLoopback = isLoopbackHost(input.host);
+    final bool httpAllowed =
+        input.scheme == 'http' &&
+        (allowInsecureHttp || (allowInsecureLocal && isLoopback));
+    if (input.scheme != 'https' && !httpAllowed) {
+      throw const FormatException('同步服务器地址必须使用 HTTPS，或先勾选允许明文 HTTP 连接。');
     }
     if (!input.hasAuthority ||
         input.host.isEmpty ||

@@ -31,6 +31,13 @@ void main() {
     );
     expect(
       HttpSyncClient.normalizeServerUri(
+        Uri.parse('http://192.0.2.1:8080/plantree/'),
+        allowInsecureHttp: true,
+      ).toString(),
+      'http://192.0.2.1:8080/plantree',
+    );
+    expect(
+      HttpSyncClient.normalizeServerUri(
         Uri.parse('http://[::1]:8080/plantree/'),
         allowInsecureLocal: true,
       ).toString(),

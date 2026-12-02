@@ -6,6 +6,8 @@ import '../../core/theme/app_tokens.dart';
 import '../../domain/models/app_settings.dart';
 import '../../domain/models/app_update_models.dart';
 import '../../domain/models/granularity.dart';
+import '../../domain/repositories/account_sync_controller.dart';
+import '../providers/account_sync_providers.dart';
 import '../providers/app_update_provider.dart';
 import '../providers/day_view_providers.dart';
 import '../providers/repository_providers.dart';
@@ -96,6 +98,15 @@ class AppShell extends ConsumerWidget {
     final bool hasAvailableUpdate = ref.watch(
       appUpdateProvider.select((AppUpdateState s) => s.hasUnignoredUpdate),
     );
+    final AccountSyncController? syncController = ref.watch(
+      accountSyncControllerProvider,
+    );
+    final AccountSyncState? syncState = syncController == null
+        ? null
+        : (ref.watch(accountSyncStateProvider).value ?? syncController.state);
+    final int syncConflictCount = syncState?.account == null
+        ? 0
+        : ref.watch(accountSyncConflictsProvider).value?.length ?? 0;
     final AppSection rawSection = ref.watch(shellNavigationProvider);
     final AppSection activeSection =
         AppSection.resolveForSettings(rawSection, settings);
@@ -184,6 +195,8 @@ class AppShell extends ConsumerWidget {
                   settings: settings,
                   showDesktopNoteToggle: desktopSupported,
                   hasAvailableUpdate: hasAvailableUpdate,
+                  syncState: syncState,
+                  syncConflictCount: syncConflictCount,
                   onToggleDesktopNote: () {
                     ref
                         .read(settingsActionsProvider)

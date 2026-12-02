@@ -277,10 +277,36 @@ func newTestService(t *testing.T) *Service {
 	return service
 }
 
+func TestPasswordPolicy(t *testing.T) {
+	valid := []string{
+		"abc12345",
+		"abcd!@#$",
+		"1234!@#$",
+		"PlanTree2026!",
+	}
+	for _, password := range valid {
+		if !validRegistrationPassword(password) {
+			t.Fatalf("expected password %q to be accepted", password)
+		}
+	}
+	invalid := []string{
+		"abc1234",
+		"abcdefgh",
+		"12345678",
+		"!@#$%^&*",
+		"abcd\x001234",
+	}
+	for _, password := range invalid {
+		if validRegistrationPassword(password) {
+			t.Fatalf("expected password %q to be rejected", password)
+		}
+	}
+}
+
 func testCredentials() Credentials {
 	return Credentials{
 		Username:   "PlanTree_Test",
-		Password:   "a long test password",
+		Password:   "test-pass123",
 		DeviceID:   "test-device",
 		DeviceName: "测试设备",
 	}

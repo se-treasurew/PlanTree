@@ -41,7 +41,16 @@ abstract interface class AccountSyncController {
 
   Uri? get defaultServer;
 
-  Future<SyncServerHealth> checkServer(Uri server);
+  String? get savedUsername;
+
+  bool get savedAllowInsecureHttp;
+
+  Future<int> offlineTaskCount();
+
+  Future<SyncServerHealth> checkServer(
+    Uri server, {
+    bool allowInsecureHttp = false,
+  });
 
   Future<void> connect({
     required Uri server,
@@ -49,6 +58,7 @@ abstract interface class AccountSyncController {
     required String password,
     required bool register,
     required OfflineImportChoice importChoice,
+    bool allowInsecureHttp = false,
   });
 
   Future<void> disconnect();
