@@ -2,11 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/sync_session.dart';
-import '../../widgets/linear_surface_button.dart';
 import 'account_import_selector.dart';
 
-/// Server URL input, optional non-loopback HTTP risk checkbox, and health-check
-/// status row for [AccountSignInDialog].
+/// Server URL input with an inline same-height probe button, optional HTTP risk
+/// consent, and compact connection status feedback.
 class AccountServerFields extends StatelessWidget {
   const AccountServerFields({
     super.key,
@@ -43,60 +42,184 @@ class AccountServerFields extends StatelessWidget {
     final TextTheme textTheme = Theme.of(context).textTheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: tokens.space3,
+      spacing: tokens.space2,
       children: <Widget>[
-        TextFormField(
-          key: const ValueKey<String>('account_sync_server'),
-          controller: serverController,
-          enabled: !busy,
-          readOnly: readOnly,
-          decoration: const InputDecoration(
-            labelText: '服务器地址',
-            hintText: 'https://plan.example.com 或 http://127.0.0.1:8080',
+        Text(
+          '服务器',
+          style: textTheme.labelMedium?.copyWith(
+            color: tokens.textSecondary,
+            fontWeight: FontWeight.w600,
           ),
-          keyboardType: TextInputType.url,
-          textInputAction: TextInputAction.go,
-          autocorrect: false,
-          enableSuggestions: false,
-          onChanged: (_) => onServerChanged(),
-          onFieldSubmitted: (_) => onCheck(),
         ),
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Expanded(
+                child: TextFormField(
+                  key: const ValueKey<String>('account_sync_server'),
+                  controller: serverController,
+                  enabled: !busy,
+                  readOnly: readOnly,
+                  decoration: const InputDecoration(
+                    hintText: 'https://plan.example.com',
+                  ),
+                  keyboardType: TextInputType.url,
+                  textInputAction: TextInputAction.go,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  onChanged: (_) => onServerChanged(),
+                  onFieldSubmitted: (_) => onCheck(),
+                ),
+              ),
+              SizedBox(width: tokens.space2),
+              _InlineCheckButton(
+                checking: checking,
+                enabled: !busy,
+                onTap: onCheck,
+              ),
+            ],
+          ),
+        ),
+        if (health != null)
+          Row(
+            children: <Widget>[
+              Container(
+                width: 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  color: tokens.semanticDone,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              SizedBox(width: tokens.space2),
+              Expanded(
+                child: Text(
+                  health!.allowRegistration ? '连接正常 · 已开放注册' : '连接正常 · 注册关闭',
+                  style: textTheme.labelSmall?.copyWith(
+                    color: tokens.semanticDone,
+                  ),
+                ),
+              ),
+            ],
+          ),
         if (needsHttpConsent)
           InsecureHttpConsentBox(
             accepted: allowInsecureHttp,
             enabled: !busy && !readOnly,
             onChanged: onAllowHttpChanged,
           ),
-        Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: tokens.space3,
-          runSpacing: tokens.space1,
-          children: <Widget>[
-            LinearSurfaceButton(
-              key: const ValueKey<String>('account_sync_check_server'),
-              label: checking ? '检测中…' : '检测服务器',
-              onTap: busy ? null : onCheck,
-            ),
-            if (health != null)
-              Text(
-                health!.allowRegistration ? '连接正常 · 已开放注册' : '连接正常 · 注册关闭',
-                style: textTheme.labelSmall?.copyWith(
-                  color: tokens.semanticDone,
-                ),
-              ),
-          ],
-        ),
         if (notice != null)
-          Text(
-            notice!,
-            style: textTheme.bodySmall?.copyWith(color: tokens.semanticDone),
+          _FeedbackBanner(
+            text: notice!,
+            color: tokens.semanticDone,
+            background: tokens.bgCanvas,
+            border: tokens.borderSubtle,
           ),
         if (error != null)
-          Text(
-            error!,
-            style: textTheme.bodySmall?.copyWith(color: tokens.semanticOverdue),
+          _FeedbackBanner(
+            text: error!,
+            color: tokens.semanticOverdue,
+            background: tokens.semanticOverdueBg,
+            border: tokens.semanticOverdue,
           ),
       ],
+    );
+  }
+}
+
+class _InlineCheckButton extends StatefulWidget {
+  const _InlineCheckButton({
+    required this.checking,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final bool checking;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  State<_InlineCheckButton> createState() => _InlineCheckButtonState();
+}
+
+class _InlineCheckButtonState extends State<_InlineCheckButton> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppTokens tokens = context.tokens;
+    final Color bg = (_hovered && widget.enabled)
+        ? tokens.bgHover
+        : tokens.bgCanvas;
+    final Color fg = widget.enabled ? tokens.textPrimary : tokens.textMuted;
+    return MouseRegion(
+      cursor: widget.enabled
+          ? SystemMouseCursors.click
+          : SystemMouseCursors.basic,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        key: const ValueKey<String>('account_sync_check_server'),
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.enabled ? widget.onTap : null,
+        child: AnimatedContainer(
+          duration: tokens.hoverDuration,
+          alignment: Alignment.center,
+          padding: EdgeInsets.symmetric(horizontal: tokens.space3),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(tokens.radiusMd),
+            border: Border.all(
+              color: _hovered && widget.enabled
+                  ? tokens.borderStrong
+                  : tokens.borderSubtle,
+              width: tokens.borderWidth,
+            ),
+          ),
+          child: Text(
+            widget.checking ? '检测中…' : '检测',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: fg,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FeedbackBanner extends StatelessWidget {
+  const _FeedbackBanner({
+    required this.text,
+    required this.color,
+    required this.background,
+    required this.border,
+  });
+
+  final String text;
+  final Color color;
+  final Color background;
+  final Color border;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppTokens tokens = context.tokens;
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: tokens.space3,
+        vertical: tokens.space2,
+      ),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(tokens.radiusMd),
+        border: Border.all(color: border, width: tokens.borderWidth),
+      ),
+      child: Text(
+        text,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(color: color),
+      ),
     );
   }
 }

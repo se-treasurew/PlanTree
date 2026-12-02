@@ -32,18 +32,25 @@ void main() {
         find.byKey(const ValueKey<String>('account_sync_server')),
         'https://sync.example.invalid',
       );
-      await tester.tap(find.text('检测服务器'));
+      await tester.tap(
+        find.byKey(const ValueKey<String>('account_sync_check_server')),
+      );
       await tester.pumpAndSettle();
       expect(find.text('连接正常 · 注册关闭'), findsOneWidget);
-      expect(find.text('注册账号'), findsNothing);
+      expect(find.text('注册账号'), findsOneWidget);
       expect(find.text('本机离线任务处理（共 5 条）'), findsOneWidget);
+      await tester.tap(find.text('注册账号'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('当前服务器未开放自助注册'), findsOneWidget);
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
       expect(controller.connectChoice, isNull);
 
       await tester.tap(find.text('连接服务器'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('检测服务器'));
+      await tester.tap(
+        find.byKey(const ValueKey<String>('account_sync_check_server')),
+      );
       await tester.pumpAndSettle();
       await _enterCredentialsAndSubmit(tester, submitLabel: '连接并同步');
       expect(controller.connectChoice, OfflineImportChoice.merge);
@@ -92,7 +99,9 @@ void main() {
       );
 
       // Blocked until user explicitly confirms HTTP risk.
-      await tester.tap(find.text('检测服务器'));
+      await tester.tap(
+        find.byKey(const ValueKey<String>('account_sync_check_server')),
+      );
       await tester.pumpAndSettle();
       expect(controller.checks, 0);
       expect(find.textContaining('请先勾选确认明文 HTTP 风险'), findsOneWidget);
@@ -101,7 +110,9 @@ void main() {
         find.byKey(const ValueKey<String>('account_sync_allow_http')),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('检测服务器'));
+      await tester.tap(
+        find.byKey(const ValueKey<String>('account_sync_check_server')),
+      );
       await tester.pumpAndSettle();
       expect(controller.checks, 1);
       expect(controller.checkedAllowHttp, isTrue);
@@ -177,9 +188,10 @@ void main() {
       await tester.tap(find.text('连接服务器'));
       await tester.pumpAndSettle();
 
-      // Offline merge selector and submit action work immediately without clicking 检测服务器.
+      // Offline merge selector, segmented register tab, and submit work without manual check.
       expect(find.text('本机离线任务处理（共 4 条）'), findsOneWidget);
-      expect(find.text('检测服务器'), findsOneWidget);
+      expect(find.text('注册账号'), findsOneWidget);
+      expect(find.text('检测'), findsOneWidget);
       await tester.enterText(
         find.byKey(const ValueKey<String>('account_sync_password')),
         'Plan2026',
@@ -190,6 +202,61 @@ void main() {
       expect(controller.checks, 0);
       expect(controller.connectChoice, OfflineImportChoice.merge);
       expect(find.text('在线模式 · planner'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'switching to register tab and tapping forgot password probe server capabilities on demand',
+    (tester) async {
+      final _Controller controller = _Controller()
+        ..allowRegistration = true
+        ..requireEmailVerification = true
+        ..emailEnabled = true
+        ..offlineTasks = 25;
+      addTearDown(controller.dispose);
+      await _open(tester, controller, viewport: const Size(360, 780));
+
+      await tester.tap(find.text('连接服务器'));
+      await tester.pumpAndSettle();
+      expect(controller.checks, 0);
+
+      // Tapping register tab automatically probes server capabilities and shows email fields.
+      await tester.tap(find.text('注册账号'));
+      await tester.pumpAndSettle();
+      expect(controller.checks, 1);
+      expect(find.text('连接正常 · 已开放注册'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('account_sync_email')),
+        findsOneWidget,
+      );
+
+      // Switching back to login and tapping forgot password opens reset dialog cleanly.
+      await tester.tap(find.text('登录账号'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('account_sync_forgot_password')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('通过邮箱重置密码'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'tapping forgot password without email configured probes and explains clearly',
+    (tester) async {
+      final _Controller controller = _Controller()..emailEnabled = false;
+      addTearDown(controller.dispose);
+      await _open(tester, controller);
+
+      await tester.tap(find.text('连接服务器'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('account_sync_forgot_password')),
+      );
+      await tester.pumpAndSettle();
+      expect(controller.checks, 1);
+      expect(find.textContaining('当前服务器未配置邮件服务'), findsOneWidget);
     },
   );
 
@@ -263,7 +330,9 @@ void main() {
 
       await tester.tap(find.text('连接服务器'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('检测服务器'));
+      await tester.tap(
+        find.byKey(const ValueKey<String>('account_sync_check_server')),
+      );
       await tester.pumpAndSettle();
 
       // Password field starts obscured and toggles cleanly via eye button.
@@ -415,8 +484,9 @@ Future<void> _open(
   WidgetTester tester,
   _Controller controller, {
   Future<bool> Function()? export,
+  Size viewport = const Size(420, 820),
 }) async {
-  tester.view.physicalSize = const Size(420, 820);
+  tester.view.physicalSize = viewport;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
