@@ -9,6 +9,7 @@ analyzer:
     - build/**
     - windows/**
     - '**/*.g.dart'
+    - android/**
 
 linter:
   rules:

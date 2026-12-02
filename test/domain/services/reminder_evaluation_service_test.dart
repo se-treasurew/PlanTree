@@ -90,6 +90,13 @@ void main() {
       remindOffsetMinutes: 30,
     );
 
+    final List<DueReminderItem> planned = service.planReminders(
+      candidates: <TaskItem>[midnightTask],
+      localNow: DateTime(2026, 11, 30, 22),
+    );
+    expect(planned.single.triggerLocal, DateTime(2026, 11, 30, 23, 40));
+    expect(planned.single.endLocal, DateTime(2026, 12, 1, 0, 40));
+
     expect(
       service.evaluateDueReminders(
         candidates: <TaskItem>[midnightTask],
@@ -105,10 +112,7 @@ void main() {
     expect(due, hasLength(1));
     expect(due.single.triggerLocal, DateTime(2026, 11, 30, 23, 40));
     expect(due.single.endLocal, DateTime(2026, 12, 1, 0, 40));
-    expect(
-      due.single.notificationBody,
-      '2026-12-01 00:10–00:40 · 提前 30 分钟提醒',
-    );
+    expect(due.single.notificationBody, '2026-12-01 00:10–00:40 · 提前 30 分钟提醒');
 
     expect(
       service.evaluateDueReminders(
@@ -148,60 +152,59 @@ void main() {
     );
   });
 
-  test('skips DONE, CANCELLED, deleted, already-notified, and unscheduled tasks',
-      () {
-    final List<TaskItem> candidates = <TaskItem>[
-      _dayTask(
-        id: 'done',
-        periodKey: '2026-11-30',
-        startMinute: 600,
-        endMinute: 660,
-        remindOffsetMinutes: 10,
-        status: TaskStatus.done,
-      ),
-      _dayTask(
-        id: 'cancelled',
-        periodKey: '2026-11-30',
-        startMinute: 600,
-        endMinute: 660,
-        remindOffsetMinutes: 10,
-        status: TaskStatus.cancelled,
-      ),
-      _dayTask(
-        id: 'deleted',
-        periodKey: '2026-11-30',
-        startMinute: 600,
-        endMinute: 660,
-        remindOffsetMinutes: 10,
-        deletedAtUtcMs: 2000,
-      ),
-      _dayTask(
-        id: 'notified',
-        periodKey: '2026-11-30',
-        startMinute: 600,
-        endMinute: 660,
-        remindOffsetMinutes: 10,
-        notifiedAtUtcMs: 3000,
-      ),
-      _dayTask(
-        id: 'no_offset',
-        periodKey: '2026-11-30',
-        startMinute: 600,
-        endMinute: 660,
-        remindOffsetMinutes: null,
-      ),
-      _dayTask(
-        id: 'unscheduled',
-        periodKey: '2026-11-30',
-      ),
-    ];
+  test(
+    'skips DONE, CANCELLED, deleted, already-notified, and unscheduled tasks',
+    () {
+      final List<TaskItem> candidates = <TaskItem>[
+        _dayTask(
+          id: 'done',
+          periodKey: '2026-11-30',
+          startMinute: 600,
+          endMinute: 660,
+          remindOffsetMinutes: 10,
+          status: TaskStatus.done,
+        ),
+        _dayTask(
+          id: 'cancelled',
+          periodKey: '2026-11-30',
+          startMinute: 600,
+          endMinute: 660,
+          remindOffsetMinutes: 10,
+          status: TaskStatus.cancelled,
+        ),
+        _dayTask(
+          id: 'deleted',
+          periodKey: '2026-11-30',
+          startMinute: 600,
+          endMinute: 660,
+          remindOffsetMinutes: 10,
+          deletedAtUtcMs: 2000,
+        ),
+        _dayTask(
+          id: 'notified',
+          periodKey: '2026-11-30',
+          startMinute: 600,
+          endMinute: 660,
+          remindOffsetMinutes: 10,
+          notifiedAtUtcMs: 3000,
+        ),
+        _dayTask(
+          id: 'no_offset',
+          periodKey: '2026-11-30',
+          startMinute: 600,
+          endMinute: 660,
+          remindOffsetMinutes: null,
+        ),
+        _dayTask(id: 'unscheduled', periodKey: '2026-11-30'),
+      ];
 
-    expect(
-      service.evaluateDueReminders(
-        candidates: candidates,
-        localNow: DateTime(2026, 11, 30, 10, 0),
-      ),
-      isEmpty,
-    );
-  });
+      expect(
+        service.evaluateDueReminders(
+          candidates: candidates,
+          localNow: DateTime(2026, 11, 30, 10, 0),
+        ),
+        isEmpty,
+      );
+    },
+  );
 }

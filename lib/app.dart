@@ -7,7 +7,9 @@ import 'presentation/shell/window_close_host.dart';
 
 /// Root widget for PlanTree.
 class PlanTreeApp extends StatelessWidget {
-  const PlanTreeApp({super.key});
+  const PlanTreeApp({super.key, this.workspace});
+
+  final Widget? workspace;
 
   @override
   Widget build(BuildContext context) {
@@ -15,9 +17,9 @@ class PlanTreeApp extends StatelessWidget {
       title: 'PlanTree',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.crispLight(),
-      home: const WindowCloseHost(
-        child: AppUpdateHost(child: AppShell()),
-      ),
+      home:
+          workspace ??
+          const WindowCloseHost(child: AppUpdateHost(child: AppShell())),
     );
   }
 }

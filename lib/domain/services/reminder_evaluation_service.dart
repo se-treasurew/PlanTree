@@ -35,6 +35,18 @@ class ReminderEvaluationService {
   List<DueReminderItem> evaluateDueReminders({
     required Iterable<TaskItem> candidates,
     required DateTime localNow,
+  }) => List<DueReminderItem>.unmodifiable(
+    planReminders(
+      candidates: candidates,
+      localNow: localNow,
+    ).where((DueReminderItem item) => !localNow.isBefore(item.triggerLocal)),
+  );
+
+  /// Includes eligible future reminders so a platform can schedule them even
+  /// when the Flutter engine is not running.
+  List<DueReminderItem> planReminders({
+    required Iterable<TaskItem> candidates,
+    required DateTime localNow,
   }) {
     final List<DueReminderItem> due = <DueReminderItem>[];
 
@@ -51,19 +63,14 @@ class ReminderEvaluationService {
           startMinute: task.startMinute!,
           remindOffsetMinutes: task.remindOffsetMinutes!,
         );
-        endLocal = MinuteUtils.localTaskEnd(
-          task.periodKey,
-          task.endMinute!,
-        );
+        endLocal = MinuteUtils.localTaskEnd(task.periodKey, task.endMinute!);
       } on FormatException {
         continue;
       } on RangeError {
         continue;
       }
 
-      final bool triggerReached = !localNow.isBefore(triggerLocal);
-      final bool notEndedYet = localNow.isBefore(endLocal);
-      if (!triggerReached || !notEndedYet) {
+      if (!localNow.isBefore(endLocal)) {
         continue;
       }
 
@@ -107,8 +114,7 @@ class ReminderEvaluationService {
     final String startText = MinuteUtils.formatMinuteOfDay(task.startMinute!);
     final String endText = MinuteUtils.formatMinuteOfDay(task.endMinute!);
     final int offset = task.remindOffsetMinutes!;
-    final String offsetLabel =
-        offset == 0 ? '准点提醒' : '提前 $offset 分钟提醒';
+    final String offsetLabel = offset == 0 ? '准点提醒' : '提前 $offset 分钟提醒';
     return '${task.periodKey} $startText–$endText · $offsetLabel';
   }
 }

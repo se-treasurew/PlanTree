@@ -88,6 +88,7 @@ void main() {
       final String idA = manager.state.account!.userId;
       expect(await current.tasks.getAllLive(), hasLength(1));
       expect(backups, hasLength(1));
+      await manager.setNetworkActive(false);
       await current.tasks.createTask(
         const CreateTaskInput(
           title: 'Account A only',
@@ -96,6 +97,10 @@ void main() {
         ),
       );
       await manager.syncNow();
+      expect(await current.backend!.pendingCount(), greaterThan(0));
+      await manager.setNetworkActive(true);
+      await manager.syncNow();
+      expect(await current.backend!.pendingCount(), 0);
 
       await manager.connect(
         server: server,

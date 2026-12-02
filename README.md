@@ -147,6 +147,8 @@ flutter build windows --release
 - [对外使用文档.md](对外使用文档.md)：完整面向终端用户的功能说明与 FAQ
 - [开发计划.md](开发计划.md)：V1.0 切片演进与全部已完成里程碑记录
 - [AGENTS.md](AGENTS.md)：架构分层、数据模型契约、Linear UI 设计规范与工程验证门禁
+- [V2.0开发计划.md](V2.0开发计划.md)：Windows 与 Android 同步、服务端及 CI 验收进度
+- [自托管服务](server/README.md)：Docker Compose 启动、HTTPS、账号与数据库备份
 
 ---
 
@@ -154,7 +156,7 @@ flutter build windows --release
 
 - **V1.0（已交付）**：Windows 单机本地优先完整版（四层日历、时间轴、复盘树、桌面便笺、托盘/自启/提醒、JSON 备份恢复、安装包与便携版分发）。
 - **V1.5（规划预留）**：基于既有 UUIDv7 主键、`updated_at` 与软删除机制的增量双向同步。
-- **V2.0（规划预留）**：复用纯 Dart `domain/` 与自适应组件面向 Android 端适配。
+- **V2.0（`v2` 预览分支）**：自托管同步服务、Windows 在线模式和 Android 触屏客户端。[V2 使用说明](对外使用文档.md#10-v2-预览版与跨设备同步)
 
 本项目采用 [**MIT License**](LICENSE) 开源。
 
@@ -231,6 +233,6 @@ flutter build windows --release
 
 - **V1.0 (Delivered)**: Local-first Windows desktop release with installer and portable ZIP distribution.
 - **V1.5 (Reserved)**: Incremental bidirectional sync built on existing client-side UUIDv7 IDs, `updated_at` timestamps, and soft-delete records.
-- **V2.0 (Reserved)**: Android adaptation reusing pure-Dart `domain/` logic and adaptive widgets.
+- **V2.0 (preview branch `v2`)**: Self-hosted sync, an online Windows workspace, and a touch-focused Android app. [Server guide](server/README.md)
 
 Licensed under the [**MIT License**](LICENSE). See [AGENTS.md](AGENTS.md) and [开发计划.md](开发计划.md) for engineering standards and milestone history.

@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app.dart';
 import 'core/config/app_env.dart';
+import 'core/platform/android_backup_file_service.dart';
+import 'core/platform/android_reminder_scheduler.dart';
 import 'core/platform/app_update_gateway.dart';
 import 'core/platform/app_update_prefs_store.dart';
 import 'core/platform/day_pane_layout_store.dart';
@@ -34,6 +36,8 @@ import 'domain/repositories/settings_repository.dart';
 import 'domain/repositories/task_repository.dart';
 import 'domain/services/day_pane_layout_service.dart';
 import 'presentation/desktop_note/desktop_note_app.dart';
+import 'presentation/mobile/android_reminder_settings.dart';
+import 'presentation/mobile/mobile_workspace.dart';
 import 'presentation/providers/account_sync_providers.dart';
 import 'presentation/providers/app_update_provider.dart';
 import 'presentation/providers/day_view_providers.dart';
@@ -123,6 +127,10 @@ Future<void> main(List<String> args) async {
         taskRepositoryProvider.overrideWithValue(workspace.tasks),
         settingsRepositoryProvider.overrideWithValue(workspace.settings),
         accountSyncControllerProvider.overrideWithValue(accounts),
+        if (Platform.isAndroid)
+          backupFileServiceProvider.overrideWithValue(
+            const AndroidBackupFileService(),
+          ),
         dayPaneLayoutStoreProvider.overrideWithValue(dayPaneLayoutStore),
         dayPaneLayoutInitialPrefsProvider.overrideWithValue(
           initialDayPaneLayout,
@@ -168,6 +176,12 @@ Future<void> main(List<String> args) async {
         taskRepository: workspace.tasks,
         notificationService: notifications,
       ),
+      androidReminders: Platform.isAndroid
+          ? AndroidReminderScheduler(
+              taskRepository: workspace.tasks,
+              workspaceId: workspace.id ?? environment.databaseName,
+            )
+          : null,
     );
   }
 
@@ -184,7 +198,7 @@ Future<void> main(List<String> args) async {
     }
     final _WorkspaceRuntime next = bind(workspace, showSettings: true);
     final _WorkspaceRuntime? previous = runtime.value;
-    await previous?.stop();
+    await previous?.stop(clearAndroidReminders: true);
     await desktopNoteService.hide();
     if (isExiting) {
       next.container.dispose();
@@ -221,6 +235,20 @@ Future<void> main(List<String> args) async {
   }
   runtime.value = bind(initial, showSettings: false);
 
+  final AppLifecycleListener? mobileLifecycle = Platform.isAndroid
+      ? AppLifecycleListener(
+          onResume: () {
+            unawaited(accounts?.setNetworkActive(true));
+            unawaited(
+              runtime.value?.androidReminders?.refresh().catchError(
+                (Object _) {},
+              ),
+            );
+          },
+          onPause: () => unawaited(accounts?.setNetworkActive(false)),
+        )
+      : null;
+
   await lifecycleService.initialize(
     startMinimized: startMinimized,
     onSystemResume: () {
@@ -234,6 +262,7 @@ Future<void> main(List<String> args) async {
         unawaited(runtime.value?.note.toggleNoteEnabled()),
     onBeforeExit: () async {
       isExiting = true;
+      mobileLifecycle?.dispose();
       final _WorkspaceRuntime? active = runtime.value;
       await active?.stop();
       // Cancel all Riverpod StreamProvider subscriptions (including streams
@@ -255,7 +284,13 @@ Future<void> main(List<String> args) async {
             return UncontrolledProviderScope(
               key: ObjectKey(active),
               container: active.container,
-              child: const PlanTreeApp(),
+              child: PlanTreeApp(
+                workspace: Platform.isAndroid
+                    ? const MobileWorkspace(
+                        platformSettings: AndroidReminderSettings(),
+                      )
+                    : null,
+              ),
             );
           },
     ),
@@ -324,13 +359,15 @@ class _WorkspaceRuntime {
     this.container,
     this.note,
     this.notifications,
-    this.reminders,
-  );
+    this.reminders, {
+    this.androidReminders,
+  });
 
   final ProviderContainer container;
   final DesktopNoteCoordinator note;
   final NotificationService notifications;
   final ReminderPollingRunner reminders;
+  final AndroidReminderScheduler? androidReminders;
   Future<void>? _noteOpening;
   Future<void>? _remindersOpening;
 
@@ -344,18 +381,18 @@ class _WorkspaceRuntime {
           .catchError((Object _) {}),
     );
     unawaited(
-      _remindersOpening ??= _startReminders(
-        this,
-        lifecycle,
-      ).catchError((Object _) {}),
+      _remindersOpening ??=
+          (androidReminders?.start() ?? _startReminders(this, lifecycle))
+              .catchError((Object _) {}),
     );
   }
 
-  Future<void> stop() async {
+  Future<void> stop({bool clearAndroidReminders = false}) async {
     await _noteOpening;
     await _remindersOpening;
     await note.dispose();
     await reminders.dispose();
+    await androidReminders?.close(clear: clearAndroidReminders);
   }
 }
 

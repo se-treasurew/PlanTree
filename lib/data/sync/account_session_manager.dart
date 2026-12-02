@@ -23,12 +23,19 @@ import 'local_sync_backend.dart';
 import 'sync_account_actions.dart';
 
 class AccountWorkspace {
-  AccountWorkspace(this.database, this.tasks, this.settings, {this.backend});
+  AccountWorkspace(
+    this.database,
+    this.tasks,
+    this.settings, {
+    this.backend,
+    this.id,
+  });
 
   final AppDatabase database;
   final TaskRepository tasks;
   final SettingsRepository settings;
   final DriftSyncBackend? backend;
+  final String? id;
 }
 
 /// Owns the active account transport. The workspace callback atomically changes
@@ -58,6 +65,8 @@ class AccountSessionManager implements AccountSyncController {
   Future<void>? _operation;
   SyncStatus _status = const SyncStatus(phase: SyncPhase.offline);
   bool _closed = false;
+  bool _networkActive = true;
+  Future<void> _lifecycle = Future<void>.value();
 
   @override
   AccountSyncState get state => AccountSyncState(
@@ -87,7 +96,46 @@ class AccountSessionManager implements AccountSyncController {
     return online;
   }
 
-  void start() => _engine?.start();
+  void start() {
+    if (_networkActive) _engine?.start();
+  }
+
+  Future<void> setNetworkActive(bool value) {
+    _networkActive = value;
+    return _lifecycle = _lifecycle
+        .then<void>((_) async {
+          if (_closed || _operation != null) return;
+          if (!_networkActive) {
+            await _stopSync();
+            return;
+          }
+          final SyncAccount? account = _profile.activeAccount;
+          final AccountWorkspace? online = _online;
+          if (account == null || online == null) return;
+          if (_engine == null) {
+            final HttpSyncClient client = await _resumeClient(account);
+            if (_closed ||
+                !_networkActive ||
+                _operation != null ||
+                !identical(online, _online)) {
+              client.dispose();
+              return;
+            }
+            _attach(online, client);
+          } else {
+            _engine!.start();
+            unawaited(_engine!.synchronize());
+          }
+        })
+        .catchError((Object _) {
+          if (_closed) return;
+          _status = const SyncStatus(
+            phase: SyncPhase.needsAttention,
+            error: '无法恢复同步连接',
+          );
+          _emit();
+        });
+  }
 
   @override
   Future<SyncServerHealth> checkServer(Uri server) async {
@@ -303,7 +351,8 @@ class AccountSessionManager implements AccountSyncController {
   }
 
   Future<AccountWorkspace> _open(SyncAccount account) async {
-    final AppDatabase database = _openDatabase(store.databaseName(account));
+    final String id = store.databaseName(account);
+    final AppDatabase database = _openDatabase(id);
     try {
       final DriftSyncBackend backend = DriftSyncBackend(database);
       await backend.initializeAccount(account.userId);
@@ -315,6 +364,7 @@ class AccountSessionManager implements AccountSyncController {
           LocalSettingsRepository(database),
         ),
         backend: backend,
+        id: id,
       );
     } catch (_) {
       await database.close();
@@ -361,14 +411,15 @@ class AccountSessionManager implements AccountSyncController {
       _status = status;
       _emit();
     });
-    if (start) engine.start();
+    if (start && _networkActive) engine.start();
   }
 
   Future<void> _stopSync() async {
     final CloudSyncEngine? engine = _engine;
     _engine = null;
-    await _statusSubscription?.cancel();
+    final StreamSubscription<SyncStatus>? status = _statusSubscription;
     _statusSubscription = null;
+    await status?.cancel();
     await engine?.close();
   }
 
@@ -399,6 +450,7 @@ class AccountSessionManager implements AccountSyncController {
     } on Object {
       // The initiating UI owns the error. Exit still disposes both databases.
     }
+    await _lifecycle;
     await _stopSync();
     await _online?.database.close();
     unawaited(_changes.close());
