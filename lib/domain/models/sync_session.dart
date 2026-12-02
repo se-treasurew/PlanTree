@@ -21,10 +21,12 @@ class SyncServerHealth {
     required this.epoch,
     required this.allowRegistration,
     required this.requireEmailVerification,
+    this.emailEnabled = false,
   });
 
   final String serverVersion;
   final String epoch;
   final bool allowRegistration;
   final bool requireEmailVerification;
+  final bool emailEnabled;
 }

@@ -116,10 +116,15 @@ class SyncProfileStore {
       if (allowHttp != null && allowHttp is! bool) {
         throw const FormatException('账号配置文件 HTTP 选项格式错误');
       }
+      final Object? savedEmail = saved['email'];
+      if (savedEmail != null && savedEmail is! String) {
+        throw const FormatException('账号配置文件邮箱格式错误');
+      }
       account = SyncAccount(
         server: Uri.parse(saved['server'] as String),
         userId: saved['user_id'] as String,
         username: saved['username'] as String,
+        email: savedEmail as String?,
         allowInsecureHttp: allowHttp == true,
       );
     }
@@ -155,6 +160,8 @@ class SyncProfileStore {
           'server': account.server.toString(),
           'user_id': account.userId,
           'username': account.username,
+          if (account.email != null && account.email!.isNotEmpty)
+            'email': account.email,
           if (account.allowInsecureHttp) 'allow_insecure_http': true,
         },
     });

@@ -3,12 +3,14 @@ class SyncAccount {
     required this.server,
     required this.userId,
     required this.username,
+    this.email,
     this.allowInsecureHttp = false,
   });
 
   final Uri server;
   final String userId;
   final String username;
+  final String? email;
   final bool allowInsecureHttp;
 }
 

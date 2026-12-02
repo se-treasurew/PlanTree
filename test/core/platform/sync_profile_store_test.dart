@@ -21,6 +21,7 @@ void main() {
       server: Uri.parse('http://192.168.1.20:8080'),
       userId: 'user',
       username: 'planner',
+      email: 'planner@example.com',
       allowInsecureHttp: true,
     );
     await store.writeRefresh(account, 'synthetic-refresh-credential');
@@ -36,6 +37,7 @@ void main() {
     final SyncProfile restored = await store.loadOrCreate();
     expect(restored.deviceId, offline.deviceId);
     expect(restored.activeAccount?.userId, account.userId);
+    expect(restored.activeAccount?.email, 'planner@example.com');
     expect(restored.lastServer, account.server);
     expect(restored.lastUsername, account.username);
     expect(restored.lastAllowInsecureHttp, isTrue);

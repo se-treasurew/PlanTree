@@ -179,6 +179,156 @@ class AccountSessionManager implements AccountSyncController {
   }
 
   @override
+  Future<void> sendEmailCode({
+    required Uri server,
+    required String email,
+    required String purpose,
+    bool allowInsecureHttp = false,
+  }) async {
+    final HttpSyncClient client = _client(
+      server,
+      allowInsecureHttp: allowInsecureHttp,
+    );
+    try {
+      await client.sendEmailCode(email: email, purpose: purpose);
+    } finally {
+      client.dispose();
+    }
+  }
+
+  @override
+  Future<void> resetPasswordByEmail({
+    required Uri server,
+    required String email,
+    required String code,
+    required String newPassword,
+    bool allowInsecureHttp = false,
+  }) async {
+    final HttpSyncClient client = _client(
+      server,
+      allowInsecureHttp: allowInsecureHttp,
+    );
+    try {
+      await client.resetPasswordByEmail(
+        email: email,
+        code: code,
+        newPassword: newPassword,
+      );
+    } finally {
+      client.dispose();
+    }
+  }
+
+  @override
+  Future<void> sendBindEmailCode(String email) => _serialize(() async {
+    final SyncAccount? account = _profile.activeAccount;
+    final AccountWorkspace? online = _online;
+    if (account == null || online == null) {
+      throw const SyncRemoteException('sign_in_required', '请先登录在线账号。');
+    }
+    await _stopSync();
+    final HttpSyncClient client = await _resumeClient(account);
+    try {
+      await client.sendBindEmailCode(email);
+    } finally {
+      if (!_closed && identical(_online, online)) {
+        _attach(online, client);
+      } else {
+        client.dispose();
+      }
+    }
+  });
+
+  @override
+  Future<void> bindEmail({
+    required String email,
+    required String code,
+    required String currentPassword,
+  }) => _serialize(() async {
+    final SyncAccount? account = _profile.activeAccount;
+    final AccountWorkspace? online = _online;
+    if (account == null || online == null) {
+      throw const SyncRemoteException('sign_in_required', '请先登录在线账号。');
+    }
+    await _stopSync();
+    final HttpSyncClient client = await _resumeClient(account);
+    try {
+      final SyncUser updated = await client.bindEmail(
+        email: email,
+        code: code,
+        currentPassword: currentPassword,
+      );
+      final SyncAccount nextAccount = SyncAccount(
+        server: account.server,
+        userId: account.userId,
+        username: updated.username,
+        email: updated.email,
+        allowInsecureHttp: account.allowInsecureHttp,
+      );
+      final SyncProfile nextProfile = SyncProfile(
+        deviceId: _profile.deviceId,
+        activeAccount: nextAccount,
+        lastServer: nextAccount.server,
+        lastUsername: nextAccount.username,
+        lastAllowInsecureHttp: nextAccount.allowInsecureHttp,
+      );
+      await store.save(nextProfile);
+      _profile = nextProfile;
+    } finally {
+      if (!_closed && identical(_online, online)) {
+        _attach(online, client);
+      } else {
+        client.dispose();
+      }
+    }
+  });
+
+  @override
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) => _serialize(() async {
+    final SyncAccount? account = _profile.activeAccount;
+    final AccountWorkspace? online = _online;
+    if (account == null || online == null) {
+      throw const SyncRemoteException('sign_in_required', '请先登录在线账号。');
+    }
+    await _stopSync();
+    final HttpSyncClient client = await _resumeClient(account);
+    bool changed = false;
+    try {
+      await client.changePassword(
+        currentPassword: currentPassword,
+        newPassword: newPassword,
+      );
+      changed = true;
+      // Password change revokes all sessions server-side; sign out this device
+      // cleanly while keeping the cached account DB and remembered server/user.
+      final SyncProfile next = SyncProfile(
+        deviceId: _profile.deviceId,
+        lastServer: account.server,
+        lastUsername: account.username,
+        lastAllowInsecureHttp: account.allowInsecureHttp,
+      );
+      await store.save(next);
+      await store.writeRefresh(account, null);
+      await onWorkspace(offline);
+      _profile = next;
+      _online = null;
+      _status = const SyncStatus(phase: SyncPhase.offline);
+    } finally {
+      if (changed) {
+        client.dispose();
+        await online.database.close();
+      } else if (!_closed && identical(_online, online)) {
+        _attach(online, client);
+      } else {
+        client.dispose();
+      }
+    }
+  });
+
+  @override
   Future<void> connect({
     required Uri server,
     required String username,
@@ -186,6 +336,8 @@ class AccountSessionManager implements AccountSyncController {
     required bool register,
     required OfflineImportChoice importChoice,
     bool allowInsecureHttp = false,
+    String? email,
+    String? emailCode,
   }) => _serialize(() async {
     final Uri canonical = HttpSyncClient.normalizeServerUri(
       server,
@@ -216,19 +368,30 @@ class AccountSessionManager implements AccountSyncController {
       },
     );
     try {
-      final SyncSession session =
-          await (register ? client.register : client.login)(
-            username: username,
-            password: password,
-            deviceId: _profile.deviceId,
-            deviceName: Platform.isAndroid
-                ? 'PlanTree Android'
-                : 'PlanTree Windows',
-          );
+      final SyncSession session = register
+          ? await client.register(
+              username: username,
+              password: password,
+              deviceId: _profile.deviceId,
+              deviceName: Platform.isAndroid
+                  ? 'PlanTree Android'
+                  : 'PlanTree Windows',
+              email: email,
+              emailCode: emailCode,
+            )
+          : await client.login(
+              username: username,
+              password: password,
+              deviceId: _profile.deviceId,
+              deviceName: Platform.isAndroid
+                  ? 'PlanTree Android'
+                  : 'PlanTree Windows',
+            );
       final SyncAccount account = SyncAccount(
         server: client.serverUri,
         userId: session.user.id,
         username: session.user.username,
+        email: session.user.email,
         allowInsecureHttp: persistedInsecureHttp,
       );
       final bool replacing =

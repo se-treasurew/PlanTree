@@ -2,13 +2,14 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/sync_profile.dart';
 import '../../../domain/models/sync_session.dart';
 import '../../../domain/repositories/account_sync_controller.dart';
 import '../../widgets/linear_surface_button.dart';
 import 'account_credentials_fields.dart';
 import 'account_import_selector.dart';
+import 'account_reset_password_dialog.dart';
+import 'account_server_fields.dart';
 import 'account_sync_dialog_frame.dart';
 import 'account_sync_feedback.dart';
 
@@ -37,6 +38,8 @@ class _AccountSignInDialogState extends State<AccountSignInDialog> {
     text: widget.account?.username ?? widget.controller.savedUsername,
   );
   final TextEditingController _password = TextEditingController();
+  final TextEditingController _email = TextEditingController();
+  final TextEditingController _emailCode = TextEditingController();
   final GlobalKey<FormState> _form = GlobalKey<FormState>();
 
   late bool _allowInsecureHttp =
@@ -48,6 +51,7 @@ class _AccountSignInDialogState extends State<AccountSignInDialog> {
       : OfflineImportChoice.accountOnly;
   SyncServerHealth? _health;
   String? _error;
+  String? _notice;
   bool _register = false;
   bool _checking = false;
   bool _submitting = false;
@@ -57,16 +61,17 @@ class _AccountSignInDialogState extends State<AccountSignInDialog> {
     _server.dispose();
     _username.dispose();
     _password.dispose();
+    _email.dispose();
+    _emailCode.dispose();
     super.dispose();
   }
 
   Uri? get _address => parseAccountServerAddress(_server.text);
-
   bool get _busy => _checking || _submitting;
 
   Future<void> _check() async {
-    if (_busy) return;
     final Uri? address = _address;
+    if (_busy) return;
     if (address == null) {
       setState(() => _error = '请输入完整的服务器地址（如 https://plan.example.com）。');
       return;
@@ -75,10 +80,7 @@ class _AccountSignInDialogState extends State<AccountSignInDialog> {
       setState(() => _error = '请先勾选确认明文 HTTP 风险，再检测服务器。');
       return;
     }
-    setState(() {
-      _checking = true;
-      _error = null;
-    });
+    setState(() => (_checking = true, _error = null, _notice = null));
     try {
       final SyncServerHealth health = await widget.controller.checkServer(
         address,
@@ -87,33 +89,49 @@ class _AccountSignInDialogState extends State<AccountSignInDialog> {
       if (!mounted) return;
       setState(() {
         _health = health;
-        if (!health.allowRegistration || health.requireEmailVerification) {
-          _register = false;
-        }
+        if (!health.allowRegistration) _register = false;
       });
     } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _health = null;
-        _error = accountSyncErrorText(error);
-      });
+      if (mounted) {
+        setState(() {
+          _health = null;
+          _error = accountSyncErrorText(error);
+        });
+      }
     } finally {
       if (mounted) setState(() => _checking = false);
     }
   }
 
+  Future<void> _openForgotPassword() async {
+    final Uri? address = _address;
+    if (address == null) return;
+    final bool? ok = await showAccountResetPasswordDialog(
+      context,
+      controller: widget.controller,
+      server: address,
+      allowInsecureHttp: _allowInsecureHttp,
+    );
+    if (ok == true && mounted) {
+      setState(() => (_error = null, _notice = '密码已重置，请使用新密码登录。'));
+    }
+  }
+
   Future<void> _submit() async {
     final Uri? address = _address;
-    if (address == null || _busy || _health == null) return;
+    final SyncServerHealth? health = _health;
+    if (address == null || _busy || health == null) return;
+    if (_register && health.requireEmailVerification && !health.emailEnabled) {
+      setState(() => _error = '服务器暂未配置邮件服务，请联系管理员。');
+      return;
+    }
     if (!(_form.currentState?.validate() ?? false)) return;
     if (needsInsecureHttpConsent(address) && !_allowInsecureHttp) {
       setState(() => _error = '请先勾选确认明文 HTTP 风险。');
       return;
     }
-    setState(() {
-      _submitting = true;
-      _error = null;
-    });
+    setState(() => (_submitting = true, _error = null, _notice = null));
+    final bool withEmail = _register && health.requireEmailVerification;
     try {
       await widget.controller.connect(
         server: address,
@@ -124,6 +142,8 @@ class _AccountSignInDialogState extends State<AccountSignInDialog> {
             ? _importChoice
             : OfflineImportChoice.accountOnly,
         allowInsecureHttp: _allowInsecureHttp,
+        email: withEmail ? _email.text.trim() : null,
+        emailCode: withEmail ? _emailCode.text.trim() : null,
       );
       if (mounted) Navigator.of(context).pop(true);
     } catch (error) {
@@ -135,14 +155,12 @@ class _AccountSignInDialogState extends State<AccountSignInDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final AppTokens tokens = context.tokens;
-    final TextTheme textTheme = Theme.of(context).textTheme;
     final Uri? address = _address;
     final SyncServerHealth? health = _health;
-    final bool needsHttpConsent =
-        address != null && needsInsecureHttpConsent(address);
-    final bool showRegistration =
-        health?.allowRegistration == true && widget.account == null;
+    final bool blockedRegister =
+        _register &&
+        health?.requireEmailVerification == true &&
+        health?.emailEnabled != true;
     final String submitLabel = _submitting
         ? '连接中…'
         : (widget.account != null ? '重新登录' : (_register ? '注册并同步' : '连接并同步'));
@@ -159,77 +177,63 @@ class _AccountSignInDialogState extends State<AccountSignInDialog> {
             key: const ValueKey<String>('account_sync_continue'),
             label: submitLabel,
             isPrimary: true,
-            onTap: health == null || _busy ? null : () => unawaited(_submit()),
+            onTap: health == null || _busy || blockedRegister
+                ? null
+                : () => unawaited(_submit()),
           ),
         ],
         children: <Widget>[
-          TextFormField(
-            key: const ValueKey<String>('account_sync_server'),
-            controller: _server,
-            enabled: !_busy,
+          AccountServerFields(
+            serverController: _server,
+            busy: _busy,
+            checking: _checking,
             readOnly: widget.account != null,
-            decoration: const InputDecoration(
-              labelText: '服务器地址',
-              hintText: 'https://plan.example.com 或 http://127.0.0.1:8080',
-            ),
-            keyboardType: TextInputType.url,
-            textInputAction: TextInputAction.go,
-            autocorrect: false,
-            enableSuggestions: false,
-            onChanged: (_) => setState(() {
+            needsHttpConsent:
+                address != null && needsInsecureHttpConsent(address),
+            allowInsecureHttp: _allowInsecureHttp,
+            health: health,
+            notice: _notice,
+            error: _error,
+            onServerChanged: () => setState(() {
               _health = null;
               _error = null;
-              _register = false;
-              _allowInsecureHttp = false;
+              _register = _allowInsecureHttp = false;
             }),
-            onFieldSubmitted: (_) => unawaited(_check()),
+            onAllowHttpChanged: (bool next) => setState(() {
+              _allowInsecureHttp = next;
+              _health = null;
+              _error = null;
+            }),
+            onCheck: () => unawaited(_check()),
           ),
-          if (needsHttpConsent)
-            InsecureHttpConsentBox(
-              accepted: _allowInsecureHttp,
-              enabled: !_busy && widget.account == null,
-              onChanged: (bool next) => setState(() {
-                _allowInsecureHttp = next;
-                _health = null;
-                _error = null;
-              }),
-            ),
-          Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: tokens.space3,
-            runSpacing: tokens.space1,
-            children: <Widget>[
-              LinearSurfaceButton(
-                key: const ValueKey<String>('account_sync_check_server'),
-                label: _checking ? '检测中…' : '检测服务器',
-                onTap: _busy ? null : () => unawaited(_check()),
-              ),
-              if (health != null)
-                Text(
-                  health.allowRegistration ? '连接正常 · 已开放注册' : '连接正常 · 注册关闭',
-                  style: textTheme.labelSmall?.copyWith(
-                    color: tokens.semanticDone,
-                  ),
-                ),
-            ],
-          ),
-          if (_error != null)
-            Text(
-              _error!,
-              style: textTheme.bodySmall?.copyWith(
-                color: tokens.semanticOverdue,
-              ),
-            ),
           AccountCredentialsFields(
             usernameController: _username,
             passwordController: _password,
+            emailController: _email,
+            emailCodeController: _emailCode,
             busy: _busy,
             readOnlyUsername: widget.account != null,
-            showRegistration: showRegistration,
+            showRegistration:
+                health?.allowRegistration == true && widget.account == null,
             requiresEmail: health?.requireEmailVerification == true,
+            emailEnabled: health?.emailEnabled == true,
             register: _register,
-            onRegisterChanged: (bool next) => setState(() => _register = next),
+            onRegisterChanged: (bool next) => setState(() {
+              _register = next;
+              _error = null;
+            }),
+            onSendRegisterCode: (String email) => widget.controller
+                .sendEmailCode(
+                  server: address!,
+                  email: email,
+                  purpose: 'register',
+                  allowInsecureHttp: _allowInsecureHttp,
+                ),
+            onError: (String? msg) => setState(() => _error = msg),
             onSubmit: () => unawaited(_submit()),
+            onForgotPassword: health?.emailEnabled == true && address != null
+                ? () => unawaited(_openForgotPassword())
+                : null,
           ),
           if (widget.account == null &&
               widget.offlineTaskCount > 0 &&

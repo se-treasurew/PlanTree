@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PlanTree 管理后台</title>
+  <link rel="stylesheet" href="/admin/assets/style.css">
+</head>
+<body>
+  <div id="unconfigured-view" class="center-wrap hidden">
+    <div class="card narrow">
+      <h1>PlanTree 管理后台未启用</h1>
+      <p class="muted">当前实例尚未初始化管理员账号。为防止公网抢注，请在宿主机配置环境变量 <code>ADMIN_PASSWORD</code> 并重启服务，或执行：</p>
+      <pre>printf '你的强密码' | docker compose exec -T plantree plantree-server set-admin admin</pre>
+    </div>
+  </div>
+
+  <div id="login-view" class="center-wrap hidden">
+    <div class="card narrow">
+      <div class="brand-row">
+        <span class="brand-dot"></span>
+        <h1>PlanTree 管理后台</h1>
+      </div>
+      <p class="muted">请使用管理员凭据登录。</p>
+      <form id="login-form" class="stack">
+        <label class="field">
+          <span>管理员账号</span>
+          <input id="login-username" type="text" value="admin" autocomplete="username" required>
+        </label>
+        <label class="field">
+          <span>密码</span>
+          <div class="pw-wrap">
+            <input id="login-password" type="password" autocomplete="current-password" required>
+            <button type="button" class="pw-toggle" data-target="login-password" aria-label="显示或隐藏密码">显示</button>
+          </div>
+        </label>
+        <div id="login-error" class="alert error hidden"></div>
+        <button type="submit" class="btn primary">登录</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="app-view" class="shell hidden">
+    <aside class="sidebar">
+      <div class="brand-row">
+        <span class="brand-dot"></span>
+        <strong>PlanTree</strong>
+      </div>
+      <nav class="nav">
+        <button type="button" class="nav-btn active" data-tab="dashboard">总览</button>
+        <button type="button" class="nav-btn" data-tab="users">用户管理</button>
+        <button type="button" class="nav-btn" data-tab="mail">邮件与注册</button>
+        <button type="button" class="nav-btn" data-tab="system">系统与安全</button>
+      </nav>
+      <div class="sidebar-footer">
+        <div id="admin-name" class="muted small"></div>
+        <button type="button" id="logout-btn" class="btn">退出登录</button>
+      </div>
+    </aside>
+
+    <main class="content">
+      <div id="toast" class="toast hidden"></div>
+
+      <section id="tab-dashboard" class="tab-panel">
+        <div class="header-row">
+          <h2>服务总览</h2>
+          <div class="actions">
+            <button type="button" id="refresh-dashboard-btn" class="btn">刷新</button>
+            <button type="button" id="prune-btn" class="btn">清理过期记录</button>
+          </div>
+        </div>
+        <div class="stats-grid" id="stats-grid"></div>
+        <div class="card">
+          <h3>实例信息</h3>
+          <dl class="meta-grid" id="meta-grid"></dl>
+        </div>
+      </section>
+
+      <section id="tab-users" class="tab-panel hidden">
+        <div class="header-row">
+          <h2>用户管理</h2>
+          <div class="actions">
+            <input id="user-search" type="search" placeholder="搜索用户名或邮箱…">
+            <button type="button" id="open-create-user-btn" class="btn primary">新建用户</button>
+          </div>
+        </div>
+        <div class="card table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>用户名</th>
+                <th>绑定邮箱</th>
+                <th>状态</th>
+                <th>在线设备</th>
+                <th>存活任务</th>
+                <th>创建时间</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="users-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="tab-mail" class="tab-panel hidden">
+        <div class="header-row">
+          <h2>邮件与注册设置</h2>
+        </div>
+        <form id="settings-form" class="card stack">
+          <h3>注册策略</h3>
+          <label class="check-row">
+            <input id="set-allow-reg" type="checkbox">
+            <span>开放客户端自助注册</span>
+          </label>
+          <label class="check-row">
+            <input id="set-require-email" type="checkbox">
+            <span>注册时强制校验邮箱验证码（推荐在配置完 SMTP 后开启）</span>
+          </label>
+          <label class="field">
+            <span>站点名称（用于邮件标题）</span>
+            <input id="set-site-name" type="text" maxlength="64" placeholder="PlanTree">
+          </label>
+
+          <hr>
+          <h3>标准 SMTP 邮件服务器</h3>
+          <p class="muted small">常用端口：QQ / 163 / 阿里云邮件推荐 <code>465</code>（隐式 TLS）；Gmail / Outlook / Resend 推荐 <code>587</code>（STARTTLS）。SMTP 密码使用 AES-256-GCM 加密存储。</p>
+          <div class="grid-2">
+            <label class="field">
+              <span>SMTP 主机</span>
+              <input id="smtp-host" type="text" placeholder="smtp.qq.com">
+            </label>
+            <label class="field">
+              <span>端口</span>
+              <input id="smtp-port" type="number" min="1" max="65535" placeholder="465">
+            </label>
+            <label class="field">
+              <span>加密方式</span>
+              <select id="smtp-tls">
+                <option value="implicit_tls">SSL / 隐式 TLS（465）</option>
+                <option value="starttls">STARTTLS（587）</option>
+                <option value="none">无加密（仅本地测试）</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>SMTP 用户名</span>
+              <input id="smtp-user" type="text" autocomplete="off" placeholder="usually same as sender email">
+            </label>
+            <label class="field">
+              <span>SMTP 密码 / 授权码 <em id="smtp-pw-badge" class="badge hidden">已保存</em></span>
+              <div class="pw-wrap">
+                <input id="smtp-pass" type="password" autocomplete="new-password" placeholder="留空则保持已保存密码不变">
+                <button type="button" class="pw-toggle" data-target="smtp-pass">显示</button>
+              </div>
+            </label>
+            <label class="field">
+              <span>发件人邮箱</span>
+              <input id="smtp-from" type="email" placeholder="no-reply@example.com">
+            </label>
+            <label class="field">
+              <span>发件人显示名称</span>
+              <input id="smtp-from-name" type="text" placeholder="PlanTree">
+            </label>
+          </div>
+          <div class="actions">
+            <button type="submit" class="btn primary">保存设置</button>
+          </div>
+        </form>
+
+        <div class="card stack">
+          <h3>测试 SMTP 发信</h3>
+          <div class="inline-form">
+            <input id="test-email-to" type="email" placeholder="输入测试收件邮箱…">
+            <button type="button" id="send-test-email-btn" class="btn">发送测试邮件</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="tab-system" class="tab-panel hidden">
+        <div class="header-row">
+          <h2>系统与安全</h2>
+        </div>
+        <div class="card stack">
+          <h3>数据库一致性热备</h3>
+          <p class="muted small">使用 SQLite <code>VACUUM INTO</code> 生成完整一致性快照并直接下载。</p>
+          <div class="actions">
+            <button type="button" id="download-backup-btn" class="btn primary">生成并下载 SQLite 备份</button>
+          </div>
+        </div>
+        <form id="admin-pw-form" class="card stack">
+          <h3>修改管理员密码</h3>
+          <label class="field">
+            <span>当前管理员密码</span>
+            <div class="pw-wrap">
+              <input id="admin-cur-pw" type="password" required>
+              <button type="button" class="pw-toggle" data-target="admin-cur-pw">显示</button>
+            </div>
+          </label>
+          <label class="field">
+            <span>新密码（至少 8 位，字母/数字/符号三选二）</span>
+            <div class="pw-wrap">
+              <input id="admin-new-pw" type="password" required>
+              <button type="button" class="pw-toggle" data-target="admin-new-pw">显示</button>
+            </div>
+          </label>
+          <label class="field">
+            <span>确认新密码</span>
+            <div class="pw-wrap">
+              <input id="admin-confirm-pw" type="password" required>
+              <button type="button" class="pw-toggle" data-target="admin-confirm-pw">显示</button>
+            </div>
+          </label>
+          <div class="actions">
+            <button type="submit" class="btn danger">修改密码并退出登录</button>
+          </div>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="modal-dialog" class="modal">
+    <div class="modal-head">
+      <h3 id="modal-title"></h3>
+      <button type="button" id="modal-close" class="btn small-btn">关闭</button>
+    </div>
+    <div id="modal-body" class="stack"></div>
+  </dialog>
+
+  <script type="module" src="/admin/assets/app.js"></script>
+</body>
+</html>

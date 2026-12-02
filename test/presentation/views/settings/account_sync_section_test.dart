@@ -207,6 +207,126 @@ void main() {
     },
   );
 
+  testWidgets(
+    'supports password visibility toggle, email registration, bind email, and change password logout',
+    (tester) async {
+      final _Controller controller = _Controller()
+        ..allowRegistration = true
+        ..requireEmailVerification = true
+        ..emailEnabled = true;
+      addTearDown(controller.dispose);
+      await _open(tester, controller);
+
+      await tester.tap(find.text('连接服务器'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('检测服务器'));
+      await tester.pumpAndSettle();
+
+      // Password field starts obscured and toggles cleanly via eye button.
+      final Finder pwInput = find.descendant(
+        of: find.byKey(const ValueKey<String>('account_sync_password')),
+        matching: find.byType(EditableText),
+      );
+      expect(tester.widget<EditableText>(pwInput).obscureText, isTrue);
+      await tester.tap(
+        find.byKey(const ValueKey<String>('account_sync_password_toggle')),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<EditableText>(pwInput).obscureText, isFalse);
+
+      // Register with email verification code.
+      await tester.tap(find.text('注册账号'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('account_sync_username')),
+        'new_planner',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('account_sync_email')),
+        'new@example.com',
+      );
+      await tester.tap(
+        find.byKey(const ValueKey<String>('account_sync_send_code')),
+      );
+      await tester.pumpAndSettle();
+      expect(controller.sentPurposes, <String>['register']);
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('account_sync_email_code')),
+        '123456',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('account_sync_password')),
+        'Plan2026',
+      );
+      await tester.tap(find.text('注册并同步'));
+      await tester.pumpAndSettle();
+      expect(controller.registeredEmail, 'new@example.com');
+      expect(controller.registeredCode, '123456');
+      expect(find.text('在线模式 · new_planner'), findsOneWidget);
+
+      // Change password signs out this device and shows re-login guidance.
+      await tester.tap(
+        find.byKey(const ValueKey<String>('account_sync_change_password')),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('change_pw_current')),
+        'Plan2026',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('change_pw_next')),
+        'NextPass99',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('change_pw_confirm')),
+        'NextPass99',
+      );
+      await tester.tap(find.byKey(const ValueKey<String>('change_pw_submit')));
+      await tester.pumpAndSettle();
+      expect(controller.passwordChanges, 1);
+      expect(find.text('离线模式'), findsOneWidget);
+      expect(find.textContaining('密码已修改，所有设备均已退出登录'), findsOneWidget);
+    },
+  );
+
+  testWidgets('legacy account without email can bind email from settings', (
+    tester,
+  ) async {
+    final _Controller controller = _Controller()..setOnline();
+    addTearDown(controller.dispose);
+    await _open(tester, controller);
+
+    expect(find.textContaining('未绑定邮箱'), findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey<String>('account_sync_bind_email')),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('account_sync_email')),
+      'legacy@example.com',
+    );
+    await tester.tap(
+      find.byKey(const ValueKey<String>('account_sync_send_code')),
+    );
+    await tester.pumpAndSettle();
+    expect(controller.sentBindEmails, <String>['legacy@example.com']);
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('account_sync_email_code')),
+      '654321',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('bind_email_password')),
+      'Plan2026',
+    );
+    await tester.tap(find.byKey(const ValueKey<String>('bind_email_submit')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('邮箱：legacy@example.com'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('account_sync_bind_email')),
+      findsNothing,
+    );
+  });
+
   testWidgets('NavRailBar shows offline/online sync entry and opens settings', (
     tester,
   ) async {
@@ -275,16 +395,23 @@ class _Controller implements AccountSyncController {
   final StreamController<AccountSyncState> _changes =
       StreamController<AccountSyncState>.broadcast();
   final List<SyncConflictItem> copies = <SyncConflictItem>[];
+  final List<String> sentPurposes = <String>[];
+  final List<String> sentBindEmails = <String>[];
   Uri server = Uri.parse('https://sync.example.invalid');
   String? rememberedUsername;
   bool rememberedAllowHttp = false;
   bool allowRegistration = false;
+  bool requireEmailVerification = false;
+  bool emailEnabled = false;
   bool registered = false;
   bool checkedAllowHttp = false;
   bool connectedAllowHttp = false;
+  String? registeredEmail;
+  String? registeredCode;
   int offlineTasks = 0;
   int checks = 0;
   int disconnections = 0;
+  int passwordChanges = 0;
   String? restored;
   Object? connectError;
   OfflineImportChoice? connectChoice;
@@ -318,9 +445,64 @@ class _Controller implements AccountSyncController {
       serverVersion: '2',
       epoch: 'epoch',
       allowRegistration: allowRegistration,
-      requireEmailVerification: false,
+      requireEmailVerification: requireEmailVerification,
+      emailEnabled: emailEnabled,
     );
   }
+
+  @override
+  Future<void> sendEmailCode({
+    required Uri server,
+    required String email,
+    required String purpose,
+    bool allowInsecureHttp = false,
+  }) async {
+    sentPurposes.add(purpose);
+  }
+
+  @override
+  Future<void> sendBindEmailCode(String email) async {
+    sentBindEmails.add(email);
+  }
+
+  @override
+  Future<void> bindEmail({
+    required String email,
+    required String code,
+    required String currentPassword,
+  }) async {
+    final SyncAccount current = state.account!;
+    state = AccountSyncState(
+      account: SyncAccount(
+        server: current.server,
+        userId: current.userId,
+        username: current.username,
+        email: email,
+        allowInsecureHttp: current.allowInsecureHttp,
+      ),
+      sync: state.sync,
+    );
+    _changes.add(state);
+  }
+
+  @override
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    passwordChanges++;
+    state = const AccountSyncState();
+    _changes.add(state);
+  }
+
+  @override
+  Future<void> resetPasswordByEmail({
+    required Uri server,
+    required String email,
+    required String code,
+    required String newPassword,
+    bool allowInsecureHttp = false,
+  }) async {}
 
   @override
   Future<void> connect({
@@ -330,12 +512,21 @@ class _Controller implements AccountSyncController {
     required bool register,
     required OfflineImportChoice importChoice,
     bool allowInsecureHttp = false,
+    String? email,
+    String? emailCode,
   }) async {
     registered = register;
+    registeredEmail = email;
+    registeredCode = emailCode;
     connectChoice = importChoice;
     connectedAllowHttp = allowInsecureHttp;
     if (connectError case final Object error) throw error;
-    setOnline(serverOverride: server, allowHttp: allowInsecureHttp);
+    setOnline(
+      serverOverride: server,
+      usernameOverride: username,
+      emailOverride: email,
+      allowHttp: allowInsecureHttp,
+    );
   }
 
   @override
@@ -358,12 +549,19 @@ class _Controller implements AccountSyncController {
     copies.removeWhere((SyncConflictItem item) => item.id == id);
   }
 
-  void setOnline({int pending = 0, Uri? serverOverride, bool allowHttp = false}) {
+  void setOnline({
+    int pending = 0,
+    Uri? serverOverride,
+    String usernameOverride = 'planner',
+    String? emailOverride,
+    bool allowHttp = false,
+  }) {
     state = AccountSyncState(
       account: SyncAccount(
         server: serverOverride ?? server,
         userId: 'user',
-        username: 'planner',
+        username: usernameOverride,
+        email: emailOverride,
         allowInsecureHttp: allowHttp,
       ),
       sync: SyncStatus(

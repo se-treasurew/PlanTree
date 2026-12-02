@@ -52,6 +52,16 @@ func TestConfigurationRejectsUnsafeValues(t *testing.T) {
 	if _, err := (Config{DataDir: t.TempDir()}).LoadSecret(); err == nil {
 		t.Error("short environment signing key accepted")
 	}
+	t.Setenv("TLS_CERT_FILE", "")
+	t.Setenv("TRUSTED_PROXY_CIDRS", "127.0.0.1/32,172.16.0.0/12")
+	cfg, err := Load()
+	if err != nil || len(cfg.TrustedProxyCIDRs) != 2 {
+		t.Fatalf("expected 2 trusted proxy CIDRs, got %v, err=%v", cfg.TrustedProxyCIDRs, err)
+	}
+	t.Setenv("TRUSTED_PROXY_CIDRS", "not-an-ip")
+	if _, err := Load(); err == nil {
+		t.Error("invalid TRUSTED_PROXY_CIDRS accepted")
+	}
 }
 
 func keyEnv(t *testing.T, value string) {

@@ -10,15 +10,23 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/se-treasurew/PlanTree/server/internal/mail"
 )
 
 type Config struct {
-	ListenAddress     string
-	DataDir           string
-	AllowRegistration bool
-	InsecureHTTP      bool
-	TLSCertFile       string
-	TLSKeyFile        string
+	ListenAddress            string
+	DataDir                  string
+	AllowRegistration        bool
+	RequireEmailVerification bool
+	InsecureHTTP             bool
+	TLSCertFile              string
+	TLSKeyFile               string
+	TrustedProxyCIDRs        []*net.IPNet
+	AdminUsername            string
+	AdminPassword            string
+	SiteName                 string
+	SMTP                     mail.Config
 }
 
 func Load() (Config, error) {
@@ -31,6 +39,10 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	requireEmail, err := boolean("REQUIRE_EMAIL_VERIFICATION")
+	if err != nil {
+		return Config{}, err
+	}
 	insecureHTTP, err := boolean("PLANTREE_INSECURE_HTTP")
 	if err != nil {
 		return Config{}, err
@@ -39,14 +51,86 @@ func Load() (Config, error) {
 	if (cert == "") != (key == "") {
 		return Config{}, errors.New("TLS_CERT_FILE and TLS_KEY_FILE must be set together")
 	}
+	trustedProxies, err := parseCIDRs(os.Getenv("TRUSTED_PROXY_CIDRS"))
+	if err != nil {
+		return Config{}, err
+	}
+	smtpCfg, err := loadSMTP()
+	if err != nil {
+		return Config{}, err
+	}
 	return Config{
-		ListenAddress:     net.JoinHostPort(valueOr("BIND_HOST", "127.0.0.1"), port),
-		DataDir:           valueOr("DATA_DIR", "data"),
-		AllowRegistration: allowRegistration,
-		InsecureHTTP:      insecureHTTP,
-		TLSCertFile:       cert,
-		TLSKeyFile:        key,
+		ListenAddress:            net.JoinHostPort(valueOr("BIND_HOST", "127.0.0.1"), port),
+		DataDir:                  valueOr("DATA_DIR", "data"),
+		AllowRegistration:        allowRegistration,
+		RequireEmailVerification: requireEmail,
+		InsecureHTTP:             insecureHTTP,
+		TLSCertFile:              cert,
+		TLSKeyFile:               key,
+		TrustedProxyCIDRs:        trustedProxies,
+		AdminUsername:            valueOr("ADMIN_USERNAME", "admin"),
+		AdminPassword:            os.Getenv("ADMIN_PASSWORD"),
+		SiteName:                 valueOr("SITE_NAME", "PlanTree"),
+		SMTP:                     smtpCfg,
 	}, nil
+}
+
+func loadSMTP() (mail.Config, error) {
+	rawPort := strings.TrimSpace(os.Getenv("SMTP_PORT"))
+	port := 0
+	if rawPort != "" {
+		parsed, err := strconv.Atoi(rawPort)
+		if err != nil || parsed < 1 || parsed > 65535 {
+			return mail.Config{}, errors.New("SMTP_PORT must be between 1 and 65535")
+		}
+		port = parsed
+	}
+	cfg := mail.Config{
+		Host:        strings.TrimSpace(os.Getenv("SMTP_HOST")),
+		Port:        port,
+		Username:    strings.TrimSpace(os.Getenv("SMTP_USERNAME")),
+		Password:    os.Getenv("SMTP_PASSWORD"),
+		FromAddress: strings.TrimSpace(os.Getenv("SMTP_FROM")),
+		FromName:    strings.TrimSpace(os.Getenv("SMTP_FROM_NAME")),
+		TLSMode:     strings.TrimSpace(os.Getenv("SMTP_TLS_MODE")),
+	}
+	if err := cfg.Validate(); err != nil {
+		return mail.Config{}, err
+	}
+	return cfg.Normalized(), nil
+}
+
+func parseCIDRs(raw string) ([]*net.IPNet, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil, nil
+	}
+	var out []*net.IPNet
+	for _, entry := range strings.Split(trimmed, ",") {
+		token := strings.TrimSpace(entry)
+		if token == "" {
+			continue
+		}
+		if !strings.Contains(token, "/") {
+			ip := net.ParseIP(token)
+			if ip == nil {
+				return nil, fmt.Errorf("invalid TRUSTED_PROXY_CIDRS entry %q", token)
+			}
+			bits := 128
+			if ip.To4() != nil {
+				ip = ip.To4()
+				bits = 32
+			}
+			out = append(out, &net.IPNet{IP: ip, Mask: net.CIDRMask(bits, bits)})
+			continue
+		}
+		_, network, err := net.ParseCIDR(token)
+		if err != nil {
+			return nil, fmt.Errorf("invalid TRUSTED_PROXY_CIDRS entry %q: %w", token, err)
+		}
+		out = append(out, network)
+	}
+	return out, nil
 }
 
 func (config Config) LoadSecret() ([]byte, error) {

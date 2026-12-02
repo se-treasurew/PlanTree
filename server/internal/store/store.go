@@ -130,6 +130,36 @@ func (store *Store) RotateEpoch(ctx context.Context) (string, error) {
 	return epoch.String(), nil
 }
 
+type Stats struct {
+	TotalTasks       int64 `json:"total_tasks"`
+	LiveTasks        int64 `json:"live_tasks"`
+	TotalCommits     int64 `json:"total_commits"`
+	ProcessedBatches int64 `json:"processed_batches"`
+}
+
+func (store *Store) Stats(ctx context.Context) (Stats, error) {
+	var s Stats
+	err := store.db.QueryRowContext(ctx, `
+SELECT
+  (SELECT count(*) FROM tasks),
+  (SELECT count(*) FROM tasks WHERE deleted_at IS NULL),
+  (SELECT count(*) FROM sync_commits),
+  (SELECT count(*) FROM processed_sync_batches)
+`).Scan(&s.TotalTasks, &s.LiveTasks, &s.TotalCommits, &s.ProcessedBatches)
+	return s, err
+}
+
+func (store *Store) PruneExpired(ctx context.Context, now time.Time) (int64, error) {
+	cutoff := now.UTC().Add(-30 * 24 * time.Hour).UnixMilli()
+	res, err := store.db.ExecContext(ctx, `
+DELETE FROM processed_sync_batches WHERE created_at < ?
+`, cutoff)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
 func readEpoch(row *sql.Row) (string, error) {
 	var epoch string
 	err := row.Scan(&epoch)

@@ -10,6 +10,8 @@ import '../../../domain/repositories/account_sync_controller.dart';
 import '../../../domain/services/sync_engine.dart';
 import '../../providers/account_sync_providers.dart';
 import '../../widgets/linear_surface_button.dart';
+import 'account_bind_email_dialog.dart';
+import 'account_change_password_dialog.dart';
 import 'account_conflicts_dialog.dart';
 import 'account_mode_dialogs.dart';
 import 'account_sign_in_dialog.dart';
@@ -28,12 +30,14 @@ class AccountSyncSection extends ConsumerStatefulWidget {
 class _AccountSyncSectionState extends ConsumerState<AccountSyncSection> {
   bool _running = false;
   String? _error;
+  String? _notice;
 
   Future<void> _run(Future<void> Function() action) async {
     if (_running) return;
     setState(() {
       _running = true;
       _error = null;
+      _notice = null;
     });
     try {
       await action();
@@ -57,7 +61,7 @@ class _AccountSyncSectionState extends ConsumerState<AccountSyncSection> {
       }
     }
     if (!mounted) return;
-    await showDialog<bool>(
+    final bool? ok = await showDialog<bool>(
       context: context,
       builder: (_) => AccountSignInDialog(
         controller: controller,
@@ -65,6 +69,33 @@ class _AccountSyncSectionState extends ConsumerState<AccountSyncSection> {
         offlineTaskCount: offlineCount,
       ),
     );
+    if (ok == true && mounted) setState(() => _notice = null);
+  }
+
+  Future<void> _changePassword(AccountSyncController controller) async {
+    final bool? ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => AccountChangePasswordDialog(controller: controller),
+    );
+    if (ok == true && mounted) {
+      setState(() {
+        _error = null;
+        _notice = '密码已修改，所有设备均已退出登录，请使用新密码重新登录。';
+      });
+    }
+  }
+
+  Future<void> _bindEmail(AccountSyncController controller) async {
+    final bool? ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => AccountBindEmailDialog(controller: controller),
+    );
+    if (ok == true && mounted) {
+      setState(() {
+        _error = null;
+        _notice = '邮箱已绑定，之后可使用用户名或邮箱登录。';
+      });
+    }
   }
 
   Future<void> _signOut(AccountSyncController controller) async {
@@ -109,9 +140,7 @@ class _AccountSyncSectionState extends ConsumerState<AccountSyncSection> {
         SettingsActionRow(
           label: online ? '在线模式 · ${account.username}' : '离线模式',
           description: online
-              ? (needsInsecureHttpConsent(account.server)
-                    ? '${account.server}（明文 HTTP）'
-                    : account.server.toString())
+              ? accountSummaryDescription(account)
               : '数据仅保存在本机，无需服务器即可使用。输入服务器地址可切换为在线同步。',
           trailing: Wrap(
             spacing: tokens.space2,
@@ -128,11 +157,27 @@ class _AccountSyncSectionState extends ConsumerState<AccountSyncSection> {
                 if (state.sync.phase == SyncPhase.needsAttention)
                   LinearSurfaceButton(
                     label: '重新登录',
+                    isPrimary: true,
                     onTap: busy
                         ? null
                         : () =>
                               unawaited(_signIn(controller, account: account)),
                   ),
+                if (account.email == null || account.email!.isEmpty)
+                  LinearSurfaceButton(
+                    key: const ValueKey<String>('account_sync_bind_email'),
+                    label: '绑定邮箱',
+                    onTap: busy
+                        ? null
+                        : () => unawaited(_bindEmail(controller)),
+                  ),
+                LinearSurfaceButton(
+                  key: const ValueKey<String>('account_sync_change_password'),
+                  label: '修改密码',
+                  onTap: busy
+                      ? null
+                      : () => unawaited(_changePassword(controller)),
+                ),
                 LinearSurfaceButton(
                   label: '切回离线',
                   onTap: busy ? null : () => unawaited(_signOut(controller)),
@@ -140,15 +185,17 @@ class _AccountSyncSectionState extends ConsumerState<AccountSyncSection> {
               ],
             ],
           ),
-          footer: busy || _error != null
+          footer: busy || _error != null || _notice != null
               ? Semantics(
                   liveRegion: true,
                   child: Text(
-                    _error ?? '正在处理账号操作…',
+                    _error ?? _notice ?? '正在处理账号操作…',
                     style: textTheme.bodySmall?.copyWith(
-                      color: _error == null
-                          ? tokens.textSecondary
-                          : tokens.semanticOverdue,
+                      color: _error != null
+                          ? tokens.semanticOverdue
+                          : (_notice != null
+                                ? tokens.semanticDone
+                                : tokens.textSecondary),
                     ),
                   ),
                 )
@@ -156,7 +203,7 @@ class _AccountSyncSectionState extends ConsumerState<AccountSyncSection> {
         ),
         if (online)
           SettingsActionRow(
-            label: _statusLabel(state.sync),
+            label: accountSyncPhaseLabel(state.sync),
             description: state.sync.pending == 0
                 ? null
                 : '待上传 ${state.sync.pending} 条',
@@ -197,11 +244,3 @@ class _AccountSyncSectionState extends ConsumerState<AccountSyncSection> {
     );
   }
 }
-
-String _statusLabel(SyncStatus sync) => switch (sync.phase) {
-  SyncPhase.offline => '连接中断，修改已本地保存',
-  SyncPhase.pending => '等待同步',
-  SyncPhase.syncing => '正在同步',
-  SyncPhase.synced => '已同步',
-  SyncPhase.needsAttention => '同步需要处理',
-};

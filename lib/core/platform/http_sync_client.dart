@@ -69,6 +69,82 @@ class HttpSyncClient implements SyncRemote {
         capabilities,
         'require_email_verification',
       ),
+      emailEnabled: capabilities['email_enabled'] == true,
+    );
+  }
+
+  Future<void> sendEmailCode({
+    required String email,
+    required String purpose,
+  }) async {
+    await _transport.requestObject(
+      'POST',
+      'auth/email-code',
+      payload: <String, Object?>{'email': email, 'purpose': purpose},
+    );
+  }
+
+  Future<void> resetPasswordByEmail({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) async {
+    await _transport.requestObject(
+      'POST',
+      'auth/reset-password',
+      payload: <String, Object?>{
+        'email': email,
+        'code': code,
+        'new_password': newPassword,
+      },
+    );
+  }
+
+  Future<void> sendBindEmailCode(String email) async {
+    await _withAccess(
+      (String token) => _transport.requestObject(
+        'POST',
+        'auth/bind-email/code',
+        accessToken: token,
+        payload: <String, Object?>{'email': email},
+      ),
+    );
+  }
+
+  Future<SyncUser> bindEmail({
+    required String email,
+    required String code,
+    required String currentPassword,
+  }) async {
+    final SyncJson body = await _withAccess(
+      (String token) => _transport.requestObject(
+        'POST',
+        'auth/bind-email',
+        accessToken: token,
+        payload: <String, Object?>{
+          'email': email,
+          'code': code,
+          'current_password': currentPassword,
+        },
+      ),
+    );
+    return _decodeUser(body);
+  }
+
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    await _withAccess(
+      (String token) => _transport.requestObject(
+        'POST',
+        'auth/change-password',
+        accessToken: token,
+        payload: <String, Object?>{
+          'current_password': currentPassword,
+          'new_password': newPassword,
+        },
+      ),
     );
   }
 
@@ -77,22 +153,42 @@ class HttpSyncClient implements SyncRemote {
     required String password,
     required String deviceId,
     required String deviceName,
-  }) => _signIn('login', username, password, deviceId, deviceName);
+  }) => _signIn(
+    'login',
+    username: username,
+    identifier: username,
+    password: password,
+    deviceId: deviceId,
+    deviceName: deviceName,
+  );
 
   Future<SyncSession> register({
     required String username,
     required String password,
     required String deviceId,
     required String deviceName,
-  }) => _signIn('register', username, password, deviceId, deviceName);
+    String? email,
+    String? emailCode,
+  }) => _signIn(
+    'register',
+    username: username,
+    email: email,
+    emailCode: emailCode,
+    password: password,
+    deviceId: deviceId,
+    deviceName: deviceName,
+  );
 
   Future<SyncSession> _signIn(
-    String endpoint,
-    String username,
-    String password,
-    String deviceId,
-    String deviceName,
-  ) async {
+    String endpoint, {
+    required String username,
+    String? identifier,
+    String? email,
+    String? emailCode,
+    required String password,
+    required String deviceId,
+    required String deviceName,
+  }) async {
     _checkGeneration(_sessionGeneration);
     if (_enteringAccount ||
         _leavingAccount ||
@@ -108,6 +204,11 @@ class HttpSyncClient implements SyncRemote {
         'auth/$endpoint',
         payload: <String, Object?>{
           'username': username,
+          if (identifier != null && identifier.isNotEmpty)
+            'identifier': identifier,
+          if (email != null && email.isNotEmpty) 'email': email,
+          if (emailCode != null && emailCode.isNotEmpty)
+            'email_code': emailCode,
           'password': password,
           'device_id': deviceId,
           'device_name': deviceName,

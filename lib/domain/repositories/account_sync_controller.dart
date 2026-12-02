@@ -52,6 +52,34 @@ abstract interface class AccountSyncController {
     bool allowInsecureHttp = false,
   });
 
+  Future<void> sendEmailCode({
+    required Uri server,
+    required String email,
+    required String purpose,
+    bool allowInsecureHttp = false,
+  });
+
+  Future<void> sendBindEmailCode(String email);
+
+  Future<void> bindEmail({
+    required String email,
+    required String code,
+    required String currentPassword,
+  });
+
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  });
+
+  Future<void> resetPasswordByEmail({
+    required Uri server,
+    required String email,
+    required String code,
+    required String newPassword,
+    bool allowInsecureHttp = false,
+  });
+
   Future<void> connect({
     required Uri server,
     required String username,
@@ -59,6 +87,8 @@ abstract interface class AccountSyncController {
     required bool register,
     required OfflineImportChoice importChoice,
     bool allowInsecureHttp = false,
+    String? email,
+    String? emailCode,
   });
 
   Future<void> disconnect();
