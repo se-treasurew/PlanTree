@@ -16,7 +16,7 @@ concurrency:
 jobs:
   android:
     name: Android preview APK
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -28,7 +28,21 @@ jobs:
           channel: stable
           cache: true
       - run: flutter config --jdk-dir "$JAVA_HOME_17_X64"
-      - run: sdkmanager 'platforms;android-36' 'ndk;28.2.13676358' 'cmake;3.22.1'
+      - name: Ensure pinned Android SDK components
+        run: |
+          sdk="${ANDROID_HOME:?Android SDK location is required}"
+          packages=()
+          test -s "$sdk/platforms/android-36/android.jar" || packages+=('platforms;android-36')
+          test -s "$sdk/ndk/28.2.13676358/source.properties" || packages+=('ndk;28.2.13676358')
+          test -x "$sdk/cmake/3.22.1/bin/cmake" || packages+=('cmake;3.22.1')
+          if (( ${#packages[@]} )); then
+            manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+            if [[ ! -x "$manager" ]]; then
+              manager="$(printf '%s\n' "$sdk"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -n 1)"
+            fi
+            test -x "$manager"
+            "$manager" --sdk_root="$sdk" --install "${packages[@]}"
+          fi
       - run: flutter pub get --enforce-lockfile
       - name: Verify Android native plugin registration
         run: test -s android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java
