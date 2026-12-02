@@ -6,18 +6,19 @@ import '../../../core/platform/startup_launch_service.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/app_settings.dart';
 import '../../../domain/models/granularity.dart';
+import '../../providers/account_sync_providers.dart';
 import '../../providers/repository_providers.dart';
 import '../../providers/shell_navigation_provider.dart';
 import '../../providers/workspace_providers.dart';
 import '../../widgets/desktop_status_panel.dart';
 import '../../widgets/linear_surface_button.dart';
 import '../../widgets/task_action_dialogs.dart';
+import 'account_sync_section.dart';
 import 'settings_section_card.dart';
 import 'settings_threshold_row.dart';
 import 'settings_update_section.dart';
 
-/// Application settings workspace structured into four cohesive Linear cards:
-/// 1) 视图与日历  2) 桌面与后台  3) 本地备份与恢复  4) 关于与更新.
+/// Settings for the calendar, active account, desktop, backup, and updates.
 class SettingsView extends ConsumerStatefulWidget {
   const SettingsView({super.key});
 
@@ -28,11 +29,11 @@ class SettingsView extends ConsumerStatefulWidget {
 class _SettingsViewState extends ConsumerState<SettingsView> {
   static const List<({Granularity g, String label, String desc})> _viewOptions =
       <({Granularity g, String label, String desc})>[
-    (g: Granularity.day, label: '日视图', desc: '左侧上层参考、中间清单与近期逾期'),
-    (g: Granularity.week, label: '周视图', desc: '本周目标与周一至周日 7 列日历看板'),
-    (g: Granularity.month, label: '月视图', desc: '本月目标与经典 7 列月历网格'),
-    (g: Granularity.year, label: '年视图', desc: '年度目标与 4×3 十二个月卡片'),
-  ];
+        (g: Granularity.day, label: '日视图', desc: '左侧上层参考、中间清单与近期逾期'),
+        (g: Granularity.week, label: '周视图', desc: '本周目标与周一至周日 7 列日历看板'),
+        (g: Granularity.month, label: '月视图', desc: '本月目标与经典 7 列月历网格'),
+        (g: Granularity.year, label: '年视图', desc: '年度目标与 4×3 十二个月卡片'),
+      ];
 
   bool _backupBusy = false;
 
@@ -41,7 +42,11 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
       await op();
     } catch (error) {
       if (mounted) {
-        showTaskActionFeedback(context, describeActionError(error), isError: true);
+        showTaskActionFeedback(
+          context,
+          describeActionError(error),
+          isError: true,
+        );
       }
     }
   }
@@ -59,7 +64,11 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
       }
     } catch (error) {
       if (mounted) {
-        showTaskActionFeedback(context, describeActionError(error), isError: true);
+        showTaskActionFeedback(
+          context,
+          describeActionError(error),
+          isError: true,
+        );
       }
     } finally {
       if (mounted) setState(() => _backupBusy = false);
@@ -72,12 +81,15 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
     final TextTheme textTheme = Theme.of(context).textTheme;
     final AppSettings settings =
         ref.watch(appSettingsStreamProvider).value ?? AppSettings.defaults;
-    final DesktopLifecycleService lifecycle =
-        ref.watch(desktopLifecycleServiceProvider);
-    final StartupLaunchService startupService =
-        ref.watch(startupLaunchServiceProvider);
-    final SettingsActionsController controller =
-        ref.read(settingsActionsProvider);
+    final DesktopLifecycleService lifecycle = ref.watch(
+      desktopLifecycleServiceProvider,
+    );
+    final StartupLaunchService startupService = ref.watch(
+      startupLaunchServiceProvider,
+    );
+    final SettingsActionsController controller = ref.read(
+      settingsActionsProvider,
+    );
 
     return ColoredBox(
       color: tokens.bgCanvas,
@@ -114,19 +126,27 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
                       _buildViewsGroup(settings, controller),
+                      if (ref.watch(accountSyncControllerProvider) !=
+                          null) ...<Widget>[
+                        SizedBox(height: tokens.space6),
+                        AccountSyncSection(
+                          exportBackup: () async =>
+                              !(await controller.exportJsonBackup()).cancelled,
+                        ),
+                      ],
                       SizedBox(height: tokens.space6),
                       DesktopStatusPanel(
                         lifecycle: lifecycle,
                         windowCloseBehavior: settings.windowCloseBehavior,
                         onWindowCloseBehaviorChanged:
                             (WindowCloseBehavior next) => _runSettingOp(
-                          () => controller.setWindowCloseBehavior(next),
-                        ),
+                              () => controller.setWindowCloseBehavior(next),
+                            ),
                         desktopNoteEnabled: settings.desktopNoteEnabled,
                         onDesktopNoteEnabledChanged: (bool next) =>
                             _runSettingOp(
-                          () => controller.setDesktopNoteEnabled(next),
-                        ),
+                              () => controller.setDesktopNoteEnabled(next),
+                            ),
                         launchAtStartupEnabled: settings.launchAtStartupEnabled,
                         launchAtStartupSupported: startupService.isSupported,
                         onLaunchAtStartupChanged: (bool next) => _runSettingOp(
@@ -161,15 +181,17 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
             label: item.label,
             description: item.desc,
             value: settings.isGranularityVisible(item.g),
-            disabled: settings.isGranularityVisible(item.g) &&
+            disabled:
+                settings.isGranularityVisible(item.g) &&
                 !settings.canDisableView(item.g),
             disabledHint: '至少保留一个时间尺度视图开启',
-            onChanged: (settings.isGranularityVisible(item.g) &&
+            onChanged:
+                (settings.isGranularityVisible(item.g) &&
                     !settings.canDisableView(item.g))
                 ? null
                 : (bool next) => _runSettingOp(
-                      () => controller.setViewEnabled(item.g, next),
-                    ),
+                    () => controller.setViewEnabled(item.g, next),
+                  ),
           ),
         SettingsToggleRow(
           key: const ValueKey<String>('setting_toggle_day_timeline'),
@@ -223,9 +245,9 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
                 onTap: _backupBusy
                     ? null
                     : () => _runBackupOp(
-                          controller.exportJsonBackup,
-                          (int count) => '已导出 JSON 备份（共 $count 条记录）',
-                        ),
+                        controller.exportJsonBackup,
+                        (int count) => '已导出 JSON 备份（共 $count 条记录）',
+                      ),
               ),
               LinearSurfaceButton(
                 key: const ValueKey<String>('settings_restore_json_button'),
@@ -234,9 +256,9 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
                 onTap: _backupBusy
                     ? null
                     : () => _runBackupOp(
-                          controller.restoreJsonBackup,
-                          (int count) => '已从 JSON 备份恢复 $count 条记录',
-                        ),
+                        controller.restoreJsonBackup,
+                        (int count) => '已从 JSON 备份恢复 $count 条记录',
+                      ),
               ),
             ],
           ),

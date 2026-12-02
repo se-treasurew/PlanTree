@@ -229,8 +229,13 @@ class CloudSyncEngine implements SyncEngine {
     _pollTimer?.cancel();
     _debounceTimer?.cancel();
     _eventReconnect?.cancel();
+    final Future<void>? eventShutdown = _events?.cancel();
     _remote.dispose();
-    await _events?.cancel();
+    try {
+      await eventShutdown;
+    } on SyncRemoteException {
+      // Closing the socket is expected to interrupt the event stream.
+    }
     await _writes?.cancel();
     await _running;
     await _status.close();

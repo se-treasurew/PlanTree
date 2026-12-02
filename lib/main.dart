@@ -18,6 +18,7 @@ import 'core/platform/noop_desktop_lifecycle_service.dart';
 import 'core/platform/notification_service.dart';
 import 'core/platform/reminder_polling_runner.dart';
 import 'core/platform/startup_launch_service.dart';
+import 'core/platform/sync_profile_store.dart';
 import 'core/platform/windows_app_update_gateway.dart';
 import 'core/platform/windows_desktop_lifecycle_service.dart';
 import 'core/platform/windows_desktop_note_service.dart';
@@ -26,12 +27,14 @@ import 'core/platform/windows_startup_launch_service.dart';
 import 'data/local/app_database.dart';
 import 'data/repositories/local_settings_repository.dart';
 import 'data/repositories/local_task_repository.dart';
+import 'data/sync/account_session_manager.dart';
 import 'domain/models/app_settings.dart';
 import 'domain/models/app_update_models.dart';
 import 'domain/repositories/settings_repository.dart';
 import 'domain/repositories/task_repository.dart';
 import 'domain/services/day_pane_layout_service.dart';
 import 'presentation/desktop_note/desktop_note_app.dart';
+import 'presentation/providers/account_sync_providers.dart';
 import 'presentation/providers/app_update_provider.dart';
 import 'presentation/providers/day_view_providers.dart';
 import 'presentation/providers/repository_providers.dart';
@@ -57,6 +60,11 @@ Future<void> main(List<String> args) async {
   final SettingsRepository settingsRepository = LocalSettingsRepository(
     database,
   );
+  final AccountWorkspace offline = AccountWorkspace(
+    database,
+    taskRepository,
+    settingsRepository,
+  );
 
   // Pre-warm Drift's background isolate and SQLite connection concurrently
   // with initial Flutter setup so first-frame data resolves faster.
@@ -71,13 +79,6 @@ Future<void> main(List<String> args) async {
   final StartupLaunchService startupLaunchService = _createStartupLaunchService(
     environment,
   );
-  final NotificationService notificationService = _createNotificationService(
-    environment,
-  );
-  final ReminderPollingRunner reminderPollingRunner = ReminderPollingRunner(
-    taskRepository: taskRepository,
-    notificationService: notificationService,
-  );
 
   if (lifecycleService is WindowsDesktopLifecycleService &&
       desktopNoteService is WindowsDesktopNoteService) {
@@ -91,15 +92,14 @@ Future<void> main(List<String> args) async {
           file: environment.sandboxPreferenceFile('day_pane_layout.json'),
         )
       : InMemoryDayPaneLayoutStore();
-  final DayPaneLayoutPrefs initialDayPaneLayout =
-      await dayPaneLayoutStore.load();
+  DayPaneLayoutPrefs initialDayPaneLayout = await dayPaneLayoutStore.load();
 
   final AppUpdatePrefsStore appUpdatePrefsStore = Platform.isWindows
       ? FileAppUpdatePrefsStore(
           file: environment.sandboxPreferenceFile('update_prefs.json'),
         )
       : InMemoryAppUpdatePrefsStore();
-  final AppUpdatePrefs initialUpdatePrefs = environment.isSandbox
+  AppUpdatePrefs initialUpdatePrefs = environment.isSandbox
       ? const AppUpdatePrefs(autoCheckEnabled: false)
       : await appUpdatePrefsStore.load();
   final AppUpdateGateway appUpdateGateway =
@@ -107,89 +107,167 @@ Future<void> main(List<String> args) async {
       ? WindowsAppUpdateGateway()
       : const NoopAppUpdateGateway();
 
-  final ProviderContainer container = ProviderContainer(
-    overrides: [
-      desktopLifecycleServiceProvider.overrideWithValue(lifecycleService),
-      startupLaunchServiceProvider.overrideWithValue(startupLaunchService),
-      taskRepositoryProvider.overrideWithValue(taskRepository),
-      settingsRepositoryProvider.overrideWithValue(settingsRepository),
-      dayPaneLayoutStoreProvider.overrideWithValue(dayPaneLayoutStore),
-      dayPaneLayoutInitialPrefsProvider
-          .overrideWithValue(initialDayPaneLayout),
-      appUpdatePrefsStoreProvider.overrideWithValue(appUpdatePrefsStore),
-      appUpdatePrefsInitialProvider.overrideWithValue(initialUpdatePrefs),
-      appUpdateGatewayProvider.overrideWithValue(appUpdateGateway),
-    ],
-  );
-
-  final DesktopNoteCoordinator desktopNoteCoordinator = DesktopNoteCoordinator(
-    taskRepository: taskRepository,
-    settingsRepository: settingsRepository,
-    noteService: desktopNoteService,
-    boundsStore: boundsStore,
-    lifecycleService: lifecycleService,
-    onOpenDayViewInMainPanel: (DateTime? targetDate) {
-      if (targetDate != null) {
-        container.read(selectedDateProvider.notifier).selectDate(targetDate);
-      } else {
-        container.read(selectedDateProvider.notifier).goToToday();
-      }
-      final AppSettings current =
-          container.read(appSettingsStreamProvider).value ??
-              AppSettings.defaults;
-      final AppSection target = AppSection.resolveForSettings(
-        AppSection.day,
-        current,
-      );
-      container.read(shellNavigationProvider.notifier).select(target);
-    },
-  );
-
+  final ValueNotifier<_WorkspaceRuntime?> runtime = ValueNotifier(null);
+  AccountSessionManager? accounts;
   bool isExiting = false;
+  bool backgroundStarted = false;
+
+  _WorkspaceRuntime bind(
+    AccountWorkspace workspace, {
+    required bool showSettings,
+  }) {
+    final ProviderContainer container = ProviderContainer(
+      overrides: [
+        desktopLifecycleServiceProvider.overrideWithValue(lifecycleService),
+        startupLaunchServiceProvider.overrideWithValue(startupLaunchService),
+        taskRepositoryProvider.overrideWithValue(workspace.tasks),
+        settingsRepositoryProvider.overrideWithValue(workspace.settings),
+        accountSyncControllerProvider.overrideWithValue(accounts),
+        dayPaneLayoutStoreProvider.overrideWithValue(dayPaneLayoutStore),
+        dayPaneLayoutInitialPrefsProvider.overrideWithValue(
+          initialDayPaneLayout,
+        ),
+        appUpdatePrefsStoreProvider.overrideWithValue(appUpdatePrefsStore),
+        appUpdatePrefsInitialProvider.overrideWithValue(initialUpdatePrefs),
+        appUpdateGatewayProvider.overrideWithValue(appUpdateGateway),
+      ],
+    );
+    if (showSettings) {
+      container
+          .read(shellNavigationProvider.notifier)
+          .select(AppSection.settings);
+    }
+    final NotificationService notifications = _createNotificationService(
+      environment,
+    );
+    final DesktopNoteCoordinator note = DesktopNoteCoordinator(
+      taskRepository: workspace.tasks,
+      settingsRepository: workspace.settings,
+      noteService: desktopNoteService,
+      boundsStore: boundsStore,
+      lifecycleService: lifecycleService,
+      onOpenDayViewInMainPanel: (DateTime? targetDate) {
+        if (targetDate != null) {
+          container.read(selectedDateProvider.notifier).selectDate(targetDate);
+        } else {
+          container.read(selectedDateProvider.notifier).goToToday();
+        }
+        final AppSettings current =
+            container.read(appSettingsStreamProvider).value ??
+            AppSettings.defaults;
+        container
+            .read(shellNavigationProvider.notifier)
+            .select(AppSection.resolveForSettings(AppSection.day, current));
+      },
+    );
+    return _WorkspaceRuntime(
+      container,
+      note,
+      notifications,
+      ReminderPollingRunner(
+        taskRepository: workspace.tasks,
+        notificationService: notifications,
+      ),
+    );
+  }
+
+  void startBackground(_WorkspaceRuntime active, {required bool silent}) {
+    if (isExiting || !identical(runtime.value, active)) return;
+    active.start(silent: silent, lifecycle: lifecycleService);
+  }
+
+  Future<void> changeWorkspace(AccountWorkspace workspace) async {
+    if (isExiting) throw StateError('应用正在退出');
+    initialDayPaneLayout = await dayPaneLayoutStore.load();
+    if (!environment.isSandbox) {
+      initialUpdatePrefs = await appUpdatePrefsStore.load();
+    }
+    final _WorkspaceRuntime next = bind(workspace, showSettings: true);
+    final _WorkspaceRuntime? previous = runtime.value;
+    await previous?.stop();
+    await desktopNoteService.hide();
+    if (isExiting) {
+      next.container.dispose();
+      throw StateError('应用正在退出');
+    }
+    runtime.value = null;
+    // Let the old close-handler widget unregister before mounting the new one.
+    await WidgetsBinding.instance.endOfFrame;
+    previous?.container.dispose();
+    if (isExiting) {
+      next.container.dispose();
+      throw StateError('应用正在退出');
+    }
+    runtime.value = next;
+    if (backgroundStarted) startBackground(next, silent: true);
+  }
+
+  AccountWorkspace initial = offline;
+  try {
+    final SyncProfileStore store = await SyncProfileStore.forEnvironment(
+      environment,
+    );
+    accounts = AccountSessionManager(
+      environment: environment,
+      store: store,
+      offline: offline,
+      onWorkspace: changeWorkspace,
+    );
+    initial = await accounts.initialize();
+  } on Object {
+    // A damaged optional profile cannot prevent access to the local planner.
+    await accounts?.close();
+    accounts = null;
+  }
+  runtime.value = bind(initial, showSettings: false);
 
   await lifecycleService.initialize(
     startMinimized: startMinimized,
     onSystemResume: () {
-      unawaited(reminderPollingRunner.triggerResumeScan());
-      unawaited(desktopNoteCoordinator.checkDateRollover());
+      final _WorkspaceRuntime? active = runtime.value;
+      if (active == null) return;
+      unawaited(active.reminders.triggerResumeScan());
+      unawaited(active.note.checkDateRollover());
+      unawaited(accounts?.syncNow());
     },
     onToggleDesktopNote: () =>
-        unawaited(desktopNoteCoordinator.toggleNoteEnabled()),
+        unawaited(runtime.value?.note.toggleNoteEnabled()),
     onBeforeExit: () async {
       isExiting = true;
-      await desktopNoteCoordinator.dispose();
-      await reminderPollingRunner.dispose();
+      final _WorkspaceRuntime? active = runtime.value;
+      await active?.stop();
       // Cancel all Riverpod StreamProvider subscriptions (including streams
       // automatically paused by Riverpod 3 when switching away from Day View)
       // before closing Drift so StreamQueryStore.close() completes immediately
       // instead of hanging until timeout.
-      container.dispose();
+      active?.container.dispose();
+      await accounts?.close();
       await database.close();
     },
   );
 
   runApp(
-    UncontrolledProviderScope(
-      container: container,
-      child: const PlanTreeApp(),
+    ValueListenableBuilder<_WorkspaceRuntime?>(
+      valueListenable: runtime,
+      builder:
+          (BuildContext context, _WorkspaceRuntime? active, Widget? child) {
+            if (active == null) return const SizedBox.shrink();
+            return UncontrolledProviderScope(
+              key: ObjectKey(active),
+              container: active.container,
+              child: const PlanTreeApp(),
+            );
+          },
     ),
   );
 
   void launchBackgroundServices() {
-    if (isExiting) {
-      return;
-    }
-    unawaited(desktopNoteCoordinator.start(silentStartup: startMinimized));
-    unawaited(
-      _startBackgroundServices(
-        settingsRepository: settingsRepository,
-        startupLaunchService: startupLaunchService,
-        notificationService: notificationService,
-        reminderPollingRunner: reminderPollingRunner,
-        lifecycleService: lifecycleService,
-        shouldAbort: () => isExiting,
-      ),
-    );
+    final _WorkspaceRuntime? active = runtime.value;
+    if (isExiting || active == null) return;
+    backgroundStarted = true;
+    startBackground(active, silent: startMinimized);
+    unawaited(_syncStartupSettings(settingsRepository, startupLaunchService));
+    accounts?.start();
   }
 
   // On `--minimized` launches, start desktop note & reminder polling right away
@@ -200,62 +278,37 @@ Future<void> main(List<String> args) async {
     launchBackgroundServices();
   } else {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      Timer(const Duration(milliseconds: 120), () {
-        if (!isExiting) {
-          unawaited(desktopNoteCoordinator.start(silentStartup: false));
-        }
-      });
       Timer(const Duration(milliseconds: 300), () {
         if (!isExiting) {
           unawaited(appUpdateGateway.cleanupStaleTempFiles());
-          unawaited(
-            _startBackgroundServices(
-              settingsRepository: settingsRepository,
-              startupLaunchService: startupLaunchService,
-              notificationService: notificationService,
-              reminderPollingRunner: reminderPollingRunner,
-              lifecycleService: lifecycleService,
-              shouldAbort: () => isExiting,
-            ),
-          );
+          launchBackgroundServices();
         }
       });
     });
   }
 }
 
-Future<void> _startBackgroundServices({
-  required SettingsRepository settingsRepository,
-  required StartupLaunchService startupLaunchService,
-  required NotificationService notificationService,
-  required ReminderPollingRunner reminderPollingRunner,
-  required DesktopLifecycleService lifecycleService,
-  required bool Function() shouldAbort,
-}) async {
-  if (shouldAbort()) {
-    return;
-  }
+Future<void> _syncStartupSettings(
+  SettingsRepository settingsRepository,
+  StartupLaunchService startupLaunchService,
+) async {
   try {
     final AppSettings initialSettings = await settingsRepository.getSettings();
-    if (shouldAbort()) {
-      return;
-    }
     await startupLaunchService.initialize();
-    if (shouldAbort()) {
-      return;
-    }
     await startupLaunchService.syncIfEnabled(
       persistedEnabled: initialSettings.launchAtStartupEnabled,
     );
   } catch (_) {
     // Non-fatal: startup sync can be retried from Settings.
   }
+}
 
-  if (shouldAbort()) {
-    return;
-  }
+Future<void> _startReminders(
+  _WorkspaceRuntime active,
+  DesktopLifecycleService lifecycleService,
+) async {
   try {
-    await notificationService.initialize(
+    await active.notifications.initialize(
       onNotificationClicked: () =>
           unawaited(lifecycleService.showAndFocusWindow()),
     );
@@ -263,10 +316,47 @@ Future<void> _startBackgroundServices({
     // Non-fatal: ReminderPollingRunner retries initialization on later scans.
   }
 
-  if (shouldAbort()) {
-    return;
+  await active.reminders.start();
+}
+
+class _WorkspaceRuntime {
+  _WorkspaceRuntime(
+    this.container,
+    this.note,
+    this.notifications,
+    this.reminders,
+  );
+
+  final ProviderContainer container;
+  final DesktopNoteCoordinator note;
+  final NotificationService notifications;
+  final ReminderPollingRunner reminders;
+  Future<void>? _noteOpening;
+  Future<void>? _remindersOpening;
+
+  void start({
+    required bool silent,
+    required DesktopLifecycleService lifecycle,
+  }) {
+    unawaited(
+      _noteOpening ??= note
+          .start(silentStartup: silent)
+          .catchError((Object _) {}),
+    );
+    unawaited(
+      _remindersOpening ??= _startReminders(
+        this,
+        lifecycle,
+      ).catchError((Object _) {}),
+    );
   }
-  await reminderPollingRunner.start();
+
+  Future<void> stop() async {
+    await _noteOpening;
+    await _remindersOpening;
+    await note.dispose();
+    await reminders.dispose();
+  }
 }
 
 DesktopLifecycleService _createLifecycleService() {

@@ -1,0 +1,155 @@
+import 'dart:io';
+
+import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:plantree/core/config/app_env.dart';
+import 'package:plantree/core/platform/sync_profile_store.dart';
+import 'package:plantree/data/local/app_database.dart';
+import 'package:plantree/data/repositories/local_settings_repository.dart';
+import 'package:plantree/data/repositories/local_task_repository.dart';
+import 'package:plantree/data/sync/account_session_manager.dart';
+import 'package:plantree/domain/models/app_settings.dart';
+import 'package:plantree/domain/models/granularity.dart';
+import 'package:plantree/domain/repositories/account_sync_controller.dart';
+import 'package:plantree/domain/repositories/task_repository.dart';
+import 'package:uuid/uuid.dart';
+
+void main() {
+  final String? testServer = Platform.environment['PLANTREE_TEST_SERVER'];
+  test(
+    'workspace switching keeps task data and device preferences scoped',
+    () async {
+      final Uri server = Uri.parse(testServer!);
+      final bool previousWarning =
+          driftRuntimeOptions.dontWarnAboutMultipleDatabases;
+      driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+      addTearDown(() {
+        driftRuntimeOptions.dontWarnAboutMultipleDatabases = previousWarning;
+      });
+      final Directory temp = await Directory.systemTemp.createTemp(
+        'pt_switch_',
+      );
+      addTearDown(() => temp.delete(recursive: true));
+      File file(String name) =>
+          File('${temp.path}${Platform.pathSeparator}$name');
+      AppDatabase open(String name) =>
+          AppDatabase(NativeDatabase(file('$name.sqlite')));
+      final AppEnvironment environment = AppEnvironment.resolve(
+        isReleaseBuild: false,
+      );
+      final AppDatabase deviceDb = open(environment.databaseName);
+      final AccountWorkspace offline = AccountWorkspace(
+        deviceDb,
+        LocalTaskRepository(deviceDb),
+        LocalSettingsRepository(deviceDb),
+      );
+      addTearDown(deviceDb.close);
+      final List<Map<String, dynamic>> backups = <Map<String, dynamic>>[];
+      final SyncProfileStore store = SyncProfileStore(
+        metadata: file('profile.json'),
+        environment: environment,
+        vault: _Vault(),
+      );
+      AccountWorkspace current = offline;
+      final AccountSessionManager manager = AccountSessionManager(
+        environment: environment,
+        store: store,
+        offline: offline,
+        openDatabase: open,
+        writeImportBackup: (Map<String, dynamic> data) async =>
+            backups.add(data),
+        onWorkspace: (AccountWorkspace next) async => current = next,
+      );
+      addTearDown(manager.close);
+      expect(await manager.initialize(), same(offline));
+      await offline.tasks.createTask(
+        const CreateTaskInput(
+          title: 'Offline source',
+          granularity: Granularity.day,
+          periodKey: '2026-12-02',
+        ),
+      );
+      await offline.settings.setWindowCloseBehavior(WindowCloseBehavior.exit);
+
+      const Uuid uuid = Uuid();
+      String username() =>
+          'it_${uuid.v4().replaceAll('-', '').substring(0, 20)}';
+      final String userA = username();
+      final String userB = username();
+      final String password = 'integration-test-${uuid.v4()}';
+      await manager.connect(
+        server: server,
+        username: userA,
+        password: password,
+        register: true,
+        importChoice: OfflineImportChoice.merge,
+      );
+      final String idA = manager.state.account!.userId;
+      expect(await current.tasks.getAllLive(), hasLength(1));
+      expect(backups, hasLength(1));
+      await current.tasks.createTask(
+        const CreateTaskInput(
+          title: 'Account A only',
+          granularity: Granularity.day,
+          periodKey: '2026-12-02',
+        ),
+      );
+      await manager.syncNow();
+
+      await manager.connect(
+        server: server,
+        username: userB,
+        password: password,
+        register: true,
+        importChoice: OfflineImportChoice.accountOnly,
+      );
+      expect(manager.state.account!.userId, isNot(idA));
+      expect(await current.tasks.getAllLive(), isEmpty);
+      expect(
+        (await current.settings.getSettings()).windowCloseBehavior,
+        WindowCloseBehavior.exit,
+      );
+      await current.settings.setWindowCloseBehavior(
+        WindowCloseBehavior.hideToTray,
+      );
+      expect(
+        (await offline.settings.getSettings()).windowCloseBehavior,
+        WindowCloseBehavior.hideToTray,
+      );
+
+      await manager.disconnect();
+      expect(current, same(offline));
+      expect(manager.state.account, isNull);
+      expect(await current.tasks.getAllLive(), hasLength(1));
+
+      await manager.connect(
+        server: server,
+        username: userA,
+        password: password,
+        register: false,
+        importChoice: OfflineImportChoice.merge,
+      );
+      expect(manager.state.account!.userId, idA);
+      expect(await current.tasks.getAllLive(), hasLength(2));
+      expect(backups, hasLength(1));
+    },
+    skip: testServer == null ? 'Requires a disposable Go sync server.' : false,
+  );
+}
+
+class _Vault implements SyncCredentialVault {
+  final Map<String, String> _tokens = <String, String>{};
+
+  @override
+  Future<String?> read(String key) async => _tokens[key];
+
+  @override
+  Future<void> write(String key, String? token) async {
+    if (token == null) {
+      _tokens.remove(key);
+    } else {
+      _tokens[key] = token;
+    }
+  }
+}

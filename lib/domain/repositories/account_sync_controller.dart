@@ -1,0 +1,61 @@
+import '../models/sync_profile.dart';
+import '../models/sync_session.dart';
+import '../services/sync_engine.dart';
+
+enum OfflineImportChoice { accountOnly, merge }
+
+class AccountSyncState {
+  const AccountSyncState({
+    this.account,
+    this.sync = const SyncStatus(phase: SyncPhase.offline),
+    this.changing = false,
+  });
+
+  final SyncAccount? account;
+  final SyncStatus sync;
+  final bool changing;
+}
+
+class SyncConflictItem {
+  const SyncConflictItem({
+    required this.id,
+    required this.taskId,
+    required this.field,
+    required this.localValue,
+    required this.remoteValue,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String? taskId;
+  final String field;
+  final String? localValue;
+  final String? remoteValue;
+  final int createdAt;
+}
+
+abstract interface class AccountSyncController {
+  AccountSyncState get state;
+
+  Stream<AccountSyncState> get changes;
+
+  Uri? get defaultServer;
+
+  Future<SyncServerHealth> checkServer(Uri server);
+
+  Future<void> connect({
+    required Uri server,
+    required String username,
+    required String password,
+    required bool register,
+    required OfflineImportChoice importChoice,
+  });
+
+  Future<void> disconnect();
+
+  Future<void> syncNow();
+
+  Future<List<SyncConflictItem>> conflicts();
+
+  Future<void> resolveConflict(String id, {required bool restore});
+}

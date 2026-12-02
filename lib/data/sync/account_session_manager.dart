@@ -1,0 +1,424 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:path_provider/path_provider.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../core/config/app_env.dart';
+import '../../core/platform/http_sync_client.dart';
+import '../../core/platform/sync_profile_store.dart';
+import '../../domain/models/sync_profile.dart';
+import '../../domain/repositories/account_sync_controller.dart';
+import '../../domain/repositories/settings_repository.dart';
+import '../../domain/repositories/sync_backend.dart';
+import '../../domain/repositories/task_repository.dart';
+import '../../domain/services/sync_engine.dart';
+import '../local/app_database.dart';
+import '../repositories/account_settings_repository.dart';
+import '../repositories/local_settings_repository.dart';
+import '../repositories/local_task_repository.dart';
+import 'cloud_sync_engine.dart';
+import 'local_sync_backend.dart';
+import 'sync_account_actions.dart';
+
+class AccountWorkspace {
+  AccountWorkspace(this.database, this.tasks, this.settings, {this.backend});
+
+  final AppDatabase database;
+  final TaskRepository tasks;
+  final SettingsRepository settings;
+  final DriftSyncBackend? backend;
+}
+
+/// Owns the active account transport. The workspace callback atomically changes
+/// which repository set the UI and platform consumers read.
+class AccountSessionManager implements AccountSyncController {
+  AccountSessionManager({
+    required this.environment,
+    required this.store,
+    required this.offline,
+    required this.onWorkspace,
+    AppDatabase Function(String name)? openDatabase,
+    this._writeImportBackup,
+  }) : _openDatabase = openDatabase ?? _openDefaultDatabase;
+
+  final AppEnvironment environment;
+  final SyncProfileStore store;
+  final AccountWorkspace offline;
+  final Future<void> Function(AccountWorkspace) onWorkspace;
+  final AppDatabase Function(String name) _openDatabase;
+  final Future<void> Function(Map<String, dynamic>)? _writeImportBackup;
+  final StreamController<AccountSyncState> _changes =
+      StreamController.broadcast();
+  late SyncProfile _profile;
+  AccountWorkspace? _online;
+  CloudSyncEngine? _engine;
+  StreamSubscription<SyncStatus>? _statusSubscription;
+  Future<void>? _operation;
+  SyncStatus _status = const SyncStatus(phase: SyncPhase.offline);
+  bool _closed = false;
+
+  @override
+  AccountSyncState get state => AccountSyncState(
+    account: _profile.activeAccount,
+    sync: _status,
+    changing: _operation != null,
+  );
+
+  @override
+  Stream<AccountSyncState> get changes => _changes.stream;
+
+  @override
+  Uri? get defaultServer {
+    const String configured = String.fromEnvironment('PLANTREE_SERVER_URL');
+    return _profile.lastServer ??
+        (configured.isEmpty ? null : Uri.tryParse(configured));
+  }
+
+  Future<AccountWorkspace> initialize() async {
+    _profile = await store.loadOrCreate();
+    final SyncAccount? account = _profile.activeAccount;
+    if (account == null) return offline;
+    final AccountWorkspace online = await _open(account);
+    _online = online;
+    final HttpSyncClient client = await _resumeClient(account);
+    _attach(online, client, start: false);
+    return online;
+  }
+
+  void start() => _engine?.start();
+
+  @override
+  Future<SyncServerHealth> checkServer(Uri server) async {
+    final HttpSyncClient client = _client(server);
+    try {
+      return await client.health();
+    } finally {
+      client.dispose();
+    }
+  }
+
+  @override
+  Future<void> connect({
+    required Uri server,
+    required String username,
+    required String password,
+    required bool register,
+    required OfflineImportChoice importChoice,
+  }) => _serialize(() async {
+    final Uri canonical = HttpSyncClient.normalizeServerUri(
+      server,
+      allowInsecureLocal: environment.isSandbox,
+    );
+    final SyncAccount? oldAccount = _profile.activeAccount;
+    final AccountWorkspace? oldWorkspace = _online;
+    // Do not let an earlier session persist a rotated credential while login
+    // is issuing a new one for the same account and device.
+    await _stopSync();
+    SyncAccount? binding;
+    String? token;
+    AccountWorkspace? candidate;
+    bool installed = false;
+    final HttpSyncClient client = _client(
+      canonical,
+      onRefresh: (String? value) async {
+        final SyncAccount? account = binding;
+        if (account == null) {
+          token = value;
+        } else {
+          await store.writeRefresh(account, value);
+        }
+      },
+    );
+    try {
+      final SyncSession session =
+          await (register ? client.register : client.login)(
+            username: username,
+            password: password,
+            deviceId: _profile.deviceId,
+            deviceName: Platform.isAndroid
+                ? 'PlanTree Android'
+                : 'PlanTree Windows',
+          );
+      final SyncAccount account = SyncAccount(
+        server: client.serverUri,
+        userId: session.user.id,
+        username: session.user.username,
+      );
+      final bool replacing =
+          oldAccount?.server != account.server ||
+          oldAccount?.userId != account.userId;
+      candidate = replacing ? await _open(account) : oldWorkspace!;
+      if (importChoice == OfflineImportChoice.merge) {
+        await _pullImportBaseline(candidate.backend!, client);
+        final Map<String, dynamic> snapshot = await offline.tasks
+            .exportBackupPayload();
+        await SyncAccountActions(candidate.database).importOfflineBackup(
+          snapshot,
+          beforeImport: () =>
+              (_writeImportBackup ?? _saveOfflineBackup)(snapshot),
+        );
+      }
+      await store.writeRefresh(account, token);
+      binding = account;
+      token = null;
+      final SyncProfile next = SyncProfile(
+        deviceId: _profile.deviceId,
+        activeAccount: account,
+        lastServer: account.server,
+      );
+      await store.save(next);
+      if (replacing) {
+        try {
+          await onWorkspace(candidate);
+        } catch (_) {
+          await store.save(_profile);
+          rethrow;
+        }
+      }
+      _profile = next;
+      _online = candidate;
+      _attach(candidate, client);
+      installed = true;
+      if (replacing && oldWorkspace != null) {
+        await oldWorkspace.database.close();
+      }
+    } finally {
+      if (!installed) {
+        client.dispose();
+        if (candidate != null && !identical(candidate, oldWorkspace)) {
+          await candidate.database.close();
+        }
+        if (oldWorkspace != null && oldAccount != null && !_closed) {
+          _attach(oldWorkspace, await _resumeClient(oldAccount));
+        }
+      }
+    }
+  });
+
+  @override
+  Future<void> disconnect() => _serialize(() async {
+    final SyncAccount? account = _profile.activeAccount;
+    final AccountWorkspace? online = _online;
+    if (account == null || online == null) return;
+    final String? token = await store.readRefresh(account);
+    await _stopSync();
+    try {
+      final SyncProfile next = SyncProfile(
+        deviceId: _profile.deviceId,
+        lastServer: account.server,
+      );
+      await store.save(next);
+      try {
+        await onWorkspace(offline);
+      } catch (_) {
+        await store.save(_profile);
+        rethrow;
+      }
+      _profile = next;
+      _online = null;
+      _status = const SyncStatus(phase: SyncPhase.offline);
+      await store.writeRefresh(account, null);
+      if (token != null) unawaited(_revokeOfflineSession(account, token));
+    } finally {
+      if (_online == null) {
+        await online.database.close();
+      } else if (!_closed) {
+        _attach(online, await _resumeClient(account));
+      }
+    }
+  });
+
+  Future<void> _revokeOfflineSession(SyncAccount account, String token) async {
+    final HttpSyncClient client = _client(
+      account.server,
+      token: token,
+      expectedUser: account.userId,
+      timeout: const Duration(seconds: 6),
+    );
+    try {
+      await client.logout();
+    } on SyncRemoteException {
+      // Local disconnect completes immediately. The server can also revoke the
+      // device when it is next used or let the bounded session expire.
+    } finally {
+      client.dispose();
+    }
+  }
+
+  @override
+  Future<void> syncNow() async => _engine?.synchronize();
+
+  @override
+  Future<List<SyncConflictItem>> conflicts() async {
+    final AccountWorkspace? online = _online;
+    return online == null
+        ? <SyncConflictItem>[]
+        : SyncAccountActions(online.database).conflicts();
+  }
+
+  @override
+  Future<void> resolveConflict(String id, {required bool restore}) async {
+    final AccountWorkspace? online = _online;
+    if (online == null || _operation != null) return;
+    await SyncAccountActions(online.database)
+        .resolveConflict(id, restore: restore);
+    _emit();
+  }
+
+  Future<void> _pullImportBaseline(
+    DriftSyncBackend backend,
+    HttpSyncClient client,
+  ) async {
+    SyncPosition position = await backend.position();
+    bool resetting = false;
+    final List<SyncJson> restored = <SyncJson>[];
+    while (true) {
+      final SyncJson page;
+      try {
+        page = await client.pull(position.epoch, position.sequence);
+      } on SyncRemoteException catch (error) {
+        if (resetting || error.code != 'sync_reset_required') rethrow;
+        resetting = true;
+        position = const SyncPosition(null, 0);
+        continue;
+      }
+      final String epoch = page['epoch']! as String;
+      final int sequence = page['next_seq']! as int;
+      final bool more = page['has_more']! as bool;
+      if (sequence < position.sequence ||
+          (more && sequence == position.sequence)) {
+        throw const FormatException('服务端返回了无效的同步游标');
+      }
+      if (resetting) {
+        restored.addAll((page['commits']! as List<Object?>).cast<SyncJson>());
+        if (!more) await backend.replaceBaseline(epoch, restored, sequence);
+      } else {
+        await backend.applyPull(page);
+      }
+      if (!more) return;
+      position = SyncPosition(epoch, sequence);
+    }
+  }
+
+  Future<AccountWorkspace> _open(SyncAccount account) async {
+    final AppDatabase database = _openDatabase(store.databaseName(account));
+    try {
+      final DriftSyncBackend backend = DriftSyncBackend(database);
+      await backend.initializeAccount(account.userId);
+      return AccountWorkspace(
+        database,
+        LocalTaskRepository(database),
+        AccountSettingsRepository(
+          offline.settings,
+          LocalSettingsRepository(database),
+        ),
+        backend: backend,
+      );
+    } catch (_) {
+      await database.close();
+      rethrow;
+    }
+  }
+
+  Future<HttpSyncClient> _resumeClient(SyncAccount account) async => _client(
+    account.server,
+    token: await store.readRefresh(account),
+    expectedUser: account.userId,
+    onRefresh: (String? value) => store.writeRefresh(account, value),
+  );
+
+  HttpSyncClient _client(
+    Uri server, {
+    String? token,
+    String? expectedUser,
+    Future<void> Function(String?)? onRefresh,
+    Duration timeout = const Duration(seconds: 15),
+  }) => HttpSyncClient(
+    serverUri: server,
+    allowInsecureLocal: environment.isSandbox,
+    initialRefreshToken: token,
+    expectedUserId: expectedUser,
+    replaceRefreshToken: onRefresh,
+    requestTimeout: timeout,
+  );
+
+  void _attach(
+    AccountWorkspace workspace,
+    HttpSyncClient client, {
+    bool start = true,
+  }) {
+    final CloudSyncEngine engine = CloudSyncEngine(
+      local: workspace.backend!,
+      remote: client,
+      deviceId: _profile.deviceId,
+    );
+    _engine = engine;
+    _status = engine.currentStatus;
+    _statusSubscription = engine.status.listen((SyncStatus status) {
+      if (!identical(_engine, engine)) return;
+      _status = status;
+      _emit();
+    });
+    if (start) engine.start();
+  }
+
+  Future<void> _stopSync() async {
+    final CloudSyncEngine? engine = _engine;
+    _engine = null;
+    await _statusSubscription?.cancel();
+    _statusSubscription = null;
+    await engine?.close();
+  }
+
+  Future<void> _serialize(Future<void> Function() action) async {
+    if (_closed || _operation != null) {
+      throw const SyncRemoteException('session_busy', '账号操作正在进行，请稍候。');
+    }
+    final Future<void> current = Future<void>.microtask(action);
+    _operation = current;
+    _emit();
+    try {
+      await current;
+    } finally {
+      _operation = null;
+      _emit();
+    }
+  }
+
+  void _emit() {
+    if (!_closed) _changes.add(state);
+  }
+
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    try {
+      await _operation;
+    } on Object {
+      // The initiating UI owns the error. Exit still disposes both databases.
+    }
+    await _stopSync();
+    await _online?.database.close();
+    unawaited(_changes.close());
+  }
+
+  Future<void> _saveOfflineBackup(Map<String, dynamic> payload) async {
+    final Directory support = await getApplicationSupportDirectory();
+    final String subdirectory = environment.isSandbox
+        ? 'imports-${environment.profile}'
+        : 'imports';
+    final Directory target = Directory(
+      '${support.path}${Platform.pathSeparator}$subdirectory',
+    );
+    await target.create(recursive: true);
+    final File file = File(
+      '${target.path}${Platform.pathSeparator}plantree_backup_${const Uuid().v7()}.json',
+    );
+    await file.writeAsString(jsonEncode(payload), flush: true);
+  }
+
+  static AppDatabase _openDefaultDatabase(String name) =>
+      AppDatabase.defaults(name: name);
+}
