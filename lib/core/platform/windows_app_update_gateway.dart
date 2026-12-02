@@ -16,12 +16,14 @@ class WindowsAppUpdateGateway implements AppUpdateGateway {
     this.updateService = const AppUpdateService(),
     String? resolvedExecutablePath,
     this.tempRootOverride,
+    this.processIdOverride,
   }) : _resolvedExecutablePath =
             resolvedExecutablePath ?? Platform.resolvedExecutable;
 
   final AppUpdateService updateService;
   final String _resolvedExecutablePath;
   final Directory? tempRootOverride;
+  final int? processIdOverride;
 
   static const int _maxRedirects = 5;
   static const String _userAgent = 'PlanTree/${AppVersion.current}';
@@ -73,8 +75,11 @@ class WindowsAppUpdateGateway implements AppUpdateGateway {
       if (response.statusCode == 404) {
         return null;
       }
-      if (response.statusCode == 403) {
-        throw const AppUpdateException('GitHub 请求次数达到上限，请稍后再试或前往发布页查看。');
+      if (response.statusCode == 403 || response.statusCode == 429) {
+        return await _fetchLatestReleaseViaWebRedirect(
+          client: client,
+          timeout: timeout,
+        );
       }
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw AppUpdateException('检查更新失败（HTTP ${response.statusCode}）。');
@@ -255,7 +260,7 @@ class WindowsAppUpdateGateway implements AppUpdateGateway {
     final String exeDir = File(exePath).parent.path;
     final String script = _buildUpdateScript(
       mode: mode,
-      oldPid: pid,
+      oldPid: processIdOverride ?? pid,
       downloadedFilePath: downloadedFilePath,
       exePath: exePath,
       exeDir: exeDir,
@@ -264,16 +269,21 @@ class WindowsAppUpdateGateway implements AppUpdateGateway {
     await scriptFile.writeAsBytes(utf8BomBytes, flush: true);
 
     await Process.start(
-      'powershell.exe',
+      'cmd.exe',
       <String>[
+        '/d',
+        '/c',
+        'powershell.exe',
         '-NoProfile',
+        '-NonInteractive',
         '-WindowStyle',
         'Hidden',
         '-ExecutionPolicy',
         'Bypass',
         '-File',
-        scriptFile.path,
+        'apply_update.ps1',
       ],
+      workingDirectory: scriptFile.parent.path,
       mode: ProcessStartMode.detached,
     );
   }
@@ -315,6 +325,55 @@ class WindowsAppUpdateGateway implements AppUpdateGateway {
     } catch (_) {
       // Non-fatal startup housekeeping.
     }
+  }
+
+  Future<AppReleaseInfo?> _fetchLatestReleaseViaWebRedirect({
+    required HttpClient client,
+    required Duration timeout,
+  }) async {
+    final Uri webUri = AppVersion.latestReleaseWebUri;
+    if (!updateService.isAllowedDownloadUrl(webUri)) {
+      throw const AppUpdateException('GitHub 请求次数达到上限，请稍后再试或前往发布页查看。');
+    }
+    final HttpClientRequest request =
+        await client.getUrl(webUri).timeout(timeout);
+    request.followRedirects = false;
+    request.headers.set(HttpHeaders.userAgentHeader, _userAgent);
+    request.headers.set(HttpHeaders.acceptHeader, 'text/html');
+    final HttpClientResponse response = await request.close().timeout(timeout);
+    final int code = response.statusCode;
+    final String? location = response.headers.value(HttpHeaders.locationHeader);
+    await response.drain<void>();
+
+    if (code == 404) {
+      return null;
+    }
+    if ((code == 301 || code == 302 || code == 303 || code == 307 || code == 308) &&
+        location != null &&
+        location.trim().isNotEmpty) {
+      final Uri resolved = webUri.resolve(location.trim());
+      if (!updateService.isAllowedDownloadUrl(resolved)) {
+        throw const AppUpdateException('检测到不受信任的重定向地址，已终止更新。');
+      }
+      final List<String> segments = resolved.pathSegments
+          .where((String segment) => segment.isNotEmpty)
+          .toList();
+      if (segments.length == 3 &&
+          segments[0].toLowerCase() == AppVersion.githubOwner.toLowerCase() &&
+          segments[1].toLowerCase() == AppVersion.githubRepo.toLowerCase() &&
+          segments[2].toLowerCase() == 'releases') {
+        return null;
+      }
+      final AppReleaseInfo? parsed = updateService.parseLatestReleaseRedirect(
+        redirectTarget: resolved,
+        githubOwner: AppVersion.githubOwner,
+        githubRepo: AppVersion.githubRepo,
+      );
+      if (parsed != null) {
+        return parsed;
+      }
+    }
+    throw const AppUpdateException('GitHub 请求次数达到上限，请稍后再试或前往发布页查看。');
   }
 
   HttpClient _createClient(Duration timeout) {
@@ -370,36 +429,56 @@ class WindowsAppUpdateGateway implements AppUpdateGateway {
     final String qArtifact = _psQuote(downloadedFilePath);
     final String qExe = _psQuote(exePath);
     final String qDir = _psQuote(exeDir);
+    final String modeLabel = mode == AppInstallMode.installed ? 'installed' : 'portable';
     final String applyBody = mode == AppInstallMode.installed
         ? '''
-\$p = Start-Process -FilePath $qArtifact -ArgumentList '/SP-','/SILENT','/SUPPRESSMSGBOXES','/CLOSEAPPLICATIONS' -Wait -PassThru
-if (\$p.ExitCode -eq 0 -and (Test-Path $qExe)) {
-  Start-Process -FilePath $qExe -WorkingDirectory $qDir
-}
-'''
-        : '''
-\$stage = Join-Path \$env:TEMP ('PlanTreeUpdateStage_' + [guid]::NewGuid().ToString('N'))
-try {
-  Expand-Archive -Path $qArtifact -DestinationPath \$stage -Force
-  \$src = Join-Path \$stage 'PlanTree'
-  if (-not (Test-Path \$src)) { \$src = \$stage }
-  Copy-Item -Path (Join-Path \$src '*') -Destination $qDir -Recurse -Force
-  if (Test-Path $qExe) {
+  \$innoLog = Join-Path \$PSScriptRoot 'inno_setup.log'
+  Write-Log 'Launching Inno Setup installer'
+  \$p = Start-Process -FilePath $qArtifact -ArgumentList '/SP-','/SILENT','/SUPPRESSMSGBOXES','/CLOSEAPPLICATIONS','/NORESTART',"/LOG=`"\$innoLog`"" -Wait -PassThru
+  Write-Log "Installer exited with code \$(\$p.ExitCode)"
+  if (\$p.ExitCode -eq 0 -and (Test-Path $qExe)) {
+    Write-Log 'Relaunching PlanTree'
     Start-Process -FilePath $qExe -WorkingDirectory $qDir
   }
-} finally {
-  Remove-Item -Path \$stage -Recurse -Force -ErrorAction SilentlyContinue
-}
+'''
+        : '''
+  \$stage = Join-Path \$env:TEMP ('PlanTreeUpdateStage_' + [guid]::NewGuid().ToString('N'))
+  try {
+    Write-Log 'Extracting portable archive'
+    Expand-Archive -Path $qArtifact -DestinationPath \$stage -Force
+    \$src = Join-Path \$stage 'PlanTree'
+    if (-not (Test-Path \$src)) { \$src = \$stage }
+    Write-Log 'Copying portable files'
+    Copy-Item -Path (Join-Path \$src '*') -Destination $qDir -Recurse -Force
+    if (Test-Path $qExe) {
+      Write-Log 'Relaunching PlanTree'
+      Start-Process -FilePath $qExe -WorkingDirectory $qDir
+    }
+  } finally {
+    Remove-Item -Path \$stage -Recurse -Force -ErrorAction SilentlyContinue
+  }
 ''';
 
     return '''
 \$ErrorActionPreference = 'Stop'
-for (\$i = 0; \$i -lt 60; \$i++) {
-  if (-not (Get-Process -Id $oldPid -ErrorAction SilentlyContinue)) { break }
-  Start-Sleep -Milliseconds 250
+\$logPath = Join-Path \$PSScriptRoot 'update.log'
+function Write-Log([string]\$msg) {
+  try {
+    Add-Content -Path \$logPath -Value ("\$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss.fff') \$msg") -Encoding UTF8
+  } catch {}
 }
-Start-Sleep -Milliseconds 300
+Write-Log 'Updater started (mode=$modeLabel, waiting for PID $oldPid)'
+try {
+  for (\$i = 0; \$i -lt 60; \$i++) {
+    if (-not (Get-Process -Id $oldPid -ErrorAction SilentlyContinue)) { break }
+    Start-Sleep -Milliseconds 250
+  }
+  Start-Sleep -Milliseconds 300
 $applyBody
+} catch {
+  Write-Log "ERROR: \$(\$_.Exception.Message)"
+  exit 1
+}
 ''';
   }
 

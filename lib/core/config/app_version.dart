@@ -3,7 +3,7 @@ class AppVersion {
   const AppVersion._();
 
   /// Fallback version kept in sync with `pubspec.yaml` (verified by unit test).
-  static const String defaultVersion = '2.0.0';
+  static const String defaultVersion = '2.0.1';
 
   /// Active semantic version injected via `--dart-define=PLANTREE_VERSION=...`
   /// during packaged builds, falling back to [defaultVersion] otherwise.
@@ -18,6 +18,11 @@ class AppVersion {
   static final Uri latestReleaseApiUri = Uri.https(
     'api.github.com',
     '/repos/$githubOwner/$githubRepo/releases/latest',
+  );
+
+  static final Uri latestReleaseWebUri = Uri.https(
+    'github.com',
+    '/$githubOwner/$githubRepo/releases/latest',
   );
 
   static const String releasesPageUrl =

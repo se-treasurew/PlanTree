@@ -87,6 +87,69 @@ class AppUpdateService {
     );
   }
 
+  /// Builds an [AppReleaseInfo] from the `Location` target of
+  /// `https://github.com/<owner>/<repo>/releases/latest` (e.g.
+  /// `https://github.com/<owner>/<repo>/releases/tag/v2.0.1`) when the
+  /// unauthenticated GitHub REST API hits its per-IP rate limit.
+  AppReleaseInfo? parseLatestReleaseRedirect({
+    required Uri redirectTarget,
+    required String githubOwner,
+    required String githubRepo,
+  }) {
+    if (redirectTarget.scheme.toLowerCase() != 'https' ||
+        redirectTarget.host.toLowerCase() != 'github.com') {
+      return null;
+    }
+    final List<String> segments = redirectTarget.pathSegments
+        .where((String segment) => segment.isNotEmpty)
+        .toList();
+    if (segments.length != 5 ||
+        segments[0].toLowerCase() != githubOwner.toLowerCase() ||
+        segments[1].toLowerCase() != githubRepo.toLowerCase() ||
+        segments[2].toLowerCase() != 'releases' ||
+        segments[3].toLowerCase() != 'tag') {
+      return null;
+    }
+
+    final String rawTag = segments[4].trim();
+    final SemanticVersion? parsedVersion = SemanticVersion.tryParse(rawTag);
+    if (parsedVersion == null) {
+      return null;
+    }
+
+    final String version = parsedVersion.toString();
+    final String encodedTag = Uri.encodeComponent(rawTag);
+    final String downloadPrefix =
+        'https://github.com/$githubOwner/$githubRepo/releases/download/$encodedTag';
+    final String installerName = 'PlanTree-v$version-windows-x64-setup.exe';
+    final String portableName = 'PlanTree-v$version-windows-x64-portable.zip';
+    const String checksumName = 'SHA256SUMS.txt';
+
+    return AppReleaseInfo(
+      version: version,
+      tagName: rawTag,
+      title: 'PlanTree v$version',
+      notes: '当前通过 GitHub 发布页备用通道检测到新版本，可点击右上角「发布页」查看完整更新日志。',
+      releaseUrl:
+          'https://github.com/$githubOwner/$githubRepo/releases/tag/$encodedTag',
+      installerAsset: ReleaseAssetInfo(
+        name: installerName,
+        downloadUrl: '$downloadPrefix/$installerName',
+        sizeBytes: 0,
+      ),
+      portableAsset: ReleaseAssetInfo(
+        name: portableName,
+        downloadUrl: '$downloadPrefix/$portableName',
+        sizeBytes: 0,
+      ),
+      checksumAsset: ReleaseAssetInfo(
+        name: checksumName,
+        downloadUrl: '$downloadPrefix/$checksumName',
+        sizeBytes: 0,
+      ),
+    );
+  }
+
   /// Parses standard `SHA256SUMS.txt` lines (`<64-hex>  <filename>`).
   Map<String, String> parseSha256Sums(String content) {
     final Map<String, String> result = <String, String>{};

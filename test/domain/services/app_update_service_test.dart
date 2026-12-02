@@ -238,4 +238,116 @@ invalid line
     );
     expect(portableGw.detectInstallMode(), AppInstallMode.portable);
   });
+
+  test('parseLatestReleaseRedirect builds deterministic assets and enforces host/repo rules', () {
+    final AppReleaseInfo? release = service.parseLatestReleaseRedirect(
+      redirectTarget: Uri.parse(
+        'https://github.com/se-treasurew/PlanTree/releases/tag/v2.0.1',
+      ),
+      githubOwner: 'se-treasurew',
+      githubRepo: 'PlanTree',
+    );
+    expect(release, isNotNull);
+    expect(release!.version, '2.0.1');
+    expect(release.tagName, 'v2.0.1');
+    expect(
+      release.installerAsset?.downloadUrl,
+      'https://github.com/se-treasurew/PlanTree/releases/download/v2.0.1/PlanTree-v2.0.1-windows-x64-setup.exe',
+    );
+    expect(
+      release.portableAsset?.downloadUrl,
+      'https://github.com/se-treasurew/PlanTree/releases/download/v2.0.1/PlanTree-v2.0.1-windows-x64-portable.zip',
+    );
+    expect(
+      release.checksumAsset?.downloadUrl,
+      'https://github.com/se-treasurew/PlanTree/releases/download/v2.0.1/SHA256SUMS.txt',
+    );
+    expect(service.isAllowedDownloadUrl(Uri.parse(release.installerAsset!.downloadUrl)), isTrue);
+    expect(service.isUpdateAvailable('2.0.0', release), isTrue);
+
+    expect(
+      service.parseLatestReleaseRedirect(
+        redirectTarget: Uri.parse(
+          'https://github.com/se-treasurew/PlanTree/releases/tag/v2.0.1-rc.1',
+        ),
+        githubOwner: 'se-treasurew',
+        githubRepo: 'PlanTree',
+      ),
+      isNull,
+    );
+    expect(
+      service.parseLatestReleaseRedirect(
+        redirectTarget: Uri.parse(
+          'https://github.com/other/PlanTree/releases/tag/v2.0.1',
+        ),
+        githubOwner: 'se-treasurew',
+        githubRepo: 'PlanTree',
+      ),
+      isNull,
+    );
+    expect(
+      service.parseLatestReleaseRedirect(
+        redirectTarget: Uri.parse(
+          'https://evil.example.com/se-treasurew/PlanTree/releases/tag/v2.0.1',
+        ),
+        githubOwner: 'se-treasurew',
+        githubRepo: 'PlanTree',
+      ),
+      isNull,
+    );
+  });
+
+  test(
+    'WindowsAppUpdateGateway.launchUpdateHandoff executes detached script even with spaces and CJK temp paths',
+    () async {
+      final Directory base = await Directory.systemTemp.createTemp('plantree_handoff_');
+      addTearDown(() async {
+        try {
+          await base.delete(recursive: true);
+        } catch (_) {}
+      });
+      final Directory tempRoot = await Directory(
+        '${base.path}${Platform.pathSeparator}update dir 中文',
+      ).create(recursive: true);
+      final File marker = File('${base.path}${Platform.pathSeparator}installer_ran.txt');
+      final File stubInstaller = File('${tempRoot.path}${Platform.pathSeparator}stub_setup.cmd');
+      await stubInstaller.writeAsString(
+        '@echo off\r\nchcp 65001 >nul\r\necho ARGS=%* > "${marker.path}"\r\nexit /b 0\r\n',
+        flush: true,
+      );
+
+      final WindowsAppUpdateGateway gateway = WindowsAppUpdateGateway(
+        resolvedExecutablePath: '${base.path}${Platform.pathSeparator}missing_plantree.exe',
+        tempRootOverride: tempRoot,
+        processIdOverride: 99999999,
+      );
+
+      await gateway.launchUpdateHandoff(
+        mode: AppInstallMode.installed,
+        downloadedFilePath: stubInstaller.path,
+        targetVersion: '2.0.1',
+      );
+
+      final File logFile = File('${tempRoot.path}${Platform.pathSeparator}update.log');
+      final DateTime deadline = DateTime.now().add(const Duration(seconds: 10));
+      while (DateTime.now().isBefore(deadline)) {
+        if (await marker.exists() &&
+            await logFile.exists() &&
+            (await logFile.readAsString()).contains('Installer exited with code 0')) {
+          break;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+      }
+
+      expect(await marker.exists(), isTrue, reason: 'Detached updater script must invoke installer');
+      final String argsText = await marker.readAsString();
+      expect(argsText, contains('/SILENT'));
+      expect(argsText, contains('/NORESTART'));
+      expect(argsText, contains('/LOG='));
+      final String logText = await logFile.readAsString();
+      expect(logText, contains('Updater started (mode=installed'));
+      expect(logText, contains('Installer exited with code 0'));
+    },
+    skip: !Platform.isWindows,
+  );
 }
