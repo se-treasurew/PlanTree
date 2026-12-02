@@ -165,6 +165,35 @@ void main() {
   });
 
   testWidgets(
+    'connects directly without requiring server check while keeping check button usable',
+    (tester) async {
+      final _Controller controller = _Controller()
+        ..server = Uri.parse('https://sync.example.invalid')
+        ..rememberedUsername = 'planner'
+        ..offlineTasks = 4;
+      addTearDown(controller.dispose);
+      await _open(tester, controller);
+
+      await tester.tap(find.text('连接服务器'));
+      await tester.pumpAndSettle();
+
+      // Offline merge selector and submit action work immediately without clicking 检测服务器.
+      expect(find.text('本机离线任务处理（共 4 条）'), findsOneWidget);
+      expect(find.text('检测服务器'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('account_sync_password')),
+        'Plan2026',
+      );
+      await tester.tap(find.text('连接并同步'));
+      await tester.pumpAndSettle();
+
+      expect(controller.checks, 0);
+      expect(controller.connectChoice, OfflineImportChoice.merge);
+      expect(find.text('在线模式 · planner'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'restores a conflict, forwards domain validation messages, and signs out cleanly',
     (tester) async {
       final _Controller controller = _Controller()

@@ -118,10 +118,16 @@ class _AccountSignInDialogState extends State<AccountSignInDialog> {
   }
 
   Future<void> _submit() async {
+    if (_busy) return;
     final Uri? address = _address;
+    if (address == null) {
+      setState(() => _error = '请输入完整的服务器地址（如 https://plan.example.com）。');
+      return;
+    }
     final SyncServerHealth? health = _health;
-    if (address == null || _busy || health == null) return;
-    if (_register && health.requireEmailVerification && !health.emailEnabled) {
+    if (_register &&
+        health?.requireEmailVerification == true &&
+        health?.emailEnabled != true) {
       setState(() => _error = '服务器暂未配置邮件服务，请联系管理员。');
       return;
     }
@@ -131,7 +137,7 @@ class _AccountSignInDialogState extends State<AccountSignInDialog> {
       return;
     }
     setState(() => (_submitting = true, _error = null, _notice = null));
-    final bool withEmail = _register && health.requireEmailVerification;
+    final bool withEmail = _register && health?.requireEmailVerification == true;
     try {
       await widget.controller.connect(
         server: address,
@@ -177,9 +183,7 @@ class _AccountSignInDialogState extends State<AccountSignInDialog> {
             key: const ValueKey<String>('account_sync_continue'),
             label: submitLabel,
             isPrimary: true,
-            onTap: health == null || _busy || blockedRegister
-                ? null
-                : () => unawaited(_submit()),
+            onTap: _busy || blockedRegister ? null : () => unawaited(_submit()),
           ),
         ],
         children: <Widget>[
@@ -194,16 +198,12 @@ class _AccountSignInDialogState extends State<AccountSignInDialog> {
             health: health,
             notice: _notice,
             error: _error,
-            onServerChanged: () => setState(() {
-              _health = null;
-              _error = null;
-              _register = _allowInsecureHttp = false;
-            }),
-            onAllowHttpChanged: (bool next) => setState(() {
-              _allowInsecureHttp = next;
-              _health = null;
-              _error = null;
-            }),
+            onServerChanged: () => setState(
+              () => (_health = null, _error = null, _register = _allowInsecureHttp = false),
+            ),
+            onAllowHttpChanged: (bool next) => setState(
+              () => (_allowInsecureHttp = next, _health = null, _error = null),
+            ),
             onCheck: () => unawaited(_check()),
           ),
           AccountCredentialsFields(
@@ -218,10 +218,8 @@ class _AccountSignInDialogState extends State<AccountSignInDialog> {
             requiresEmail: health?.requireEmailVerification == true,
             emailEnabled: health?.emailEnabled == true,
             register: _register,
-            onRegisterChanged: (bool next) => setState(() {
-              _register = next;
-              _error = null;
-            }),
+            onRegisterChanged: (bool next) =>
+                setState(() => (_register = next, _error = null)),
             onSendRegisterCode: (String email) => widget.controller
                 .sendEmailCode(
                   server: address!,
@@ -235,9 +233,7 @@ class _AccountSignInDialogState extends State<AccountSignInDialog> {
                 ? () => unawaited(_openForgotPassword())
                 : null,
           ),
-          if (widget.account == null &&
-              widget.offlineTaskCount > 0 &&
-              health != null)
+          if (widget.account == null && widget.offlineTaskCount > 0)
             AccountImportSelector(
               offlineTaskCount: widget.offlineTaskCount,
               value: _importChoice,
