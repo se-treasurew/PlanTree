@@ -34,7 +34,20 @@ jobs:
       - run: go test -race ./...
       - run: docker compose config -q
       - run: docker compose up --build -d --wait --wait-timeout 75
+        env:
+          ALLOW_REGISTRATION: 'true'
       - run: curl --fail --show-error --silent http://127.0.0.1:8080/api/v1/health
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+        working-directory: .
+      - run: flutter test --no-pub test/data/sync/go_sync_integration_test.dart
+        working-directory: .
+        env:
+          PLANTREE_TEST_SERVER: http://127.0.0.1:8080
       - if: failure()
         run: docker compose logs --no-color
       - if: always()

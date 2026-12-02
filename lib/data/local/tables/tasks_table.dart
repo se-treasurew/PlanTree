@@ -1,6 +1,6 @@
 import 'package:drift/drift.dart';
 
-/// SQLite `tasks` table definition (`schemaVersion = 1`).
+/// SQLite `tasks` table, introduced in schema V1.
 ///
 /// All timestamps are stored as UTC millisecond `INTEGER` values and converted
 /// at the repository boundary. Self-referencing `parent_id` intentionally omits
@@ -62,6 +62,22 @@ class Tasks extends Table {
   IntColumn get completedAt => integer().named('completed_at').nullable()();
 
   IntColumn get deletedAt => integer().named('deleted_at').nullable()();
+
+  // Drift resolves self-references in check expressions during generation.
+  IntColumn get serverVersion => integer()
+      .named('server_version')
+      .withDefault(const Constant<int>(0))
+      // ignore: recursive_getters
+      .check(serverVersion.isBiggerOrEqualValue(0))();
+
+  IntColumn get syncDirty => integer()
+      .named('sync_dirty')
+      .withDefault(const Constant<int>(0))
+      // ignore: recursive_getters
+      .check(syncDirty.isIn(const <int>[0, 1]))();
+
+  TextColumn get lastModifiedBy =>
+      text().named('last_modified_by').nullable()();
 
   @override
   Set<Column<Object>> get primaryKey => <Column<Object>>{id};

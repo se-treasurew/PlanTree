@@ -1,0 +1,141 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../domain/models/sync_profile.dart';
+import '../config/app_env.dart';
+
+abstract interface class SyncCredentialVault {
+  Future<String?> read(String key);
+
+  Future<void> write(String key, String? token);
+}
+
+class SystemSyncCredentialVault implements SyncCredentialVault {
+  const SystemSyncCredentialVault();
+
+  static const FlutterSecureStorage _storage = FlutterSecureStorage();
+
+  @override
+  Future<String?> read(String key) => _storage.read(key: key);
+
+  @override
+  Future<void> write(String key, String? token) => token == null
+      ? _storage.delete(key: key)
+      : _storage.write(key: key, value: token);
+}
+
+/// Stores account metadata and device identity. The refresh credential is
+/// held by the OS vault, and access tokens are kept in memory by the transport.
+class SyncProfileStore {
+  const SyncProfileStore({
+    required File metadata,
+    required this.environment,
+    this._vault = const SystemSyncCredentialVault(),
+  }) : _file = metadata;
+
+  static Future<SyncProfileStore> forEnvironment(
+    AppEnvironment environment,
+  ) async {
+    const String filename = 'sync_profile.json';
+    final File file;
+    if (Platform.isWindows) {
+      final String? appData = Platform.environment['APPDATA'];
+      final String base = appData != null && appData.isNotEmpty
+          ? appData
+          : (await getApplicationSupportDirectory()).path;
+      file =
+          environment.sandboxPreferenceFile(
+            filename,
+            baseDirectory: Directory(base),
+          ) ??
+          File('$base\\PlanTree\\$filename');
+    } else {
+      final Directory base = await getApplicationSupportDirectory();
+      file =
+          environment.sandboxPreferenceFile(filename, baseDirectory: base) ??
+          File('${base.path}${Platform.pathSeparator}$filename');
+    }
+    return SyncProfileStore(metadata: file, environment: environment);
+  }
+
+  final AppEnvironment environment;
+  final File _file;
+  final SyncCredentialVault _vault;
+
+  Future<SyncProfile> loadOrCreate() async {
+    if (!await _file.exists()) {
+      final SyncProfile profile = SyncProfile(deviceId: const Uuid().v7());
+      await save(profile);
+      return profile;
+    }
+    final Object? value = jsonDecode(await _file.readAsString());
+    if (value is! Map<String, dynamic> ||
+        value['version'] != 1 ||
+        value['device_id'] is! String ||
+        (value['device_id'] as String).isEmpty) {
+      throw const FormatException('账号配置文件无法读取');
+    }
+    final Object? last = value['last_server'];
+    final Object? saved = value['active_account'];
+    SyncAccount? account;
+    if (saved != null) {
+      if (saved is! Map<String, dynamic> ||
+          saved['server'] is! String ||
+          saved['user_id'] is! String ||
+          saved['username'] is! String ||
+          (saved['user_id'] as String).isEmpty) {
+        throw const FormatException('账号配置文件缺少账户标识');
+      }
+      account = SyncAccount(
+        server: Uri.parse(saved['server'] as String),
+        userId: saved['user_id'] as String,
+        username: saved['username'] as String,
+      );
+    }
+    return SyncProfile(
+      deviceId: value['device_id'] as String,
+      activeAccount: account,
+      lastServer: last is String ? Uri.parse(last) : null,
+    );
+  }
+
+  Future<void> save(SyncProfile profile) async {
+    final SyncAccount? account = profile.activeAccount;
+    final String content = jsonEncode(<String, Object?>{
+      'version': 1,
+      'device_id': profile.deviceId,
+      'last_server': profile.lastServer?.toString(),
+      if (account != null)
+        'active_account': <String, String>{
+          'server': account.server.toString(),
+          'user_id': account.userId,
+          'username': account.username,
+        },
+    });
+    await _file.parent.create(recursive: true);
+    final File draft = File('${_file.path}.writing');
+    await draft.writeAsString(content, flush: true);
+    await draft.rename(_file.path);
+  }
+
+  String databaseName(SyncAccount account) =>
+      '${environment.databaseName}_u_${_digest(account).substring(0, 12)}';
+
+  Future<String?> readRefresh(SyncAccount account) =>
+      _vault.read(_credentialKey(account));
+
+  Future<void> writeRefresh(SyncAccount account, String? token) =>
+      _vault.write(_credentialKey(account), token);
+
+  String _credentialKey(SyncAccount account) =>
+      'plantree.${environment.profile}.sync.${_digest(account)}';
+
+  String _digest(SyncAccount account) => sha256
+      .convert(utf8.encode('${account.server}\u0000${account.userId}'))
+      .toString();
+}
