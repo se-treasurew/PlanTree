@@ -52,6 +52,7 @@ Future<void> installSyncCapture(GeneratedDatabase database) async {
   ))
   ''';
 
+  await database.customStatement('DROP TRIGGER IF EXISTS sync_tasks_insert');
   await database.customStatement('''
     CREATE TRIGGER sync_tasks_insert AFTER INSERT ON tasks
     WHEN $_captureEnabled
@@ -62,6 +63,7 @@ Future<void> installSyncCapture(GeneratedDatabase database) async {
       UPDATE tasks SET sync_dirty = 1 WHERE id = NEW.id AND sync_dirty = 0;
     END
   ''');
+  await database.customStatement('DROP TRIGGER IF EXISTS sync_tasks_update');
   await database.customStatement('''
     CREATE TRIGGER sync_tasks_update AFTER UPDATE ON tasks
     WHEN $_captureEnabled AND (${changedGroups.values.join(' OR ')})
@@ -104,7 +106,7 @@ Future<void> _installPreferenceCapture(
   required String event,
   required String triggerName,
   required String previousValue,
-}) {
+}) async {
   final String keys = _preferenceGroups.keys
       .map((String key) => "'$key'")
       .join(', ');
@@ -116,7 +118,8 @@ Future<void> _installPreferenceCapture(
   ''';
   final String snapshot = _preferenceSnapshot();
 
-  return database.customStatement('''
+  await database.customStatement('DROP TRIGGER IF EXISTS $triggerName');
+  await database.customStatement('''
     CREATE TRIGGER $triggerName $event ON app_settings
     WHEN $_captureEnabled AND NEW.key IN ($keys)
       AND NEW.value IS NOT ($previousValue)

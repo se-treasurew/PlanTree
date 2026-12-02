@@ -52,6 +52,21 @@ void main() {
   );
 
   testWidgets(
+    'surfaces error instead of hiding offline tasks when offlineTaskCount fails',
+    (tester) async {
+      final _Controller controller = _Controller()
+        ..offlineCountError = StateError('db upgrade failed');
+      addTearDown(controller.dispose);
+      await _open(tester, controller);
+
+      await tester.tap(find.text('连接服务器'));
+      await tester.pumpAndSettle();
+      expect(find.text('连接同步服务器'), findsNothing);
+      expect(find.text('无法读取本机离线任务，请重启应用后重试。'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'requires explicit HTTP consent for non-loopback HTTP and keeps dialog open on error',
     (tester) async {
       final _Controller controller = _Controller()
@@ -413,6 +428,7 @@ class _Controller implements AccountSyncController {
   int disconnections = 0;
   int passwordChanges = 0;
   String? restored;
+  Object? offlineCountError;
   Object? connectError;
   OfflineImportChoice? connectChoice;
 
@@ -432,7 +448,10 @@ class _Controller implements AccountSyncController {
   bool get savedAllowInsecureHttp => rememberedAllowHttp;
 
   @override
-  Future<int> offlineTaskCount() async => offlineTasks;
+  Future<int> offlineTaskCount() async {
+    if (offlineCountError != null) throw offlineCountError!;
+    return offlineTasks;
+  }
 
   @override
   Future<SyncServerHealth> checkServer(

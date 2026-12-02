@@ -5,6 +5,7 @@ import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plantree/data/local/app_database.dart';
+import 'package:plantree/data/repositories/account_settings_repository.dart';
 import 'package:plantree/data/repositories/local_settings_repository.dart';
 import 'package:plantree/data/repositories/local_task_repository.dart';
 import 'package:plantree/domain/models/app_settings.dart';
@@ -225,6 +226,122 @@ void main() {
     expect(_payload(changes[1])['timeline_drag_lock_threshold_percent'], 11);
     expect(_payload(changes[2])['day_view_enabled'], true);
   });
+
+  test(
+    'recovers cleanly when user_version was rolled back to 2 while v3 schema already exists',
+    () async {
+      final bool previousDontWarn =
+          driftRuntimeOptions.dontWarnAboutMultipleDatabases;
+      driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+      addTearDown(() {
+        driftRuntimeOptions.dontWarnAboutMultipleDatabases = previousDontWarn;
+      });
+      final Directory directory = await Directory.systemTemp.createTemp(
+        'plantree_sync_idempotent_',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final File file = File(
+        '${directory.path}${Platform.pathSeparator}downgraded.db',
+      );
+
+      // Step 1: Create a v2 database and migrate it to v3.
+      final AppDatabase first = AppDatabase(
+        NativeDatabase(file, setup: (raw) => _seedPublishedV2(raw)),
+      );
+      expect(
+        (await first.customSelect('PRAGMA user_version').getSingle())
+            .read<int>('user_version'),
+        3,
+      );
+      await LocalSettingsRepository(first).setDesktopNoteEnabled(false);
+      await first.close();
+
+      // Step 2: Simulate opening the file in V1.0.1 (schemaVersion=2), which
+      // resets PRAGMA user_version back to 2 while keeping all v3 columns,
+      // sync tables, indexes, and triggers intact.
+      final AppDatabase reopened = AppDatabase(
+        NativeDatabase(
+          file,
+          setup: (raw) {
+            raw.execute('PRAGMA user_version = 2');
+          },
+        ),
+      );
+      addTearDown(reopened.close);
+
+      final QueryRow versionRow = await reopened
+          .customSelect('PRAGMA user_version')
+          .getSingle();
+      expect(versionRow.read<int>('user_version'), 3);
+      expect(
+        await reopened.customSelect('PRAGMA foreign_key_check').get(),
+        isEmpty,
+      );
+
+      // All pre-existing tasks remain intact and readable.
+      final LocalTaskRepository taskRepo = LocalTaskRepository(reopened);
+      final List<TaskItem> liveTasks = await taskRepo.getAllLive();
+      expect(liveTasks.map((TaskItem t) => t.id), containsAll(<String>['parent', 'child']));
+
+      // Device settings (including desktop note toggle via AccountSettingsRepository)
+      // work cleanly after recovery.
+      final AppDatabase onlineDb = AppDatabase(NativeDatabase.memory());
+      addTearDown(onlineDb.close);
+      final AccountSettingsRepository combinedSettings =
+          AccountSettingsRepository(
+            LocalSettingsRepository(reopened),
+            LocalSettingsRepository(onlineDb),
+          );
+      final AppSettings updated = await combinedSettings.setDesktopNoteEnabled(
+        true,
+      );
+      expect(updated.desktopNoteEnabled, isTrue);
+      expect((await combinedSettings.getSettings()).desktopNoteEnabled, isTrue);
+
+      // Sync triggers remain active and record edits cleanly.
+      await _enableSync(reopened);
+      await taskRepo.updateTask(
+        const UpdateTaskInput(taskId: 'child', title: 'Recovered title'),
+      );
+      final SyncOutboxRow outboxRow = await reopened
+          .select(reopened.syncOutbox)
+          .getSingle();
+      expect(_payload(outboxRow)['title'], 'Recovered title');
+    },
+  );
+}
+
+void _seedPublishedV2(dynamic raw) {
+  final String json = File('drift_schemas/drift_schema_v2.json').readAsStringSync();
+  final Map<String, Object?> snapshot =
+      jsonDecode(json) as Map<String, Object?>;
+  for (final Map<String, Object?> entity
+      in (snapshot['fixed_sql']! as List<Object?>)
+          .cast<Map<String, Object?>>()) {
+    for (final Map<String, Object?> dialect
+        in (entity['sql']! as List<Object?>).cast<Map<String, Object?>>()) {
+      if (dialect['dialect'] == 'sqlite') {
+        raw.execute(dialect['sql']! as String);
+      }
+    }
+  }
+  raw.execute('PRAGMA foreign_keys = ON');
+  raw.execute('''
+    INSERT INTO tasks
+      (id, title, granularity, period_key, original_period_key,
+       created_at, updated_at)
+    VALUES ('parent', 'Legacy yearly goal', 4, '2026', '2026', 1000, 1000)
+  ''');
+  raw.execute('''
+    INSERT INTO tasks
+      (id, title, parent_id, granularity, period_key, original_period_key,
+       start_minute, end_minute, remind_offset_minutes, notified_at,
+       created_at, updated_at)
+    VALUES ('child', 'Legacy appointment', 'parent', 1,
+            '2026-12-01', '2026-12-01', 540, 600, 15, 3000, 2000, 2000)
+  ''');
+  raw.execute("INSERT INTO app_settings VALUES ('week_view_enabled', 0)");
+  raw.execute('PRAGMA user_version = 2');
 }
 
 Future<AppDatabase> _openPublishedDatabase(int version) async {

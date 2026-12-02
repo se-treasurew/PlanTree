@@ -38,6 +38,7 @@ class AppDatabase extends _$AppDatabase {
         // Schema v1 enforced `CHECK (value IN (0, 1))` on `app_settings`.
         // Rebuild only `app_settings` to relax the constraint to
         // `CHECK (value >= 0)` while preserving every existing row intact.
+        await customStatement('DROP TABLE IF EXISTS app_settings_v2');
         await customStatement(
           'CREATE TABLE app_settings_v2 ('
           'key TEXT NOT NULL PRIMARY KEY, '
@@ -55,14 +56,39 @@ class AppDatabase extends _$AppDatabase {
         );
       }
       if (from < 3) {
-        await migrator.addColumn(tasks, tasks.serverVersion);
-        await migrator.addColumn(tasks, tasks.syncDirty);
-        await migrator.addColumn(tasks, tasks.lastModifiedBy);
-        await migrator.createTable(syncMeta);
-        await migrator.createTable(syncOutbox);
-        await migrator.createTable(syncConflicts);
-        await migrator.createTable(syncShadows);
-        await migrator.createIndex(idxSyncOutboxEntity);
+        // Make v2 -> v3 strictly idempotent so databases whose `user_version`
+        // was rolled back to 2 by a V1.0.x launch while retaining V3 schema
+        // objects upgrade cleanly without losing tasks or breaking device
+        // settings (e.g., desktop note toggles).
+        final Set<String> taskColumns = await _tableColumns('tasks');
+        if (!taskColumns.contains('server_version')) {
+          await migrator.addColumn(tasks, tasks.serverVersion);
+        }
+        if (!taskColumns.contains('sync_dirty')) {
+          await migrator.addColumn(tasks, tasks.syncDirty);
+        }
+        if (!taskColumns.contains('last_modified_by')) {
+          await migrator.addColumn(tasks, tasks.lastModifiedBy);
+        }
+
+        final Set<String> existingTables = await _schemaObjects('table');
+        if (!existingTables.contains('sync_meta')) {
+          await migrator.createTable(syncMeta);
+        }
+        if (!existingTables.contains('sync_outbox')) {
+          await migrator.createTable(syncOutbox);
+        }
+        if (!existingTables.contains('sync_conflicts')) {
+          await migrator.createTable(syncConflicts);
+        }
+        if (!existingTables.contains('sync_shadows')) {
+          await migrator.createTable(syncShadows);
+        }
+
+        final Set<String> existingIndexes = await _schemaObjects('index');
+        if (!existingIndexes.contains('idx_sync_outbox_entity')) {
+          await migrator.createIndex(idxSyncOutboxEntity);
+        }
         await installSyncCapture(this);
       }
     }),
@@ -73,4 +99,19 @@ class AppDatabase extends _$AppDatabase {
       await customStatement('PRAGMA busy_timeout = 3000');
     },
   );
+
+  Future<Set<String>> _tableColumns(String tableName) async {
+    final List<QueryRow> rows = await customSelect(
+      'PRAGMA table_info($tableName)',
+    ).get();
+    return rows.map((QueryRow row) => row.read<String>('name')).toSet();
+  }
+
+  Future<Set<String>> _schemaObjects(String type) async {
+    final List<QueryRow> rows = await customSelect(
+      'SELECT name FROM sqlite_master WHERE type = ?',
+      variables: <Variable<Object>>[Variable.withString(type)],
+    ).get();
+    return rows.map((QueryRow row) => row.read<String>('name')).toSet();
+  }
 }

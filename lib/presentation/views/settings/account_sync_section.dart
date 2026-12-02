@@ -57,7 +57,10 @@ class _AccountSyncSectionState extends ConsumerState<AccountSyncSection> {
       try {
         offlineCount = await controller.offlineTaskCount();
       } catch (_) {
-        offlineCount = 0;
+        if (mounted) {
+          setState(() => _error = '无法读取本机离线任务，请重启应用后重试。');
+        }
+        return;
       }
     }
     if (!mounted) return;
