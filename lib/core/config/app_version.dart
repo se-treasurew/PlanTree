@@ -3,7 +3,7 @@ class AppVersion {
   const AppVersion._();
 
   /// Fallback version kept in sync with `pubspec.yaml` (verified by unit test).
-  static const String defaultVersion = '1.0.1';
+  static const String defaultVersion = '2.0.0';
 
   /// Active semantic version injected via `--dart-define=PLANTREE_VERSION=...`
   /// during packaged builds, falling back to [defaultVersion] otherwise.

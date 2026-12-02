@@ -73,15 +73,17 @@
 
 | 发行形态 | 文件名示例 | 适用人群与特点 |
 | :--- | :--- | :--- |
-| **安装版（推荐）** | `PlanTree-v1.0.1-windows-x64-setup.exe` | 单文件 Inno Setup 中文/英文向导，默认安装至当前用户目录（**无需管理员权限**），自动创建开始菜单与桌面快捷方式，覆盖升级不丢失本地数据 |
-| **绿色便携版** | `PlanTree-v1.0.1-windows-x64-portable.zip` | 免安装，完整解压至固定目录（如 `D:\Apps\PlanTree\`）后双击 `plantree.exe` 运行；请勿将 `plantree.exe` 脱离同级 `.dll` 与 `data/` 文件夹 |
+| **Windows 安装版（推荐）** | `PlanTree-v2.0.0-windows-x64-setup.exe` | 单文件 Inno Setup 中文/英文向导，默认安装至当前用户目录（**无需管理员权限**），自动创建开始菜单与桌面快捷方式，覆盖升级不丢失本地数据 |
+| **Windows 绿色便携版** | `PlanTree-v2.0.0-windows-x64-portable.zip` | 免安装，完整解压至固定目录（如 `D:\Apps\PlanTree\`）后双击 `plantree.exe` 运行；请勿将 `plantree.exe` 脱离同级 `.dll` 与 `data/` 文件夹 |
+| **Android 通用安装包** | `PlanTree-v2.0.0-android-universal.apk` | 支持离线使用与自托管服务器多端实时同步、系统锁屏任务提醒与 JSON 备份导出 |
 
-- **系统要求**：Windows 10（1903+）或 Windows 11（64 位）。如提示缺少 `VCRUNTIME140.dll`，安装微软官方 Visual C++ Redistributable (x64) 即可。
+- **系统要求**：Windows 10（1903+）或 Windows 11（64 位）；Android 手机/平板。如 Windows 提示缺少 `VCRUNTIME140.dll`，安装微软官方 Visual C++ Redistributable (x64) 即可。
 - **首次运行提示**：开源未签名安装包首次运行可能出现 Windows SmartScreen 提醒，点击「更多信息 → 仍要运行」即可。
 - **校验文件完整性（可选）**：下载同版本 `SHA256SUMS.txt`，在 PowerShell 中运行：
   ```powershell
-  Get-FileHash .\PlanTree-v1.0.1-windows-x64-setup.exe -Algorithm SHA256
+  Get-FileHash .\PlanTree-v2.0.0-windows-x64-setup.exe -Algorithm SHA256
   ```
+- **自托管多端同步服务端**：提供基于 Go + SQLite 的单容器 Docker 自托管服务（内置 `/admin` Web 管理台、标准 SMTP 邮箱验证注册/登录/找回与字段级冲突合并），部署步骤见 [server/README.md](server/README.md)。
 - **本地数据存储位置**：
   - 任务与设置数据库：`%USERPROFILE%\Documents\plantree.sqlite`
   - 桌面便笺与分栏布局配置：`%APPDATA%\PlanTree\`
@@ -194,11 +196,13 @@ Grab the latest Windows x64 binaries from [GitHub Releases](https://github.com/s
 
 | Package | Example File | Notes |
 | :--- | :--- | :--- |
-| **Installer (Recommended)** | `PlanTree-v1.0.1-windows-x64-setup.exe` | Single-file Inno Setup wizard (Simplified Chinese & English), installs per-user without admin privileges, preserves local SQLite data across upgrades |
-| **Portable Archive** | `PlanTree-v1.0.1-windows-x64-portable.zip` | Extract the full archive to a fixed folder (e.g. `D:\Apps\PlanTree\`) and launch `plantree.exe` alongside its `.dll` files and `data/` folder |
+| **Windows Installer (Recommended)** | `PlanTree-v2.0.0-windows-x64-setup.exe` | Single-file Inno Setup wizard (Simplified Chinese & English), installs per-user without admin privileges, preserves local SQLite data across upgrades |
+| **Windows Portable Archive** | `PlanTree-v2.0.0-windows-x64-portable.zip` | Extract the full archive to a fixed folder (e.g. `D:\Apps\PlanTree\`) and launch `plantree.exe` alongside its `.dll` files and `data/` folder |
+| **Android Universal APK** | `PlanTree-v2.0.0-android-universal.apk` | Local-first mobile workspace with self-hosted multi-device sync, native system reminders, and JSON export/restore |
 
-- **Requirements**: Windows 10 (1903+) or Windows 11 (64-bit).
-- **Verify SHA-256**: Compare against `SHA256SUMS.txt` using `Get-FileHash .\PlanTree-v1.0.1-windows-x64-setup.exe -Algorithm SHA256`.
+- **Requirements**: Windows 10 (1903+) or Windows 11 (64-bit); Android devices.
+- **Verify SHA-256**: Compare against `SHA256SUMS.txt` using `Get-FileHash .\PlanTree-v2.0.0-windows-x64-setup.exe -Algorithm SHA256`.
+- **Self-Hosted Sync Server**: Single-container Go + SQLite server with built-in `/admin` Web console, standard SMTP email verification, and field-level conflict resolution — see [server/README.md](server/README.md).
 - **Local Data Paths**: SQLite database at `%USERPROFILE%\Documents\plantree.sqlite`; desktop note & Day View pane preferences at `%APPDATA%\PlanTree\`.
 - Full user guide (Chinese): [对外使用文档.md](对外使用文档.md).
 
