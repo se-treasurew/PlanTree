@@ -80,6 +80,41 @@ void main() {
         .toList();
     expect(backups, hasLength(1));
   });
+
+  test('persists rememberPassword flag in JSON and stores password only in vault', () async {
+    final Directory dir = await Directory.systemTemp.createTemp('pt_saved_pw_');
+    addTearDown(() => dir.delete(recursive: true));
+    final File file = File('${dir.path}${Platform.pathSeparator}profile.json');
+    final _MemoryVault vault = _MemoryVault();
+    final SyncProfileStore store = SyncProfileStore(
+      metadata: file,
+      vault: vault,
+      environment: AppEnvironment.resolve(isReleaseBuild: true),
+    );
+    final SyncProfile offline = await store.loadOrCreate();
+    final Uri server = Uri.parse('https://plantree.example.com');
+    final Uri otherServer = Uri.parse('https://other.example.com');
+
+    await store.save(
+      SyncProfile(
+        deviceId: offline.deviceId,
+        lastServer: server,
+        lastUsername: 'Planner',
+        rememberPassword: true,
+      ),
+    );
+    await store.writeSavedPassword(server, 'Planner', 'SecretPass!2026');
+
+    final SyncProfile restored = await store.loadOrCreate();
+    expect(restored.rememberPassword, isTrue);
+    expect(await file.readAsString(), isNot(contains('SecretPass!2026')));
+    expect(await store.readSavedPassword(server, 'planner'), 'SecretPass!2026');
+    expect(await store.readSavedPassword(server, ' PLANNER '), 'SecretPass!2026');
+    expect(await store.readSavedPassword(otherServer, 'planner'), isNull);
+
+    await store.writeSavedPassword(server, 'planner', null);
+    expect(await store.readSavedPassword(server, 'planner'), isNull);
+  });
 }
 
 class _MemoryVault implements SyncCredentialVault {

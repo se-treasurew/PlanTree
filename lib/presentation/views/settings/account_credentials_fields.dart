@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/sync_session.dart';
 import '../../widgets/password_text_field.dart';
+import 'account_mode_segmented_bar.dart';
 import 'account_sync_feedback.dart';
 import 'email_code_fields.dart';
 
@@ -20,9 +21,12 @@ class AccountCredentialsFields extends StatelessWidget {
     required this.readOnlyUsername,
     required this.register,
     required this.health,
+    required this.rememberPassword,
+    required this.onRememberPasswordChanged,
     required this.onSendRegisterCode,
     required this.onError,
     required this.onSubmit,
+    this.onUsernameChanged,
     this.onForgotPassword,
   });
 
@@ -35,9 +39,12 @@ class AccountCredentialsFields extends StatelessWidget {
   final bool readOnlyUsername;
   final bool register;
   final SyncServerHealth? health;
+  final bool rememberPassword;
+  final ValueChanged<bool> onRememberPasswordChanged;
   final Future<void> Function(String email) onSendRegisterCode;
   final ValueChanged<String?> onError;
   final VoidCallback onSubmit;
+  final VoidCallback? onUsernameChanged;
   final VoidCallback? onForgotPassword;
 
   String? _validateIdentifier(String? value) {
@@ -118,6 +125,7 @@ class AccountCredentialsFields extends StatelessWidget {
             textInputAction: TextInputAction.next,
             autocorrect: false,
             enableSuggestions: false,
+            onChanged: onUsernameChanged == null ? null : (_) => onUsernameChanged!(),
           ),
           if (requiresEmail)
             emailEnabled
@@ -144,6 +152,11 @@ class AccountCredentialsFields extends StatelessWidget {
             ],
             validator: _validatePassword,
             onFieldSubmitted: (_) => onSubmit(),
+          ),
+          AccountRememberPasswordRow(
+            value: rememberPassword,
+            enabled: !busy,
+            onChanged: onRememberPasswordChanged,
           ),
         ],
       ],

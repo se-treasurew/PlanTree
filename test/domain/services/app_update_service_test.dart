@@ -298,7 +298,7 @@ invalid line
   });
 
   test(
-    'WindowsAppUpdateGateway.launchUpdateHandoff executes detached script even with spaces and CJK temp paths',
+    'WindowsAppUpdateGateway.launchUpdateHandoff executes updater script even with spaces and CJK temp paths',
     () async {
       final Directory base = await Directory.systemTemp.createTemp('plantree_handoff_');
       addTearDown(() async {
@@ -309,44 +309,131 @@ invalid line
       final Directory tempRoot = await Directory(
         '${base.path}${Platform.pathSeparator}update dir 中文',
       ).create(recursive: true);
-      final File marker = File('${base.path}${Platform.pathSeparator}installer_ran.txt');
-      final File stubInstaller = File('${tempRoot.path}${Platform.pathSeparator}stub_setup.cmd');
-      await stubInstaller.writeAsString(
-        '@echo off\r\nchcp 65001 >nul\r\necho ARGS=%* > "${marker.path}"\r\nexit /b 0\r\n',
-        flush: true,
+      final Directory installDir = await Directory(
+        '${base.path}${Platform.pathSeparator}portable app 中文',
+      ).create(recursive: true);
+      final Directory zipSrc = await Directory(
+        '${base.path}${Platform.pathSeparator}zip_src',
+      ).create(recursive: true);
+      await File('${zipSrc.path}${Platform.pathSeparator}version.txt')
+          .writeAsString('2.0.3', flush: true);
+      final File zipArtifact = File(
+        '${tempRoot.path}${Platform.pathSeparator}PlanTree-v2.0.3-windows-x64-portable.zip',
       );
+      final ProcessResult zipResult = await Process.run(
+        'powershell.exe',
+        <String>[
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          "Compress-Archive -Path '${zipSrc.path}\\*' -DestinationPath '${zipArtifact.path}' -Force",
+        ],
+      );
+      expect(zipResult.exitCode, 0, reason: '${zipResult.stderr}');
 
+      final List<Future<ProcessResult>> runs = <Future<ProcessResult>>[];
       final WindowsAppUpdateGateway gateway = WindowsAppUpdateGateway(
-        resolvedExecutablePath: '${base.path}${Platform.pathSeparator}missing_plantree.exe',
+        resolvedExecutablePath:
+            '${installDir.path}${Platform.pathSeparator}missing_plantree.exe',
         tempRootOverride: tempRoot,
         processIdOverride: 99999999,
+        hiddenUpdaterLauncher: ({
+          required String workingDirectory,
+          required String scriptFileName,
+        }) async {
+          // Run PowerShell attached to piped stdio so tests never pop up a
+          // desktop console window while still executing apply_update.ps1.
+          runs.add(
+            Process.run(
+              'powershell.exe',
+              <String>[
+                '-NoProfile',
+                '-NonInteractive',
+                '-ExecutionPolicy',
+                'Bypass',
+                '-File',
+                scriptFileName,
+              ],
+              workingDirectory: workingDirectory,
+            ),
+          );
+          return true;
+        },
+      );
+
+      await gateway.launchUpdateHandoff(
+        mode: AppInstallMode.portable,
+        downloadedFilePath: zipArtifact.path,
+        targetVersion: '2.0.3',
+      );
+
+      expect(runs, hasLength(1));
+      final ProcessResult runResult = await runs.single;
+      expect(runResult.exitCode, 0, reason: '${runResult.stderr}');
+      final File deployed = File(
+        '${installDir.path}${Platform.pathSeparator}version.txt',
+      );
+      expect(await deployed.exists(), isTrue);
+      expect(await deployed.readAsString(), '2.0.3');
+      final File logFile = File('${tempRoot.path}${Platform.pathSeparator}update.log');
+      final String logText = await logFile.readAsString();
+      expect(logText, contains('Updater started (mode=portable'));
+      expect(logText, contains('Copying portable files'));
+    },
+    skip: !Platform.isWindows,
+  );
+
+  test(
+    'WindowsAppUpdateGateway.launchUpdateHandoff prefers native hidden updater launcher and emits silent Inno args',
+    () async {
+      final Directory tempRoot = await Directory.systemTemp.createTemp(
+        'plantree_hidden_handoff_',
+      );
+      addTearDown(() => tempRoot.delete(recursive: true));
+      final File artifact = File(
+        '${tempRoot.path}${Platform.pathSeparator}PlanTree-v2.0.3-windows-x64-setup.exe',
+      );
+      await artifact.writeAsString('stub');
+
+      String? capturedDir;
+      String? capturedScript;
+      bool scriptExistedAtLaunch = false;
+      final WindowsAppUpdateGateway gateway = WindowsAppUpdateGateway(
+        resolvedExecutablePath:
+            '${tempRoot.path}${Platform.pathSeparator}plantree.exe',
+        tempRootOverride: tempRoot,
+        processIdOverride: 4242,
+        hiddenUpdaterLauncher: ({
+          required String workingDirectory,
+          required String scriptFileName,
+        }) async {
+          capturedDir = workingDirectory;
+          capturedScript = scriptFileName;
+          scriptExistedAtLaunch = await File(
+            '$workingDirectory${Platform.pathSeparator}$scriptFileName',
+          ).exists();
+          return true;
+        },
       );
 
       await gateway.launchUpdateHandoff(
         mode: AppInstallMode.installed,
-        downloadedFilePath: stubInstaller.path,
-        targetVersion: '2.0.1',
+        downloadedFilePath: artifact.path,
+        targetVersion: '2.0.3',
       );
 
-      final File logFile = File('${tempRoot.path}${Platform.pathSeparator}update.log');
-      final DateTime deadline = DateTime.now().add(const Duration(seconds: 10));
-      while (DateTime.now().isBefore(deadline)) {
-        if (await marker.exists() &&
-            await logFile.exists() &&
-            (await logFile.readAsString()).contains('Installer exited with code 0')) {
-          break;
-        }
-        await Future<void>.delayed(const Duration(milliseconds: 150));
-      }
-
-      expect(await marker.exists(), isTrue, reason: 'Detached updater script must invoke installer');
-      final String argsText = await marker.readAsString();
-      expect(argsText, contains('/SILENT'));
-      expect(argsText, contains('/NORESTART'));
-      expect(argsText, contains('/LOG='));
-      final String logText = await logFile.readAsString();
-      expect(logText, contains('Updater started (mode=installed'));
-      expect(logText, contains('Installer exited with code 0'));
+      expect(capturedDir, tempRoot.path);
+      expect(capturedScript, 'apply_update.ps1');
+      expect(scriptExistedAtLaunch, isTrue);
+      final File scriptFile = File(
+        '${tempRoot.path}${Platform.pathSeparator}apply_update.ps1',
+      );
+      final List<int> bytes = await scriptFile.readAsBytes();
+      expect(bytes.take(3), <int>[0xEF, 0xBB, 0xBF]);
+      final String scriptText = await scriptFile.readAsString();
+      expect(scriptText, contains('/SILENT'));
+      expect(scriptText, contains('/NORESTART'));
+      expect(scriptText, contains('/LOG='));
     },
     skip: !Platform.isWindows,
   );

@@ -45,6 +45,14 @@ abstract interface class AccountSyncController {
 
   bool get savedAllowInsecureHttp;
 
+  bool get savedRememberPassword;
+
+  Future<String?> loadSavedPassword({
+    required Uri server,
+    required String identifier,
+    bool allowInsecureHttp = false,
+  });
+
   Future<int> offlineTaskCount();
 
   Future<SyncServerHealth> checkServer(
@@ -87,6 +95,7 @@ abstract interface class AccountSyncController {
     required bool register,
     required OfflineImportChoice importChoice,
     bool allowInsecureHttp = false,
+    bool rememberPassword = false,
     String? email,
     String? emailCode,
   });

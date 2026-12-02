@@ -43,6 +43,112 @@ bool ReadMapBool(const flutter::EncodableMap& map,
   }
   return fallback;
 }
+
+std::string ReadMapString(const flutter::EncodableMap& map, const char* key) {
+  auto it = map.find(flutter::EncodableValue(key));
+  if (it == map.end()) return {};
+  if (std::holds_alternative<std::string>(it->second)) {
+    return std::get<std::string>(it->second);
+  }
+  return {};
+}
+
+std::wstring Utf8ToWide(const std::string& utf8) {
+  if (utf8.empty()) return {};
+  const int needed = ::MultiByteToWideChar(
+      CP_UTF8, MB_ERR_INVALID_CHARS, utf8.data(),
+      static_cast<int>(utf8.size()), nullptr, 0);
+  if (needed <= 0) return {};
+  std::wstring out(static_cast<size_t>(needed), L'\0');
+  if (::MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, utf8.data(),
+                            static_cast<int>(utf8.size()), out.data(),
+                            needed) <= 0) {
+    return {};
+  }
+  return out;
+}
+
+bool IsSafeScriptFileName(const std::wstring& name) {
+  if (name.empty() || name.size() > 128) return false;
+  if (name.find(L"..") != std::wstring::npos) return false;
+  for (wchar_t ch : name) {
+    const bool ok = (ch >= L'a' && ch <= L'z') ||
+                    (ch >= L'A' && ch <= L'Z') ||
+                    (ch >= L'0' && ch <= L'9') ||
+                    ch == L'.' || ch == L'_' || ch == L'-';
+    if (!ok) return false;
+  }
+  return name.size() > 4 &&
+         name.compare(name.size() - 4, 4, L".ps1") == 0;
+}
+
+std::wstring ResolveWindowsPowerShellPath() {
+  std::wstring sys_dir(MAX_PATH, L'\0');
+  UINT len = ::GetSystemDirectoryW(sys_dir.data(),
+                                   static_cast<UINT>(sys_dir.size()));
+  if (len > sys_dir.size()) {
+    sys_dir.resize(len);
+    len = ::GetSystemDirectoryW(sys_dir.data(),
+                                static_cast<UINT>(sys_dir.size()));
+  }
+  if (len == 0 || len > sys_dir.size()) return {};
+  sys_dir.resize(len);
+  std::wstring candidate =
+      sys_dir + L"\\WindowsPowerShell\\v1.0\\powershell.exe";
+  const DWORD attrs = ::GetFileAttributesW(candidate.c_str());
+  if (attrs != INVALID_FILE_ATTRIBUTES &&
+      (attrs & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+    return candidate;
+  }
+  return {};
+}
+
+bool LaunchHiddenPowerShellScript(const std::wstring& working_dir,
+                                  const std::wstring& script_name) {
+  if (working_dir.empty() || !IsSafeScriptFileName(script_name)) {
+    return false;
+  }
+  const DWORD dir_attrs = ::GetFileAttributesW(working_dir.c_str());
+  if (dir_attrs == INVALID_FILE_ATTRIBUTES ||
+      (dir_attrs & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+    return false;
+  }
+  std::wstring full_script = working_dir;
+  if (full_script.back() != L'\\' && full_script.back() != L'/') {
+    full_script.push_back(L'\\');
+  }
+  full_script += script_name;
+  const DWORD script_attrs = ::GetFileAttributesW(full_script.c_str());
+  if (script_attrs == INVALID_FILE_ATTRIBUTES ||
+      (script_attrs & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+    return false;
+  }
+
+  const std::wstring ps_path = ResolveWindowsPowerShellPath();
+  const std::wstring ps_exe = ps_path.empty() ? L"powershell.exe" : ps_path;
+  std::wstring cmd_line =
+      L"\"" + ps_exe +
+      L"\" -NoProfile -NonInteractive -WindowStyle Hidden "
+      L"-ExecutionPolicy Bypass -File \"" +
+      script_name + L"\"";
+  std::vector<wchar_t> cmd_buf(cmd_line.begin(), cmd_line.end());
+  cmd_buf.push_back(L'\0');
+
+  STARTUPINFOW si = {};
+  si.cb = sizeof(si);
+  si.dwFlags = STARTF_USESHOWWINDOW;
+  si.wShowWindow = SW_HIDE;
+  PROCESS_INFORMATION pi = {};
+  const BOOL created = ::CreateProcessW(
+      ps_path.empty() ? nullptr : ps_path.c_str(), cmd_buf.data(), nullptr,
+      nullptr, FALSE, CREATE_NO_WINDOW, nullptr, working_dir.c_str(), &si, &pi);
+  if (!created) {
+    return false;
+  }
+  ::CloseHandle(pi.hThread);
+  ::CloseHandle(pi.hProcess);
+  return true;
+}
 }  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project,
@@ -478,6 +584,22 @@ bool FlutterWindow::OnCreate() {
             }
           }
           result->Success(flutter::EncodableValue(true));
+          return;
+        }
+        if (method == "launchHiddenUpdater") {
+          bool launched = false;
+          if (call.arguments() != nullptr &&
+              std::holds_alternative<flutter::EncodableMap>(
+                  *call.arguments())) {
+            const auto& args =
+                std::get<flutter::EncodableMap>(*call.arguments());
+            const std::wstring working_dir =
+                Utf8ToWide(ReadMapString(args, "workingDirectory"));
+            const std::wstring script_name =
+                Utf8ToWide(ReadMapString(args, "scriptFileName"));
+            launched = LaunchHiddenPowerShellScript(working_dir, script_name);
+          }
+          result->Success(flutter::EncodableValue(launched));
           return;
         }
         if (method == "hideForExit") {

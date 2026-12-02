@@ -147,7 +147,9 @@ bool DesktopNoteWindow::Start() {
           first_frame_rendered_ = true;
           FlushPendingSnapshot();
           NotifyHostReady();
-          RevealIfReady();
+          if (!IsVisible()) {
+            RevealIfReady();
+          }
           result->Success(flutter::EncodableValue(true));
           return;
         }
@@ -172,7 +174,9 @@ bool DesktopNoteWindow::Start() {
 
   flutter_controller_->engine()->SetNextFrameCallback([this]() {
     first_frame_rendered_ = true;
-    RevealIfReady();
+    if (!IsVisible()) {
+      RevealIfReady();
+    }
   });
   flutter_controller_->ForceRedraw();
 
@@ -398,6 +402,9 @@ void DesktopNoteWindow::ApplyDwmStyling() {
                           sizeof(corner_pref));
   const MARGINS shadow_margins = {0, 0, 0, 1};
   ::DwmExtendFrameIntoClientArea(hwnd_, &shadow_margins);
+  ::SetWindowPos(hwnd_, nullptr, 0, 0, 0, 0,
+                 SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE |
+                     SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
 void DesktopNoteWindow::ApplyOpacity() {
@@ -579,7 +586,20 @@ LRESULT DesktopNoteWindow::HandleMessage(HWND hwnd,
     return 0;
   }
 
-  if (message == WM_NCCALCSIZE && wparam == TRUE) {
+  if (message == WM_NCCALCSIZE) {
+    return 0;
+  }
+
+  if (message == WM_NCACTIVATE) {
+    if (::IsIconic(hwnd)) {
+      return ::DefWindowProcW(hwnd, message, wparam, lparam);
+    }
+    // Suppress DefWindowProcW's legacy Win32 WS_THICKFRAME border repaint on
+    // focus transitions while allowing normal activation to proceed.
+    return TRUE;
+  }
+
+  if (message == WM_NCPAINT) {
     return 0;
   }
 

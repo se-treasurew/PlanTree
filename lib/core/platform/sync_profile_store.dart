@@ -96,11 +96,15 @@ class SyncProfileStore {
     final Object? last = value['last_server'];
     final Object? lastUsername = value['last_username'];
     final Object? lastAllowHttp = value['last_allow_insecure_http'];
+    final Object? rememberPassword = value['remember_password'];
     if (lastUsername != null && lastUsername is! String) {
       throw const FormatException('账号配置文件用户名格式错误');
     }
     if (lastAllowHttp != null && lastAllowHttp is! bool) {
       throw const FormatException('账号配置文件 HTTP 选项格式错误');
+    }
+    if (rememberPassword != null && rememberPassword is! bool) {
+      throw const FormatException('账号配置文件记住密码选项格式错误');
     }
     final Object? saved = value['active_account'];
     SyncAccount? account;
@@ -134,6 +138,7 @@ class SyncProfileStore {
       lastServer: last is String ? Uri.parse(last) : null,
       lastUsername: lastUsername as String?,
       lastAllowInsecureHttp: lastAllowHttp == true,
+      rememberPassword: rememberPassword == true,
     );
   }
 
@@ -155,6 +160,7 @@ class SyncProfileStore {
       if (profile.lastUsername != null && profile.lastUsername!.isNotEmpty)
         'last_username': profile.lastUsername,
       if (profile.lastAllowInsecureHttp) 'last_allow_insecure_http': true,
+      if (profile.rememberPassword) 'remember_password': true,
       if (account != null)
         'active_account': <String, Object?>{
           'server': account.server.toString(),
@@ -180,10 +186,33 @@ class SyncProfileStore {
   Future<void> writeRefresh(SyncAccount account, String? token) =>
       _vault.write(_credentialKey(account), token);
 
+  Future<String?> readSavedPassword(Uri server, String identifier) {
+    final String trimmed = identifier.trim();
+    if (trimmed.isEmpty) return Future<String?>.value(null);
+    return _vault.read(_savedPasswordKey(server, trimmed));
+  }
+
+  Future<void> writeSavedPassword(
+    Uri server,
+    String identifier,
+    String? password,
+  ) {
+    final String trimmed = identifier.trim();
+    if (trimmed.isEmpty) return Future<void>.value();
+    return _vault.write(_savedPasswordKey(server, trimmed), password);
+  }
+
   String _credentialKey(SyncAccount account) =>
       'plantree.${environment.profile}.sync.${_digest(account)}';
 
+  String _savedPasswordKey(Uri server, String identifier) =>
+      'plantree.${environment.profile}.saved_pw.${_passwordDigest(server, identifier)}';
+
   String _digest(SyncAccount account) => sha256
       .convert(utf8.encode('${account.server}\u0000${account.userId}'))
+      .toString();
+
+  String _passwordDigest(Uri server, String identifier) => sha256
+      .convert(utf8.encode('$server\u0000${identifier.toLowerCase()}'))
       .toString();
 }

@@ -120,3 +120,54 @@ class _SegmentTabState extends State<_SegmentTab> {
     );
   }
 }
+
+/// Compact opt-in checkbox for storing the login password in the OS secure vault.
+class AccountRememberPasswordRow extends StatelessWidget {
+  const AccountRememberPasswordRow({
+    super.key,
+    required this.value,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final bool value;
+  final bool enabled;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppTokens tokens = context.tokens;
+    return MouseRegion(
+      cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: enabled ? () => onChanged(!value) : null,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            SizedBox(
+              width: 20,
+              height: 20,
+              child: Checkbox(
+                key: const ValueKey<String>('account_sync_remember_password'),
+                value: value,
+                onChanged: enabled
+                    ? (bool? next) => onChanged(next ?? false)
+                    : null,
+              ),
+            ),
+            SizedBox(width: tokens.space2),
+            Flexible(
+              child: Text(
+                '记住密码（系统加密保存）',
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: enabled ? tokens.textSecondary : tokens.textMuted,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

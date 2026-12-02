@@ -2,11 +2,18 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
+
 import '../../domain/models/app_update_models.dart';
 import '../../domain/services/app_update_service.dart';
 import '../config/app_version.dart';
 import '../utils/sha256_utils.dart';
 import 'app_update_gateway.dart';
+
+typedef HiddenUpdaterLauncher = Future<bool> Function({
+  required String workingDirectory,
+  required String scriptFileName,
+});
 
 /// Windows implementation of [AppUpdateGateway] using `dart:io` [HttpClient],
 /// strict GitHub HTTPS host allowlisting, single-pass SHA-256 verification,
@@ -17,6 +24,7 @@ class WindowsAppUpdateGateway implements AppUpdateGateway {
     String? resolvedExecutablePath,
     this.tempRootOverride,
     this.processIdOverride,
+    this.hiddenUpdaterLauncher,
   }) : _resolvedExecutablePath =
             resolvedExecutablePath ?? Platform.resolvedExecutable;
 
@@ -24,7 +32,10 @@ class WindowsAppUpdateGateway implements AppUpdateGateway {
   final String _resolvedExecutablePath;
   final Directory? tempRootOverride;
   final int? processIdOverride;
+  final HiddenUpdaterLauncher? hiddenUpdaterLauncher;
 
+  static const MethodChannel _windowHostChannel =
+      MethodChannel('com.plantree.app/window_host');
   static const int _maxRedirects = 5;
   static const String _userAgent = 'PlanTree/${AppVersion.current}';
 
@@ -268,6 +279,14 @@ class WindowsAppUpdateGateway implements AppUpdateGateway {
     final List<int> utf8BomBytes = <int>[0xEF, 0xBB, 0xBF, ...utf8.encode(script)];
     await scriptFile.writeAsBytes(utf8BomBytes, flush: true);
 
+    final bool launchedNatively = await _tryLaunchHiddenUpdater(
+      workingDirectory: scriptFile.parent.path,
+      scriptFileName: 'apply_update.ps1',
+    );
+    if (launchedNatively) {
+      return;
+    }
+
     await Process.start(
       'cmd.exe',
       <String>[
@@ -286,6 +305,31 @@ class WindowsAppUpdateGateway implements AppUpdateGateway {
       workingDirectory: scriptFile.parent.path,
       mode: ProcessStartMode.detached,
     );
+  }
+
+  Future<bool> _tryLaunchHiddenUpdater({
+    required String workingDirectory,
+    required String scriptFileName,
+  }) async {
+    final HiddenUpdaterLauncher? override = hiddenUpdaterLauncher;
+    if (override != null) {
+      return override(
+        workingDirectory: workingDirectory,
+        scriptFileName: scriptFileName,
+      );
+    }
+    try {
+      final bool? launched = await _windowHostChannel.invokeMethod<bool>(
+        'launchHiddenUpdater',
+        <String, Object>{
+          'workingDirectory': workingDirectory,
+          'scriptFileName': scriptFileName,
+        },
+      );
+      return launched == true;
+    } catch (_) {
+      return false;
+    }
   }
 
   @override

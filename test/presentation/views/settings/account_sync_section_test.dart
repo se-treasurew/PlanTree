@@ -176,6 +176,70 @@ void main() {
   });
 
   testWidgets(
+    'remembers password when opted in, prefills after disconnect, and clears autofill on username edit',
+    (tester) async {
+      final _Controller controller = _Controller()
+        ..server = Uri.parse('https://sync.example.invalid')
+        ..rememberedUsername = 'planner';
+      addTearDown(controller.dispose);
+      await _open(tester, controller);
+
+      await tester.tap(find.text('连接服务器'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('account_sync_password')),
+        'Plan2026!',
+      );
+      await tester.tap(
+        find.byKey(const ValueKey<String>('account_sync_remember_password')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('连接并同步'));
+      await tester.pumpAndSettle();
+      expect(controller.connectedRememberPassword, isTrue);
+      expect(find.text('在线模式 · planner'), findsOneWidget);
+
+      // Sign out and reopen: saved password is prefilled and submits directly.
+      await tester.tap(find.text('切回离线'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('退出账号'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('连接服务器'));
+      await tester.pumpAndSettle();
+      final Checkbox rememberBox = tester.widget<Checkbox>(
+        find.byKey(const ValueKey<String>('account_sync_remember_password')),
+      );
+      expect(rememberBox.value, isTrue);
+      final EditableText prefilledPw = tester.widget<EditableText>(
+        find.descendant(
+          of: find.byKey(const ValueKey<String>('account_sync_password')),
+          matching: find.byType(EditableText),
+        ),
+      );
+      expect(prefilledPw.controller.text, 'Plan2026!');
+
+      // Editing username clears the autofilled password so it is never sent for another user.
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('account_sync_username')),
+        'other_user',
+      );
+      await tester.pumpAndSettle();
+      expect(prefilledPw.controller.text, isEmpty);
+
+      // Reopening with saved username again allows one-click sign-in without re-typing password.
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('连接服务器'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('连接并同步'));
+      await tester.pumpAndSettle();
+      expect(find.text('在线模式 · planner'), findsOneWidget);
+      expect(controller.connectedPassword, 'Plan2026!');
+    },
+  );
+
+  testWidgets(
     'connects directly without requiring server check while keeping check button usable',
     (tester) async {
       final _Controller controller = _Controller()
@@ -514,12 +578,16 @@ class _Controller implements AccountSyncController {
   Uri server = Uri.parse('https://sync.example.invalid');
   String? rememberedUsername;
   bool rememberedAllowHttp = false;
+  bool rememberedPasswordFlag = false;
+  final Map<String, String> savedPasswords = <String, String>{};
   bool allowRegistration = false;
   bool requireEmailVerification = false;
   bool emailEnabled = false;
   bool registered = false;
   bool checkedAllowHttp = false;
   bool connectedAllowHttp = false;
+  bool connectedRememberPassword = false;
+  String? connectedPassword;
   String? registeredEmail;
   String? registeredCode;
   int offlineTasks = 0;
@@ -545,6 +613,16 @@ class _Controller implements AccountSyncController {
 
   @override
   bool get savedAllowInsecureHttp => rememberedAllowHttp;
+
+  @override
+  bool get savedRememberPassword => rememberedPasswordFlag;
+
+  @override
+  Future<String?> loadSavedPassword({
+    required Uri server,
+    required String identifier,
+    bool allowInsecureHttp = false,
+  }) async => savedPasswords['$server|${identifier.trim().toLowerCase()}'];
 
   @override
   Future<int> offlineTaskCount() async {
@@ -630,6 +708,7 @@ class _Controller implements AccountSyncController {
     required bool register,
     required OfflineImportChoice importChoice,
     bool allowInsecureHttp = false,
+    bool rememberPassword = false,
     String? email,
     String? emailCode,
   }) async {
@@ -638,7 +717,16 @@ class _Controller implements AccountSyncController {
     registeredCode = emailCode;
     connectChoice = importChoice;
     connectedAllowHttp = allowInsecureHttp;
+    connectedRememberPassword = rememberPassword;
+    connectedPassword = password;
     if (connectError case final Object error) throw error;
+    rememberedPasswordFlag = rememberPassword;
+    final String key = '$server|${username.trim().toLowerCase()}';
+    if (rememberPassword) {
+      savedPasswords[key] = password;
+    } else {
+      savedPasswords.remove(key);
+    }
     setOnline(
       serverOverride: server,
       usernameOverride: username,

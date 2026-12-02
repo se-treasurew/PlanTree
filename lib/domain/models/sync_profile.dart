@@ -21,6 +21,7 @@ class SyncProfile {
     this.lastServer,
     this.lastUsername,
     this.lastAllowInsecureHttp = false,
+    this.rememberPassword = false,
   });
 
   final String deviceId;
@@ -28,4 +29,5 @@ class SyncProfile {
   final Uri? lastServer;
   final String? lastUsername;
   final bool lastAllowInsecureHttp;
+  final bool rememberPassword;
 }

@@ -94,6 +94,29 @@ class AccountSessionManager implements AccountSyncController {
       _profile.activeAccount?.allowInsecureHttp ??
       _profile.lastAllowInsecureHttp;
 
+  @override
+  bool get savedRememberPassword => _profile.rememberPassword;
+
+  @override
+  Future<String?> loadSavedPassword({
+    required Uri server,
+    required String identifier,
+    bool allowInsecureHttp = false,
+  }) async {
+    final String trimmed = identifier.trim();
+    if (trimmed.isEmpty) return null;
+    try {
+      final Uri canonical = HttpSyncClient.normalizeServerUri(
+        server,
+        allowInsecureLocal: environment.allowInsecureLocal,
+        allowInsecureHttp: allowInsecureHttp,
+      );
+      return await store.readSavedPassword(canonical, trimmed);
+    } on Object {
+      return null;
+    }
+  }
+
   Future<AccountWorkspace> initialize() async {
     _profile = await store.loadOrCreate();
     final SyncAccount? account = _profile.activeAccount;
@@ -169,6 +192,7 @@ class AccountSessionManager implements AccountSyncController {
         lastServer: client.serverUri,
         lastUsername: _profile.lastUsername,
         lastAllowInsecureHttp: persistedHttp,
+        rememberPassword: _profile.rememberPassword,
       );
       await store.save(updated);
       _profile = updated;
@@ -213,6 +237,14 @@ class AccountSessionManager implements AccountSyncController {
         email: email,
         code: code,
         newPassword: newPassword,
+      );
+      await _writeSavedPasswordForIdentifiers(
+        client.serverUri,
+        <String?>[
+          email,
+          if (_profile.lastServer == client.serverUri) _profile.lastUsername,
+        ],
+        null,
       );
     } finally {
       client.dispose();
@@ -271,6 +303,7 @@ class AccountSessionManager implements AccountSyncController {
         lastServer: nextAccount.server,
         lastUsername: nextAccount.username,
         lastAllowInsecureHttp: nextAccount.allowInsecureHttp,
+        rememberPassword: _profile.rememberPassword,
       );
       await store.save(nextProfile);
       _profile = nextProfile;
@@ -303,15 +336,21 @@ class AccountSessionManager implements AccountSyncController {
       );
       changed = true;
       // Password change revokes all sessions server-side; sign out this device
-      // cleanly while keeping the cached account DB and remembered server/user.
+      // cleanly and clear any saved password so the user must enter the new one.
       final SyncProfile next = SyncProfile(
         deviceId: _profile.deviceId,
         lastServer: account.server,
         lastUsername: account.username,
         lastAllowInsecureHttp: account.allowInsecureHttp,
+        rememberPassword: false,
       );
       await store.save(next);
       await store.writeRefresh(account, null);
+      await _writeSavedPasswordForIdentifiers(
+        account.server,
+        <String?>[account.username, account.email],
+        null,
+      );
       await onWorkspace(offline);
       _profile = next;
       _online = null;
@@ -336,6 +375,7 @@ class AccountSessionManager implements AccountSyncController {
     required bool register,
     required OfflineImportChoice importChoice,
     bool allowInsecureHttp = false,
+    bool rememberPassword = false,
     String? email,
     String? emailCode,
   }) => _serialize(() async {
@@ -409,6 +449,11 @@ class AccountSessionManager implements AccountSyncController {
         );
       }
       await store.writeRefresh(account, token);
+      await _writeSavedPasswordForIdentifiers(
+        account.server,
+        <String?>[account.username, account.email, username],
+        rememberPassword ? password : null,
+      );
       binding = account;
       token = null;
       final SyncProfile next = SyncProfile(
@@ -417,6 +462,7 @@ class AccountSessionManager implements AccountSyncController {
         lastServer: account.server,
         lastUsername: account.username,
         lastAllowInsecureHttp: persistedInsecureHttp,
+        rememberPassword: rememberPassword,
       );
       await store.save(next);
       if (replacing) {
@@ -460,6 +506,7 @@ class AccountSessionManager implements AccountSyncController {
         lastServer: account.server,
         lastUsername: account.username,
         lastAllowInsecureHttp: account.allowInsecureHttp,
+        rememberPassword: _profile.rememberPassword,
       );
       await store.save(next);
       try {
@@ -677,6 +724,21 @@ class AccountSessionManager implements AccountSyncController {
       '${target.path}${Platform.pathSeparator}plantree_backup_${const Uuid().v7()}.json',
     );
     await file.writeAsString(jsonEncode(payload), flush: true);
+  }
+
+  Future<void> _writeSavedPasswordForIdentifiers(
+    Uri server,
+    Iterable<String?> identifiers,
+    String? password,
+  ) async {
+    final Set<String> seen = <String>{};
+    for (final String? raw in identifiers) {
+      final String trimmed = raw?.trim() ?? '';
+      if (trimmed.isEmpty) continue;
+      if (seen.add(trimmed.toLowerCase())) {
+        await store.writeSavedPassword(server, trimmed, password);
+      }
+    }
   }
 
   static AppDatabase _openDefaultDatabase(String name) =>

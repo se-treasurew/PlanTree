@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
@@ -140,6 +141,197 @@ void main() {
       expect(backups, hasLength(1));
     },
     skip: testServer == null ? 'Requires a disposable Go sync server.' : false,
+  );
+
+  test(
+    'saves encrypted password on opt-in login, preserves on disconnect, and clears on uncheck/change/reset',
+    () async {
+      final bool previousWarning =
+          driftRuntimeOptions.dontWarnAboutMultipleDatabases;
+      driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+      addTearDown(() {
+        driftRuntimeOptions.dontWarnAboutMultipleDatabases = previousWarning;
+      });
+
+      final HttpServer httpServer = await HttpServer.bind(
+        InternetAddress.loopbackIPv4,
+        0,
+      );
+      addTearDown(() => httpServer.close(force: true));
+      httpServer.listen((HttpRequest req) async {
+        final String path = req.uri.path;
+        await req.drain<void>();
+        req.response.headers.contentType = ContentType.json;
+        final Map<String, Object?> userJson = <String, Object?>{
+          'id': 'u-1',
+          'username': 'planner',
+          'email': 'planner@example.com',
+        };
+        if (path == '/api/v1/auth/login' || path == '/api/v1/auth/refresh') {
+          req.response.write(
+            jsonEncode(<String, Object?>{
+              'access_token': 'acc-tok',
+              'refresh_token': 'ref-tok',
+              'expires_in': 600,
+              'user': userJson,
+            }),
+          );
+        } else if (path == '/api/v1/auth/change-password' ||
+            path == '/api/v1/auth/reset-password' ||
+            path == '/api/v1/auth/logout') {
+          req.response.write(jsonEncode(<String, Object?>{'ok': true}));
+        } else if (path == '/api/v1/sync/pull') {
+          req.response.write(
+            jsonEncode(<String, Object?>{
+              'cursor': 0,
+              'has_more': false,
+              'epoch': 'e1',
+              'changes': <Object?>[],
+            }),
+          );
+        } else if (path == '/api/v1/sync/push') {
+          req.response.write(
+            jsonEncode(<String, Object?>{
+              'cursor': 0,
+              'epoch': 'e1',
+              'results': <Object?>[],
+            }),
+          );
+        } else {
+          req.response.statusCode = HttpStatus.notFound;
+          req.response.write(jsonEncode(<String, Object?>{'code': 'not_found'}));
+        }
+        await req.response.close();
+      });
+
+      final Directory temp = await Directory.systemTemp.createTemp('pt_pw_mgr_');
+      addTearDown(() => temp.delete(recursive: true));
+      File file(String name) =>
+          File('${temp.path}${Platform.pathSeparator}$name');
+      AppDatabase open(String name) =>
+          AppDatabase(NativeDatabase(file('$name.sqlite')));
+      final AppEnvironment environment = AppEnvironment.resolve(
+        isReleaseBuild: false,
+      );
+      final AppDatabase deviceDb = open(environment.databaseName);
+      final AccountWorkspace offline = AccountWorkspace(
+        deviceDb,
+        LocalTaskRepository(deviceDb),
+        LocalSettingsRepository(deviceDb),
+      );
+      addTearDown(deviceDb.close);
+
+      final _Vault vault = _Vault();
+      final SyncProfileStore store = SyncProfileStore(
+        metadata: file('profile.json'),
+        environment: environment,
+        vault: vault,
+      );
+      final AccountSessionManager manager = AccountSessionManager(
+        environment: environment,
+        store: store,
+        offline: offline,
+        openDatabase: open,
+        onWorkspace: (_) async {},
+      );
+      addTearDown(manager.close);
+      await manager.initialize();
+
+      final Uri server = Uri.parse('http://127.0.0.1:${httpServer.port}');
+      await manager.connect(
+        server: server,
+        username: 'planner',
+        password: 'SavedPass!99',
+        register: false,
+        importChoice: OfflineImportChoice.accountOnly,
+        rememberPassword: true,
+      );
+      expect(manager.savedRememberPassword, isTrue);
+      expect(await file('profile.json').readAsString(), isNot(contains('SavedPass!99')));
+
+      await manager.disconnect();
+      expect(manager.savedRememberPassword, isTrue);
+      expect(
+        await manager.loadSavedPassword(server: server, identifier: 'planner'),
+        'SavedPass!99',
+      );
+      expect(
+        await manager.loadSavedPassword(
+          server: server,
+          identifier: 'PLANNER@EXAMPLE.COM',
+        ),
+        'SavedPass!99',
+      );
+
+      // Reconnecting with rememberPassword=false clears stored password.
+      await manager.connect(
+        server: server,
+        username: 'planner',
+        password: 'SavedPass!99',
+        register: false,
+        importChoice: OfflineImportChoice.accountOnly,
+        rememberPassword: false,
+      );
+      expect(manager.savedRememberPassword, isFalse);
+      expect(
+        await manager.loadSavedPassword(server: server, identifier: 'planner'),
+        isNull,
+      );
+
+      // Re-save, then changePassword clears saved password and unsets flag.
+      await manager.connect(
+        server: server,
+        username: 'planner',
+        password: 'SavedPass!99',
+        register: false,
+        importChoice: OfflineImportChoice.accountOnly,
+        rememberPassword: true,
+      );
+      await manager.changePassword(
+        currentPassword: 'SavedPass!99',
+        newPassword: 'BrandNewPass!88',
+      );
+      expect(manager.savedRememberPassword, isFalse);
+      expect(
+        await manager.loadSavedPassword(server: server, identifier: 'planner'),
+        isNull,
+      );
+      expect(
+        await manager.loadSavedPassword(
+          server: server,
+          identifier: 'planner@example.com',
+        ),
+        isNull,
+      );
+
+      // Re-save, disconnect, then resetPasswordByEmail clears stored password.
+      await manager.connect(
+        server: server,
+        username: 'planner',
+        password: 'BrandNewPass!88',
+        register: false,
+        importChoice: OfflineImportChoice.accountOnly,
+        rememberPassword: true,
+      );
+      await manager.disconnect();
+      await manager.resetPasswordByEmail(
+        server: server,
+        email: 'planner@example.com',
+        code: '123456',
+        newPassword: 'ResetPass!77',
+      );
+      expect(
+        await manager.loadSavedPassword(server: server, identifier: 'planner'),
+        isNull,
+      );
+      expect(
+        await manager.loadSavedPassword(
+          server: server,
+          identifier: 'planner@example.com',
+        ),
+        isNull,
+      );
+    },
   );
 }
 
