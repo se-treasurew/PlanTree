@@ -23,6 +23,9 @@ migrate_working_dir/
 .env
 .env.*
 !.env.example
+android/key.properties
+*.jks
+*.keystore
 
 # IntelliJ / VS Code / IDE
 *.iml

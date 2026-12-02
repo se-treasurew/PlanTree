@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -32,12 +34,26 @@ android {
         versionName = flutter.versionName
     }
 
-    val keystore = providers.environmentVariable("PLANTREE_ANDROID_KEYSTORE").orNull
+    val keyPropertiesFile = rootProject.file("key.properties")
+    val keyProperties = Properties().apply {
+        if (keyPropertiesFile.isFile) {
+            keyPropertiesFile.inputStream().use { load(it) }
+        }
+    }
+    fun signingValue(envName: String, propName: String): String? =
+        providers.environmentVariable(envName).orNull?.takeIf { it.isNotBlank() }
+            ?: keyProperties.getProperty(propName)?.trim()?.takeIf { it.isNotEmpty() }
+
+    val keystore = signingValue("PLANTREE_ANDROID_KEYSTORE", "storeFile")
     val releaseSigning = if (keystore == null) null else signingConfigs.create("planTreeRelease") {
-        storeFile = rootProject.file(keystore)
-        storePassword = providers.environmentVariable("PLANTREE_ANDROID_STORE_PASSWORD").get()
-        keyAlias = providers.environmentVariable("PLANTREE_ANDROID_KEY_ALIAS").get()
-        keyPassword = providers.environmentVariable("PLANTREE_ANDROID_KEY_PASSWORD").get()
+        val candidate = file(keystore)
+        storeFile = if (candidate.isAbsolute) candidate else rootProject.file(keystore)
+        storePassword = signingValue("PLANTREE_ANDROID_STORE_PASSWORD", "storePassword")
+            ?: error("Missing Android keystore storePassword")
+        keyAlias = signingValue("PLANTREE_ANDROID_KEY_ALIAS", "keyAlias")
+            ?: error("Missing Android keystore keyAlias")
+        keyPassword = signingValue("PLANTREE_ANDROID_KEY_PASSWORD", "keyPassword")
+            ?: error("Missing Android keystore keyPassword")
     }
 
     buildTypes {
