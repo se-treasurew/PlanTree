@@ -22,6 +22,7 @@ class MobileGoalTreeNodeRow extends ConsumerWidget {
     required this.isCollapsed,
     required this.hiddenDescendantCount,
     this.onToggleCollapse,
+    this.onChooseParent,
   });
 
   final TaskTreeNode node;
@@ -30,6 +31,7 @@ class MobileGoalTreeNodeRow extends ConsumerWidget {
   final bool isCollapsed;
   final int hiddenDescendantCount;
   final VoidCallback? onToggleCollapse;
+  final ValueChanged<TaskItem>? onChooseParent;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -37,6 +39,7 @@ class MobileGoalTreeNodeRow extends ConsumerWidget {
     final TaskItem task = node.task;
     final bool hidden = node.isViewHidden;
     final bool muted = hidden || task.isDone || task.isCancelled;
+    final ValueChanged<TaskItem>? chooseParent = onChooseParent;
     final TaskWorkflowHelper workflow = TaskWorkflowHelper(
       context: context,
       ref: ref,
@@ -87,6 +90,9 @@ class MobileGoalTreeNodeRow extends ConsumerWidget {
               context: context,
               task: task,
               workflow: workflow,
+              onReparent: chooseParent == null
+                  ? null
+                  : () => chooseParent(task),
             ),
             borderRadius: BorderRadius.circular(tokens.radiusMd),
             child: Padding(
@@ -103,7 +109,9 @@ class MobileGoalTreeNodeRow extends ConsumerWidget {
                           task.granularity,
                           task.periodKey,
                         ),
-                        background: hidden ? tokens.bgCanvas : tokens.bgSelected,
+                        background: hidden
+                            ? tokens.bgCanvas
+                            : tokens.bgSelected,
                         foreground: hidden
                             ? tokens.textMuted
                             : tokens.accentPrimary,
@@ -158,6 +166,9 @@ class MobileGoalTreeNodeRow extends ConsumerWidget {
               context: context,
               task: task,
               workflow: workflow,
+              onReparent: chooseParent == null
+                  ? null
+                  : () => chooseParent(task),
             ),
             icon: const Icon(Icons.more_horiz, size: 20),
           ),

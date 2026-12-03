@@ -43,6 +43,7 @@ class UpdateTaskInput {
     this.remindOffsetMinutes = unsetField,
     this.clearSchedule = false,
     this.expectedSchedule,
+    this.expectedParentId = unsetField,
   });
 
   final String taskId;
@@ -60,6 +61,10 @@ class UpdateTaskInput {
 
   /// If set, validates the task's original scheduling state before updating.
   final TaskItem? expectedSchedule;
+
+  /// Requires the task's current parent to match before updating. A null value
+  /// requires a root task. [unsetField] leaves the current parent unchecked.
+  final Object? expectedParentId;
 }
 
 /// Abstract data access contract for tasks (Local-First SQLite in V1.0,

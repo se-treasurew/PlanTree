@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_tokens.dart';
+import '../../domain/models/task_item.dart';
 import '../../domain/models/task_tree_node.dart';
 import '../views/tree_review/tree_overview_filter.dart';
 import 'mobile_goal_tree_node_row.dart';
@@ -15,6 +16,7 @@ class MobileGoalTreeBranch extends StatefulWidget {
     this.expandDescendants = false,
     this.collapsedNodeIds,
     this.onToggleCollapse,
+    this.onChooseParent,
   });
 
   final TaskTreeNode node;
@@ -25,6 +27,7 @@ class MobileGoalTreeBranch extends StatefulWidget {
   final bool expandDescendants;
   final Set<String>? collapsedNodeIds;
   final ValueChanged<String>? onToggleCollapse;
+  final ValueChanged<TaskItem>? onChooseParent;
 
   @override
   State<MobileGoalTreeBranch> createState() => _MobileGoalTreeBranchState();
@@ -50,6 +53,7 @@ class _MobileGoalTreeBranchState extends State<MobileGoalTreeBranch> {
       today: widget.today,
       isCollapsed: collapsed,
       hiddenDescendantCount: collapsed ? countTreeDescendants(node) : 0,
+      onChooseParent: widget.onChooseParent,
       onToggleCollapse: hasChildren
           ? () {
               if (widget.onToggleCollapse != null) {
@@ -90,6 +94,7 @@ class _MobileGoalTreeBranchState extends State<MobileGoalTreeBranch> {
                       expandDescendants: widget.expandDescendants,
                       collapsedNodeIds: widget.collapsedNodeIds,
                       onToggleCollapse: widget.onToggleCollapse,
+                      onChooseParent: widget.onChooseParent,
                     ),
                 ],
               ),

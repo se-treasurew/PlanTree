@@ -182,6 +182,11 @@ class LocalTaskRepository implements TaskRepository {
   Future<TaskItem> updateTask(UpdateTaskInput input) {
     return _db.transaction(() async {
       final TaskItem existing = await _requireLiveTask(input.taskId);
+      final Object? expectedParentId = input.expectedParentId;
+      if (!identical(expectedParentId, unsetField) &&
+          existing.parentId != expectedParentId) {
+        throw const DomainValidationException('上级目标已变化，请重新查看后再操作。');
+      }
       final TaskItem? expectedSchedule = input.expectedSchedule;
       if (expectedSchedule != null &&
           !existing.hasSameSchedulingState(expectedSchedule)) {

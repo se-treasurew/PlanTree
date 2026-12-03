@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/app_tokens.dart';
 import '../providers/workspace_providers.dart';
 import '../widgets/linear_surface_button.dart';
+import 'mobile_goal_tree_orientation.dart';
 
 class MobileGoalTreeHeader extends ConsumerWidget {
   const MobileGoalTreeHeader({
@@ -20,10 +21,15 @@ class MobileGoalTreeHeader extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final AppTokens tokens = context.tokens;
+    final bool landscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
     return ColoredBox(
       color: tokens.bgSurface,
       child: Padding(
-        padding: EdgeInsets.all(tokens.space4),
+        padding: EdgeInsets.symmetric(
+          horizontal: tokens.space4,
+          vertical: landscape ? tokens.space1 : tokens.space4,
+        ),
         child: Row(
           children: <Widget>[
             Expanded(
@@ -38,12 +44,16 @@ class MobileGoalTreeHeader extends ConsumerWidget {
                   ),
                   Text(
                     '筛选：${filter.label}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.labelSmall
                         ?.copyWith(color: tokens.textSecondary),
                   ),
                 ],
               ),
             ),
+            SizedBox(width: tokens.space2),
+            MobileGoalTreeOrientationButton(showGraphOptions: graphMode),
             SizedBox(width: tokens.space2),
             LinearSurfaceButton(
               key: const ValueKey<String>('mobile_tree_mode'),
@@ -102,6 +112,44 @@ class MobileGoalTreeHeader extends ConsumerWidget {
                   ref.read(treeOverviewFilterProvider.notifier).select(option);
                   Navigator.pop(sheetContext);
                 },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class MobileGoalTreeEmptyState extends StatelessWidget {
+  const MobileGoalTreeEmptyState({
+    super.key,
+    required this.filtered,
+    required this.onClear,
+  });
+
+  final bool filtered;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppTokens tokens = context.tokens;
+    return Center(
+      child: Padding(
+        padding: EdgeInsets.all(tokens.space6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text(
+              filtered ? '暂无符合条件的任务节点' : '创建任务后可以在这里查看上级目标和子任务。',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: tokens.textSecondary),
+            ),
+            if (filtered)
+              TextButton(
+                key: const ValueKey<String>('mobile_tree_filter_clear'),
+                onPressed: onClear,
+                child: const Text('清除筛选'),
               ),
           ],
         ),

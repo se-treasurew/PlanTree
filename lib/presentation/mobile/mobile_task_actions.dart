@@ -13,6 +13,7 @@ Future<void> showMobileTaskActions({
   required TaskItem task,
   required TaskWorkflowHelper workflow,
   VoidCallback? onOpenRelations,
+  VoidCallback? onReparent,
   ValueChanged<TaskItem>? onSchedule,
   ValueChanged<TaskItem>? onUnschedule,
 }) async {
@@ -20,6 +21,7 @@ Future<void> showMobileTaskActions({
   final TaskContextMenuCallbacks callbacks = workflow.buildMenuCallbacks(
     task,
     onOpenTree: onOpenRelations,
+    onReparent: onReparent,
   );
   final entries = buildTaskMenuEntries(task: task, callbacks: callbacks);
   void dispatch(TaskMenuAction action) {
@@ -60,7 +62,11 @@ Future<void> showMobileTaskActions({
             switch (entry) {
               InstantMenuActionItem<TaskMenuAction>() => ListTile(
                 leading: Icon(entry.icon),
-                title: Text(entry.label),
+                title: Text(
+                  entry.value == TaskMenuAction.reparent
+                      ? '更换父任务'
+                      : entry.label,
+                ),
                 textColor: entry.isDanger
                     ? tokens.semanticOverdue
                     : tokens.textPrimary,

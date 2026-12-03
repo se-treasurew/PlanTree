@@ -84,6 +84,122 @@ void main() {
   });
 
   group('Parent Deletion, Relations, Reorder, Defer & Copy', () {
+    test('parent guard requires the observed parent and preserves other edits', () async {
+      final TaskItem originalParent = await repo.createTask(
+        const CreateTaskInput(
+          title: '周目标',
+          granularity: Granularity.week,
+          periodKey: '2026-W49',
+        ),
+      );
+      final TaskItem nextParent = await repo.createTask(
+        const CreateTaskInput(
+          title: '年目标',
+          granularity: Granularity.year,
+          periodKey: '2026',
+        ),
+      );
+      final TaskItem task = await repo.createTask(
+        const CreateTaskInput(
+          title: '日计划',
+          granularity: Granularity.day,
+          periodKey: '2026-11-30',
+        ),
+      );
+      await repo.updateTask(UpdateTaskInput(taskId: task.id, note: '已同步备注'));
+
+      final TaskItem attached = await repo.updateTask(
+        UpdateTaskInput(
+          taskId: task.id,
+          parentId: originalParent.id,
+          expectedParentId: null,
+        ),
+      );
+      expect(attached.parentId, originalParent.id);
+      expect(attached.note, '已同步备注');
+
+      fakeNowUtc = DateTime.utc(2026, 11, 30, 8, 15);
+      await expectLater(
+        repo.updateTask(
+          UpdateTaskInput(
+            taskId: task.id,
+            parentId: nextParent.id,
+            expectedParentId: null,
+            note: '过时写入',
+          ),
+        ),
+        throwsA(isA<DomainValidationException>()),
+      );
+      final TaskItem? afterRejection = await repo.getById(task.id);
+      expect(afterRejection?.parentId, attached.parentId);
+      expect(afterRejection?.note, attached.note);
+      expect(afterRejection?.updatedAtUtcMs, attached.updatedAtUtcMs);
+
+      final TaskItem moved = await repo.updateTask(
+        UpdateTaskInput(
+          taskId: task.id,
+          parentId: nextParent.id,
+          expectedParentId: originalParent.id,
+        ),
+      );
+      expect(moved.parentId, nextParent.id);
+      await expectLater(
+        repo.updateTask(
+          UpdateTaskInput(
+            taskId: task.id,
+            parentId: null,
+            expectedParentId: originalParent.id,
+          ),
+        ),
+        throwsA(isA<DomainValidationException>()),
+      );
+      expect((await repo.getById(task.id))?.parentId, nextParent.id);
+
+      final TaskItem detached = await repo.updateTask(
+        UpdateTaskInput(
+          taskId: task.id,
+          parentId: null,
+          expectedParentId: nextParent.id,
+        ),
+      );
+      expect(detached.parentId, isNull);
+      expect(detached.note, attached.note);
+    });
+
+    test('guarded parent updates still reject deleted tasks and invalid parents', () async {
+      final TaskItem parent = await repo.createTask(
+        const CreateTaskInput(
+          title: '周目标',
+          granularity: Granularity.week,
+          periodKey: '2026-W49',
+        ),
+      );
+      final TaskItem task = await repo.createTask(
+        const CreateTaskInput(
+          title: '日计划',
+          granularity: Granularity.day,
+          periodKey: '2026-11-30',
+        ),
+      );
+      await repo.softDeleteTask(parent.id);
+      final UpdateTaskInput input = UpdateTaskInput(
+        taskId: task.id,
+        parentId: parent.id,
+        expectedParentId: null,
+      );
+
+      await expectLater(
+        repo.updateTask(input),
+        throwsA(isA<InvalidParentRelationException>()),
+      );
+      expect((await repo.getById(task.id))?.parentId, isNull);
+      await repo.softDeleteTask(task.id);
+      await expectLater(
+        repo.updateTask(input),
+        throwsA(isA<TaskNotFoundException>()),
+      );
+    });
+
     test('schedule guard preserves unrelated edits and rejects newer schedules', () async {
       final TaskItem task = await repo.createTask(const CreateTaskInput(
         title: '原任务',

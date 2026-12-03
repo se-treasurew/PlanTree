@@ -4,6 +4,7 @@ import 'package:flutter/services.dart' show SystemNavigator;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/platform/screen_orientation_service.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../domain/models/app_settings.dart';
 import '../providers/repository_providers.dart';
@@ -12,7 +13,15 @@ import '../views/settings/settings_view.dart';
 import '../widgets/linear_surface_button.dart';
 import 'mobile_bottom_navigation.dart';
 import 'mobile_goal_tree.dart';
+import 'mobile_goal_tree_orientation.dart';
 import 'mobile_period_view.dart';
+
+final _workspaceScreenOrientationProvider =
+    Provider.autoDispose<ScreenOrientationPreference>(
+      (Ref ref) => ref.watch(shellNavigationProvider) == AppSection.treeReview
+          ? ref.watch(mobileTreeScreenOrientationPreferenceProvider)
+          : ScreenOrientationPreference.system,
+    );
 
 /// Touch workspace shared by Android phones and tablets.
 class MobileWorkspace extends ConsumerStatefulWidget {
@@ -27,6 +36,23 @@ class MobileWorkspace extends ConsumerStatefulWidget {
 class _MobileWorkspaceState extends ConsumerState<MobileWorkspace> {
   AppSection _lastCalendar = AppSection.day;
   bool _confirmingExit = false;
+
+  @override
+  void initState() {
+    super.initState();
+    ref.listenManual(_workspaceScreenOrientationProvider, (
+      _,
+      ScreenOrientationPreference preference,
+    ) {
+      ScreenOrientationService.instance.request(this, preference);
+    }, fireImmediately: true);
+  }
+
+  @override
+  void dispose() {
+    ScreenOrientationService.instance.release(this);
+    super.dispose();
+  }
 
   Future<void> _handleBack() async {
     if (_confirmingExit || ModalRoute.of(context)?.isCurrent != true) return;

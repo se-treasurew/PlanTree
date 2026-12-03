@@ -1,19 +1,31 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_tokens.dart';
-import '../../domain/models/app_settings.dart';
-import '../../domain/models/domain_exception.dart';
 import '../../domain/models/task_item.dart';
 import '../../domain/models/task_tree_node.dart';
-import '../../domain/services/tree_graph_layout_service.dart';
 import '../providers/day_view_providers.dart';
 import '../providers/repository_providers.dart';
 import '../providers/workspace_providers.dart';
 import '../views/tree_review/tree_overview_filter.dart';
+import '../widgets/task_workflow_helper.dart';
 import 'mobile_goal_tree_branch.dart';
 import 'mobile_goal_tree_graph.dart';
 import 'mobile_goal_tree_header.dart';
+import 'mobile_goal_tree_orientation.dart';
+import 'mobile_goal_tree_viewport.dart';
+import 'mobile_tree_reparent_actions.dart';
+
+export 'mobile_task_relations_dialog.dart' show showMobileTaskRelations;
+
+final _mobileFilteredForestProvider = Provider.autoDispose<List<TaskTreeNode>>(
+  (Ref ref) => applyTreeOverviewFilter(
+    ref.watch(taskForestProvider),
+    ref.watch(treeOverviewFilterProvider),
+  ),
+);
 
 class MobileGoalTree extends ConsumerStatefulWidget {
   const MobileGoalTree({super.key});
@@ -23,21 +35,74 @@ class MobileGoalTree extends ConsumerStatefulWidget {
 }
 
 class _MobileGoalTreeState extends ConsumerState<MobileGoalTree> {
+  final MobileGoalTreeViewport _viewport = MobileGoalTreeViewport();
   bool _graphMode = true;
-  bool _initialized = false;
-  Set<String> _collapsedIds = <String>{};
+  Set<String> _collapsedIds = const <String>{};
+  String? _focusedTaskId;
+  int _focusRequest = 0;
+  bool _retainZoomForFocus = false;
+  TaskItem? _movedTaskToFocus;
 
-  void _initializeCollapse(List<TaskTreeNode> forest) {
-    if (_initialized || forest.isEmpty) return;
-    _collapsedIds = const TreeGraphLayoutService().collectExpandableIds(forest);
-    _collapsedIds.removeAll(forest.map((TaskTreeNode root) => root.task.id));
-    _initialized = true;
+  @override
+  void dispose() {
+    _viewport.dispose();
+    super.dispose();
   }
 
   void _toggleCollapse(String taskId) {
     setState(() {
-      if (!_collapsedIds.add(taskId)) _collapsedIds.remove(taskId);
+      final Set<String> next = <String>{..._collapsedIds};
+      if (!next.add(taskId)) next.remove(taskId);
+      _collapsedIds = next;
+      _focusedTaskId = taskId;
     });
+  }
+
+  void _focusTask(
+    String taskId, {
+    List<TaskTreeNode>? forest,
+    bool retainZoom = false,
+  }) {
+    _movedTaskToFocus = null;
+    final Map<String, String?> parents = <String, String?>{};
+    void collect(TaskTreeNode node, String? parentId) {
+      final String id = node.task.id;
+      parents[id] = parentId;
+      for (final TaskTreeNode child in node.children) {
+        collect(child, id);
+      }
+    }
+
+    for (final TaskTreeNode root
+        in forest ?? ref.read(_mobileFilteredForestProvider)) {
+      collect(root, null);
+    }
+    if (!parents.containsKey(taskId)) return;
+    final Set<String> next = <String>{..._collapsedIds};
+    String? ancestor = parents[taskId];
+    while (ancestor != null) {
+      next.remove(ancestor);
+      ancestor = parents[ancestor];
+    }
+    setState(() {
+      if (next.length != _collapsedIds.length) _collapsedIds = next;
+      _focusedTaskId = taskId;
+      _retainZoomForFocus = retainZoom;
+      _focusRequest++;
+    });
+  }
+
+  void _requestMovedFocus(TaskItem task) {
+    _movedTaskToFocus = task;
+    _focusCommittedMove(ref.read(_mobileFilteredForestProvider));
+  }
+
+  void _focusCommittedMove(List<TaskTreeNode> forest) {
+    final TaskItem? moved = _movedTaskToFocus;
+    if (moved == null) return;
+    final TaskItem? live = ref.read(liveTasksByIdProvider)[moved.id];
+    if (live == null || live.parentId != moved.parentId) return;
+    _focusTask(moved.id, forest: forest, retainZoom: true);
   }
 
   @override
@@ -45,10 +110,27 @@ class _MobileGoalTreeState extends ConsumerState<MobileGoalTree> {
     final AppTokens tokens = context.tokens;
     final DateTime today = ref.watch(localClockProvider)();
     final TreeOverviewFilter filter = ref.watch(treeOverviewFilterProvider);
-    final List<TaskTreeNode> forest = applyTreeOverviewFilter(
-      ref.watch(taskForestProvider),
-      filter,
+    final List<TaskTreeNode> forest = ref.watch(_mobileFilteredForestProvider);
+    final Orientation screenOrientation = MediaQuery.orientationOf(context);
+    final MobileTreeOrientationPreference preference = ref.watch(
+      mobileTreeOrientationPreferenceProvider,
     );
+    final MobileTreeReparentActions reparent = MobileTreeReparentActions(
+      TaskWorkflowHelper(
+        context: context,
+        ref: ref,
+        anchorDate: today,
+        today: today,
+        fullScreenEditor: true,
+      ),
+      onMoved: _requestMovedFocus,
+    );
+    ref.listen(
+      _mobileFilteredForestProvider,
+      (_, forest) => _focusCommittedMove(forest),
+    );
+    void chooseParent(TaskItem task) => unawaited(reparent.chooseParent(task));
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -63,20 +145,31 @@ class _MobileGoalTreeState extends ConsumerState<MobileGoalTree> {
               .when(
                 data: (_) {
                   if (forest.isEmpty) {
-                    return _EmptyState(
+                    return MobileGoalTreeEmptyState(
                       filtered: filter != TreeOverviewFilter.all,
                       onClear: () => ref
                           .read(treeOverviewFilterProvider.notifier)
                           .select(TreeOverviewFilter.all),
                     );
                   }
-                  _initializeCollapse(forest);
                   if (_graphMode) {
                     return MobileGoalTreeGraph(
                       forest: forest,
                       collapsedIds: _collapsedIds,
                       today: today,
+                      viewport: _viewport,
+                      orientation: preference.resolve(screenOrientation),
+                      landscape: screenOrientation == Orientation.landscape,
+                      focusedTaskId: _focusedTaskId,
+                      focusRequest: _focusRequest,
+                      retainZoomForFocus: _retainZoomForFocus,
                       onToggleCollapse: _toggleCollapse,
+                      onFocusTask: _focusTask,
+                      onExpandAll: () =>
+                          setState(() => _collapsedIds = const <String>{}),
+                      onChooseParent: chooseParent,
+                      onReparent: (TaskItem task, TaskItem? parent) =>
+                          unawaited(reparent.move(task, parent)),
                     );
                   }
                   return ListView.separated(
@@ -93,6 +186,7 @@ class _MobileGoalTreeState extends ConsumerState<MobileGoalTree> {
                           initiallyExpanded: true,
                           collapsedNodeIds: _collapsedIds,
                           onToggleCollapse: _toggleCollapse,
+                          onChooseParent: chooseParent,
                         ),
                   );
                 },
@@ -107,122 +201,5 @@ class _MobileGoalTreeState extends ConsumerState<MobileGoalTree> {
         ),
       ],
     );
-  }
-}
-
-class _EmptyState extends StatelessWidget {
-  const _EmptyState({required this.filtered, required this.onClear});
-
-  final bool filtered;
-  final VoidCallback onClear;
-
-  @override
-  Widget build(BuildContext context) {
-    final AppTokens tokens = context.tokens;
-    return Center(
-      child: Padding(
-        padding: EdgeInsets.all(tokens.space6),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Text(
-              filtered ? '暂无符合条件的任务节点' : '创建任务后可以在这里查看上级目标和子任务。',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium
-                  ?.copyWith(color: tokens.textSecondary),
-            ),
-            if (filtered)
-              TextButton(
-                key: const ValueKey<String>('mobile_tree_filter_clear'),
-                onPressed: onClear,
-                child: const Text('清除筛选'),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-Future<void> showMobileTaskRelations(
-  BuildContext context,
-  TaskItem task,
-  DateTime today,
-) => showDialog<void>(
-  context: context,
-  builder: (_) => _RelationDialog(focusId: task.id, today: today),
-);
-
-class _RelationDialog extends ConsumerWidget {
-  const _RelationDialog({required this.focusId, required this.today});
-
-  final String focusId;
-  final DateTime today;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final AppTokens tokens = context.tokens;
-    final TaskTreeNode? root = _findRoot(ref);
-    return Dialog(
-      insetPadding: EdgeInsets.all(tokens.space3),
-      backgroundColor: tokens.bgSurface,
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(tokens.radiusLg),
-        side: BorderSide(color: tokens.borderSubtle, width: tokens.borderWidth),
-      ),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 620),
-        child: ListView(
-          shrinkWrap: true,
-          padding: EdgeInsets.all(tokens.space3),
-          children: <Widget>[
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: Text(
-                    '关联复盘树',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                ),
-                IconButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  color: tokens.textSecondary,
-                  tooltip: '关闭关联复盘树',
-                  icon: const Icon(Icons.close),
-                ),
-              ],
-            ),
-            if (root != null)
-              MobileGoalTreeBranch(
-                node: root,
-                today: today,
-                initiallyExpanded: true,
-                expandDescendants: true,
-              )
-            else
-              const Text('任务已不存在。'),
-          ],
-        ),
-      ),
-    );
-  }
-
-  TaskTreeNode? _findRoot(WidgetRef ref) {
-    try {
-      return ref
-          .watch(taskRelationServiceProvider)
-          .buildRelationTree(
-            focusTaskId: focusId,
-            liveTasks:
-                ref.watch(allLiveTasksProvider).value ?? const <TaskItem>[],
-            settings:
-                ref.watch(appSettingsStreamProvider).value ??
-                AppSettings.defaults,
-          )
-          .rootNode;
-    } on TaskNotFoundException {
-      return null;
-    }
   }
 }
