@@ -19,6 +19,7 @@ import '../../widgets/threshold_draggable.dart';
 import '../../widgets/tree_node_row.dart';
 import 'tree_drag_widgets.dart';
 import 'tree_graph_canvas.dart';
+import 'tree_overview_filter.dart';
 import 'tree_review_header.dart';
 
 /// Full-workspace attribution tree overview supporting visual Tree Graph mode
@@ -55,8 +56,10 @@ class _TreeReviewViewState extends ConsumerState<TreeReviewView> {
     final Set<String> collapsedIds = ref.watch(collapsedTreeNodeIdsProvider);
     final TreeGraphLayoutService layoutService =
         ref.watch(treeGraphLayoutServiceProvider);
-    final List<TaskTreeNode> forest =
-        _applyFilter(ref.watch(taskForestProvider), filter);
+    final List<TaskTreeNode> forest = applyTreeOverviewFilter(
+      ref.watch(taskForestProvider),
+      filter,
+    );
     final TaskActionsController actions = ref.read(taskActionsProvider);
     final TaskWorkflowHelper workflow = TaskWorkflowHelper(
       context: context, ref: ref, anchorDate: selectedDate, today: today,
@@ -117,7 +120,7 @@ class _TreeReviewViewState extends ConsumerState<TreeReviewView> {
           node: node,
           depth: depth,
           isCollapsed: isCollapsed,
-          hiddenDescendantCount: isCollapsed ? _countDescendants(node) : 0,
+          hiddenDescendantCount: isCollapsed ? countTreeDescendants(node) : 0,
           onToggleCollapse: node.children.isEmpty
               ? null
               : () => ref.read(collapsedTreeNodeIdsProvider.notifier).toggle(node.task.id),
@@ -146,7 +149,7 @@ class _TreeReviewViewState extends ConsumerState<TreeReviewView> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           TreeReviewHeaderBar(
-            totalNodes: _countNodes(forest),
+            totalNodes: countTreeNodes(forest),
             mode: mode,
             orientation: orientation,
             filter: filter,
@@ -220,21 +223,4 @@ class _TreeReviewViewState extends ConsumerState<TreeReviewView> {
       ),
     );
   }
-
-  static List<TaskTreeNode> _applyFilter(List<TaskTreeNode> forest, TreeOverviewFilter filter) => switch (filter) {
-        TreeOverviewFilter.all => forest,
-        TreeOverviewFilter.linkedOnly => forest.where((TaskTreeNode n) => n.children.isNotEmpty).toList(),
-        TreeOverviewFilter.todoOnly => forest.map(_pruneNonTodo).whereType<TaskTreeNode>().toList(),
-      };
-
-  static TaskTreeNode? _pruneNonTodo(TaskTreeNode node) {
-    final List<TaskTreeNode> kept = node.children.map(_pruneNonTodo).whereType<TaskTreeNode>().toList();
-    if (!node.task.isTodo && kept.isEmpty) return null;
-    return TaskTreeNode(task: node.task, isViewHidden: node.isViewHidden, children: kept);
-  }
-
-  static int _countNodes(List<TaskTreeNode> nodes) =>
-      nodes.fold(0, (int s, TaskTreeNode n) => s + 1 + _countNodes(n.children));
-
-  static int _countDescendants(TaskTreeNode node) => _countNodes(node.children);
 }

@@ -5,6 +5,7 @@ import '../../domain/models/task_item.dart';
 import '../../domain/models/task_status.dart';
 import 'task_context_menu.dart';
 import 'task_drag_data.dart';
+import 'task_text_content.dart';
 import 'task_tile_parts.dart';
 import 'threshold_draggable.dart';
 
@@ -104,9 +105,8 @@ class _TaskTileState extends State<TaskTile> {
                   widget.task.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w500,
-                      ),
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(fontWeight: FontWeight.w500),
                 ),
               ),
             ],
@@ -120,9 +120,7 @@ class _TaskTileState extends State<TaskTile> {
 
   Widget _buildTileBody(BuildContext context) {
     final AppTokens tokens = context.tokens;
-    final TextTheme textTheme = Theme.of(context).textTheme;
     final TaskItem task = widget.task;
-    final bool mutedText = task.isDone || task.isCancelled;
 
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
@@ -167,38 +165,10 @@ class _TaskTileState extends State<TaskTile> {
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: widget.onEdit,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        task.title,
-                        style: textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w500,
-                          color: mutedText
-                              ? tokens.textMuted
-                              : (widget.isOverdue
-                                  ? tokens.semanticOverdue
-                                  : tokens.textPrimary),
-                          decoration: mutedText
-                              ? TextDecoration.lineThrough
-                              : TextDecoration.none,
-                          decorationColor: tokens.textMuted,
-                        ),
-                      ),
-                      if (task.note != null &&
-                          task.note!.trim().isNotEmpty) ...<Widget>[
-                        const SizedBox(height: 2),
-                        Text(
-                          task.note!.trim(),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: textTheme.bodySmall?.copyWith(
-                            color: tokens.textSecondary,
-                          ),
-                        ),
-                      ],
-                      TaskMetaBadges(task: task, parentTask: widget.parentTask),
-                    ],
+                  child: TaskTextContent(
+                    task: task,
+                    parentTask: widget.parentTask,
+                    isOverdue: widget.isOverdue,
                   ),
                 ),
               ),

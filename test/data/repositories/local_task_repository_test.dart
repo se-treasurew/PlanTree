@@ -84,6 +84,41 @@ void main() {
   });
 
   group('Parent Deletion, Relations, Reorder, Defer & Copy', () {
+    test('schedule guard preserves unrelated edits and rejects newer schedules', () async {
+      final TaskItem task = await repo.createTask(const CreateTaskInput(
+        title: '原任务',
+        granularity: Granularity.day,
+        periodKey: '2026-11-30',
+        startMinute: 540,
+        endMinute: 570,
+        remindOffsetMinutes: 15,
+      ));
+      await repo.updateTask(UpdateTaskInput(taskId: task.id, title: '另一端改名'));
+      final TaskItem updated = await repo.updateTask(UpdateTaskInput(
+        taskId: task.id,
+        startMinute: 600,
+        endMinute: 630,
+        expectedSchedule: task,
+      ));
+      expect(updated.title, '另一端改名');
+      expect(updated.remindOffsetMinutes, 15);
+
+      await expectLater(
+        repo.updateTask(UpdateTaskInput(
+          taskId: task.id, clearSchedule: true, expectedSchedule: task,
+        )),
+        throwsA(isA<DomainValidationException>()),
+      );
+      expect((await repo.getById(task.id))?.startMinute, 600);
+      await repo.softDeleteTask(task.id);
+      await expectLater(
+        repo.updateTask(UpdateTaskInput(
+          taskId: task.id, clearSchedule: true, expectedSchedule: updated,
+        )),
+        throwsA(isA<TaskNotFoundException>()),
+      );
+    });
+
     test('softDeleteTask detaches live direct children atomically while preserving grandchildren', () async {
       final TaskItem year = await repo.createTask(
         const CreateTaskInput(

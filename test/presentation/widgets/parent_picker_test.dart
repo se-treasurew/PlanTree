@@ -39,8 +39,19 @@ List<TaskItem> _buildSamplePool() => <TaskItem>[
       _sampleTask(id: 'week_done', title: '本周已完成目标', granularity: Granularity.week, periodKey: '2026-W49', status: TaskStatus.done),
     ];
 
-void main() {
+void _testWindowsWidgets(
+  String description,
+  Future<void> Function(WidgetTester tester) callback,
+) {
   testWidgets(
+    description,
+    callback,
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+}
+
+void main() {
+  _testWindowsWidgets(
     'TaskEditorDialog parent selector defaults to current-period active parents, supports expand/search, and displays cross-period badge',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(1200, 800);
@@ -151,7 +162,7 @@ void main() {
     },
   );
 
-  testWidgets(
+  _testWindowsWidgets(
     'showReparentTaskDialog pins currently bound cross-period parent and expands cleanly without duplicate keys',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(1200, 800);

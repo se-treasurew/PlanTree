@@ -4,8 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../domain/repositories/account_sync_controller.dart';
-import '../../widgets/linear_surface_button.dart';
 import '../../widgets/password_text_field.dart';
+import 'account_sync_button.dart';
 import 'account_sync_dialog_frame.dart';
 import 'account_sync_feedback.dart';
 import 'email_code_fields.dart';
@@ -65,11 +65,11 @@ class _AccountBindEmailDialogState extends State<AccountBindEmailDialog> {
       child: AccountSyncDialogFrame(
         title: '绑定邮箱',
         actions: <Widget>[
-          LinearSurfaceButton(
+          AccountSyncButton(
             label: '取消',
             onTap: _submitting ? null : () => Navigator.of(context).pop(),
           ),
-          LinearSurfaceButton(
+          AccountSyncButton(
             key: const ValueKey<String>('bind_email_submit'),
             label: _submitting ? '绑定中…' : '确认绑定',
             isPrimary: true,
@@ -101,7 +101,8 @@ class _AccountBindEmailDialogState extends State<AccountBindEmailDialog> {
             controller: _password,
             enabled: !_submitting,
             labelText: '当前密码（安全确认）',
-            validator: (String? v) => v == null || v.isEmpty ? '请输入当前密码。' : null,
+            validator: (String? v) =>
+                v == null || v.isEmpty ? '请输入当前密码。' : null,
             onFieldSubmitted: (_) => unawaited(_submit()),
           ),
         ],

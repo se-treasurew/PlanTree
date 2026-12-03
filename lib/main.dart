@@ -4,9 +4,11 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'app.dart';
 import 'core/config/app_env.dart';
+import 'core/platform/android_app_update_gateway.dart';
 import 'core/platform/android_backup_file_service.dart';
 import 'core/platform/android_reminder_scheduler.dart';
 import 'core/platform/app_update_gateway.dart';
@@ -98,18 +100,14 @@ Future<void> main(List<String> args) async {
       : InMemoryDayPaneLayoutStore();
   DayPaneLayoutPrefs initialDayPaneLayout = await dayPaneLayoutStore.load();
 
-  final AppUpdatePrefsStore appUpdatePrefsStore = Platform.isWindows
-      ? FileAppUpdatePrefsStore(
-          file: environment.sandboxPreferenceFile('update_prefs.json'),
-        )
-      : InMemoryAppUpdatePrefsStore();
+  final AppUpdatePrefsStore appUpdatePrefsStore =
+      await _createAppUpdatePrefsStore(environment);
   AppUpdatePrefs initialUpdatePrefs = environment.isSandbox
       ? const AppUpdatePrefs(autoCheckEnabled: false)
       : await appUpdatePrefsStore.load();
-  final AppUpdateGateway appUpdateGateway =
-      (!kIsWeb && Platform.isWindows && !environment.isSandbox)
-      ? WindowsAppUpdateGateway()
-      : const NoopAppUpdateGateway();
+  final AppUpdateGateway appUpdateGateway = _createAppUpdateGateway(
+    environment,
+  );
 
   final ValueNotifier<_WorkspaceRuntime?> runtime = ValueNotifier(null);
   AccountSessionManager? accounts;
@@ -321,6 +319,30 @@ Future<void> main(List<String> args) async {
       });
     });
   }
+}
+
+Future<AppUpdatePrefsStore> _createAppUpdatePrefsStore(
+  AppEnvironment environment,
+) async {
+  if (Platform.isWindows) {
+    return FileAppUpdatePrefsStore(
+      file: environment.sandboxPreferenceFile('update_prefs.json'),
+    );
+  }
+  if (Platform.isAndroid) {
+    final Directory support = await getApplicationSupportDirectory();
+    return FileAppUpdatePrefsStore(
+      file: File('${support.path}${Platform.pathSeparator}update_prefs.json'),
+    );
+  }
+  return InMemoryAppUpdatePrefsStore();
+}
+
+AppUpdateGateway _createAppUpdateGateway(AppEnvironment environment) {
+  if (kIsWeb || environment.isSandbox) return const NoopAppUpdateGateway();
+  if (Platform.isWindows) return WindowsAppUpdateGateway();
+  if (Platform.isAndroid) return AndroidAppUpdateGateway();
+  return const NoopAppUpdateGateway();
 }
 
 Future<void> _syncStartupSettings(

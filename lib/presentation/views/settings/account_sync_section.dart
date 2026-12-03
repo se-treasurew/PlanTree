@@ -9,12 +9,12 @@ import '../../../domain/models/sync_profile.dart';
 import '../../../domain/repositories/account_sync_controller.dart';
 import '../../../domain/services/sync_engine.dart';
 import '../../providers/account_sync_providers.dart';
-import '../../widgets/linear_surface_button.dart';
 import 'account_bind_email_dialog.dart';
 import 'account_change_password_dialog.dart';
 import 'account_conflicts_dialog.dart';
 import 'account_mode_dialogs.dart';
 import 'account_sign_in_dialog.dart';
+import 'account_sync_button.dart';
 import 'account_sync_feedback.dart';
 import 'settings_section_card.dart';
 
@@ -150,7 +150,7 @@ class _AccountSyncSectionState extends ConsumerState<AccountSyncSection> {
             runSpacing: tokens.space2,
             children: <Widget>[
               if (!online)
-                LinearSurfaceButton(
+                AccountSyncButton(
                   key: const ValueKey<String>('account_sync_open'),
                   label: '连接服务器',
                   isPrimary: true,
@@ -158,7 +158,7 @@ class _AccountSyncSectionState extends ConsumerState<AccountSyncSection> {
                 )
               else ...<Widget>[
                 if (state.sync.phase == SyncPhase.needsAttention)
-                  LinearSurfaceButton(
+                  AccountSyncButton(
                     label: '重新登录',
                     isPrimary: true,
                     onTap: busy
@@ -167,21 +167,21 @@ class _AccountSyncSectionState extends ConsumerState<AccountSyncSection> {
                               unawaited(_signIn(controller, account: account)),
                   ),
                 if (account.email == null || account.email!.isEmpty)
-                  LinearSurfaceButton(
+                  AccountSyncButton(
                     key: const ValueKey<String>('account_sync_bind_email'),
                     label: '绑定邮箱',
                     onTap: busy
                         ? null
                         : () => unawaited(_bindEmail(controller)),
                   ),
-                LinearSurfaceButton(
+                AccountSyncButton(
                   key: const ValueKey<String>('account_sync_change_password'),
                   label: '修改密码',
                   onTap: busy
                       ? null
                       : () => unawaited(_changePassword(controller)),
                 ),
-                LinearSurfaceButton(
+                AccountSyncButton(
                   label: '切回离线',
                   onTap: busy ? null : () => unawaited(_signOut(controller)),
                 ),
@@ -214,13 +214,13 @@ class _AccountSyncSectionState extends ConsumerState<AccountSyncSection> {
               spacing: tokens.space2,
               runSpacing: tokens.space2,
               children: <Widget>[
-                LinearSurfaceButton(
+                AccountSyncButton(
                   label: '立即同步',
                   onTap: busy
                       ? null
                       : () => unawaited(_run(controller.syncNow)),
                 ),
-                LinearSurfaceButton(
+                AccountSyncButton(
                   key: const ValueKey<String>('account_sync_conflicts'),
                   label: '查看冲突',
                   onTap: busy

@@ -56,6 +56,8 @@ class _OverdueCollapsibleBarState extends State<OverdueCollapsibleBar> {
 
     final AppTokens tokens = context.tokens;
     final TextTheme textTheme = Theme.of(context).textTheme;
+    final bool touchTarget =
+        Theme.of(context).platform == TargetPlatform.android;
 
     return Container(
       decoration: BoxDecoration(
@@ -81,7 +83,10 @@ class _OverdueCollapsibleBarState extends State<OverdueCollapsibleBar> {
               onTap: widget.onToggleExpanded,
               child: AnimatedContainer(
                 duration: tokens.hoverDuration,
-                height: 40,
+                height: touchTarget ? null : 40,
+                constraints: touchTarget
+                    ? BoxConstraints(minHeight: tokens.touchTargetMin)
+                    : null,
                 padding: EdgeInsets.symmetric(horizontal: tokens.space4),
                 color: _headerHovered
                     ? tokens.semanticOverdueBg
@@ -194,6 +199,7 @@ class _OverdueCollapsibleBarState extends State<OverdueCollapsibleBar> {
                         icon: Icons.history,
                         label: '查看更多（还有 ${page.earlierRemainingCount} 条更早任务）',
                         compact: true,
+                        touchTarget: touchTarget,
                         onTap: widget.onLoadMore,
                       ),
                     ),

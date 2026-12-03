@@ -4,8 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../domain/repositories/account_sync_controller.dart';
-import '../../widgets/linear_surface_button.dart';
 import '../../widgets/password_text_field.dart';
+import 'account_sync_button.dart';
 import 'account_sync_dialog_frame.dart';
 import 'account_sync_feedback.dart';
 
@@ -66,11 +66,11 @@ class _AccountChangePasswordDialogState
       child: AccountSyncDialogFrame(
         title: '修改密码',
         actions: <Widget>[
-          LinearSurfaceButton(
+          AccountSyncButton(
             label: '取消',
             onTap: _submitting ? null : () => Navigator.of(context).pop(),
           ),
-          LinearSurfaceButton(
+          AccountSyncButton(
             key: const ValueKey<String>('change_pw_submit'),
             label: _submitting ? '提交中…' : '确认修改',
             isPrimary: true,
@@ -96,7 +96,8 @@ class _AccountChangePasswordDialogState
             enabled: !_submitting,
             labelText: '当前密码',
             textInputAction: TextInputAction.next,
-            validator: (String? v) => v == null || v.isEmpty ? '请输入当前密码。' : null,
+            validator: (String? v) =>
+                v == null || v.isEmpty ? '请输入当前密码。' : null,
           ),
           PasswordTextField(
             fieldKey: const ValueKey<String>('change_pw_next'),

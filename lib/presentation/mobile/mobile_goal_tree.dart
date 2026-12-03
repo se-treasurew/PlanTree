@@ -6,45 +6,96 @@ import '../../domain/models/app_settings.dart';
 import '../../domain/models/domain_exception.dart';
 import '../../domain/models/task_item.dart';
 import '../../domain/models/task_tree_node.dart';
+import '../../domain/services/tree_graph_layout_service.dart';
 import '../providers/day_view_providers.dart';
 import '../providers/repository_providers.dart';
 import '../providers/workspace_providers.dart';
-import 'mobile_task_row.dart';
+import '../views/tree_review/tree_overview_filter.dart';
+import 'mobile_goal_tree_branch.dart';
+import 'mobile_goal_tree_graph.dart';
+import 'mobile_goal_tree_header.dart';
 
-class MobileGoalTree extends ConsumerWidget {
+class MobileGoalTree extends ConsumerStatefulWidget {
   const MobileGoalTree({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MobileGoalTree> createState() => _MobileGoalTreeState();
+}
+
+class _MobileGoalTreeState extends ConsumerState<MobileGoalTree> {
+  bool _graphMode = true;
+  bool _initialized = false;
+  Set<String> _collapsedIds = <String>{};
+
+  void _initializeCollapse(List<TaskTreeNode> forest) {
+    if (_initialized || forest.isEmpty) return;
+    _collapsedIds = const TreeGraphLayoutService().collectExpandableIds(forest);
+    _collapsedIds.removeAll(forest.map((TaskTreeNode root) => root.task.id));
+    _initialized = true;
+  }
+
+  void _toggleCollapse(String taskId) {
+    setState(() {
+      if (!_collapsedIds.add(taskId)) _collapsedIds.remove(taskId);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final AppTokens tokens = context.tokens;
     final DateTime today = ref.watch(localClockProvider)();
-    final List<TaskTreeNode> forest = ref.watch(taskForestProvider);
+    final TreeOverviewFilter filter = ref.watch(treeOverviewFilterProvider);
+    final List<TaskTreeNode> forest = applyTreeOverviewFilter(
+      ref.watch(taskForestProvider),
+      filter,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        ColoredBox(
-          color: tokens.bgSurface,
-          child: Padding(
-            padding: EdgeInsets.all(tokens.space4),
-            child: Text('目标树总览', style: Theme.of(context).textTheme.titleLarge),
-          ),
+        MobileGoalTreeHeader(
+          filter: filter,
+          graphMode: _graphMode,
+          onModeChanged: (bool value) => setState(() => _graphMode = value),
         ),
         Expanded(
           child: ref
               .watch(allLiveTasksProvider)
               .when(
-                data: (_) => ListView.builder(
-                  padding: EdgeInsets.all(tokens.space3),
-                  itemCount: forest.isEmpty ? 1 : forest.length,
-                  itemBuilder: (BuildContext context, int index) =>
-                      forest.isEmpty
-                      ? const Text('创建任务后可以在这里查看上级目标和子任务。')
-                      : _Branch(
+                data: (_) {
+                  if (forest.isEmpty) {
+                    return _EmptyState(
+                      filtered: filter != TreeOverviewFilter.all,
+                      onClear: () => ref
+                          .read(treeOverviewFilterProvider.notifier)
+                          .select(TreeOverviewFilter.all),
+                    );
+                  }
+                  _initializeCollapse(forest);
+                  if (_graphMode) {
+                    return MobileGoalTreeGraph(
+                      forest: forest,
+                      collapsedIds: _collapsedIds,
+                      today: today,
+                      onToggleCollapse: _toggleCollapse,
+                    );
+                  }
+                  return ListView.separated(
+                    key: const ValueKey<String>('mobile_tree_list'),
+                    padding: EdgeInsets.all(tokens.space3),
+                    itemCount: forest.length,
+                    separatorBuilder: (BuildContext _, int _) =>
+                        SizedBox(height: tokens.space3),
+                    itemBuilder: (BuildContext context, int index) =>
+                        MobileGoalTreeBranch(
                           key: ValueKey<String>(forest[index].task.id),
                           node: forest[index],
                           today: today,
+                          initiallyExpanded: true,
+                          collapsedNodeIds: _collapsedIds,
+                          onToggleCollapse: _toggleCollapse,
                         ),
-                ),
+                  );
+                },
                 loading: () => const Center(child: CircularProgressIndicator()),
                 error: (Object _, StackTrace _) => Center(
                   child: TextButton(
@@ -55,6 +106,40 @@ class MobileGoalTree extends ConsumerWidget {
               ),
         ),
       ],
+    );
+  }
+}
+
+class _EmptyState extends StatelessWidget {
+  const _EmptyState({required this.filtered, required this.onClear});
+
+  final bool filtered;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppTokens tokens = context.tokens;
+    return Center(
+      child: Padding(
+        padding: EdgeInsets.all(tokens.space6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text(
+              filtered ? '暂无符合条件的任务节点' : '创建任务后可以在这里查看上级目标和子任务。',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: tokens.textSecondary),
+            ),
+            if (filtered)
+              TextButton(
+                key: const ValueKey<String>('mobile_tree_filter_clear'),
+                onPressed: onClear,
+                child: const Text('清除筛选'),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -109,7 +194,12 @@ class _RelationDialog extends ConsumerWidget {
               ],
             ),
             if (root != null)
-              _Branch(node: root, today: today)
+              MobileGoalTreeBranch(
+                node: root,
+                today: today,
+                initiallyExpanded: true,
+                expandDescendants: true,
+              )
             else
               const Text('任务已不存在。'),
           ],
@@ -134,69 +224,5 @@ class _RelationDialog extends ConsumerWidget {
     } on TaskNotFoundException {
       return null;
     }
-  }
-}
-
-class _Branch extends StatefulWidget {
-  const _Branch({super.key, required this.node, required this.today});
-
-  final TaskTreeNode node;
-  final DateTime today;
-
-  @override
-  State<_Branch> createState() => _BranchState();
-}
-
-class _BranchState extends State<_Branch> {
-  bool _expanded = true;
-
-  @override
-  Widget build(BuildContext context) {
-    final AppTokens tokens = context.tokens;
-    final TaskTreeNode node = widget.node;
-    final TaskItem task = node.task;
-    final DateTime anchor =
-        task.granularity.tryParsePeriodRange(task.periodKey)?.start ??
-        widget.today;
-    final Widget row = MobileTaskRow(
-      task: task,
-      anchorDate: anchor,
-      today: widget.today,
-      viewHidden: node.isViewHidden,
-      showPeriod: true,
-    );
-    if (node.isLeaf) return row;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        Row(
-          children: <Widget>[
-            IconButton(
-              tooltip: _expanded ? '折叠子任务' : '展开子任务',
-              color: tokens.textSecondary,
-              onPressed: () => setState(() => _expanded = !_expanded),
-              icon: Icon(_expanded ? Icons.expand_more : Icons.chevron_right),
-            ),
-            Expanded(child: row),
-          ],
-        ),
-        if (_expanded)
-          Padding(
-            padding: EdgeInsets.only(left: tokens.space3),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                for (final TaskTreeNode child in node.children)
-                  _Branch(
-                    key: ValueKey<String>(child.task.id),
-                    node: child,
-                    today: widget.today,
-                  ),
-              ],
-            ),
-          ),
-      ],
-    );
   }
 }

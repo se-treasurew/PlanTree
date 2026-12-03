@@ -6,9 +6,8 @@ import 'package:flutter/services.dart';
 
 import '../../domain/models/app_update_models.dart';
 import '../../domain/services/app_update_service.dart';
-import '../config/app_version.dart';
-import '../utils/sha256_utils.dart';
 import 'app_update_gateway.dart';
+import 'app_update_http_gateway.dart';
 
 typedef HiddenUpdaterLauncher = Future<bool> Function({
   required String workingDirectory,
@@ -26,7 +25,7 @@ class WindowsAppUpdateGateway implements AppUpdateGateway {
     this.processIdOverride,
     this.hiddenUpdaterLauncher,
   }) : _resolvedExecutablePath =
-            resolvedExecutablePath ?? Platform.resolvedExecutable;
+           resolvedExecutablePath ?? Platform.resolvedExecutable;
 
   final AppUpdateService updateService;
   final String _resolvedExecutablePath;
@@ -34,29 +33,36 @@ class WindowsAppUpdateGateway implements AppUpdateGateway {
   final int? processIdOverride;
   final HiddenUpdaterLauncher? hiddenUpdaterLauncher;
 
-  static const MethodChannel _windowHostChannel =
-      MethodChannel('com.plantree.app/window_host');
-  static const int _maxRedirects = 5;
-  static const String _userAgent = 'PlanTree/${AppVersion.current}';
+  late final AppUpdateHttpGateway _http = AppUpdateHttpGateway(
+    updateService: updateService,
+  );
+
+  static const MethodChannel _windowHostChannel = MethodChannel(
+    'com.plantree.app/window_host',
+  );
 
   Directory get _updateTempRoot =>
       tempRootOverride ??
-      Directory('${Directory.systemTemp.path}${Platform.pathSeparator}PlanTreeUpdate');
+      Directory(
+        '${Directory.systemTemp.path}${Platform.pathSeparator}PlanTreeUpdate',
+      );
 
   @override
   AppInstallMode detectInstallMode() {
     try {
       final File exeFile = File(_resolvedExecutablePath);
       final Directory exeDir = exeFile.parent;
-      final File uninstaller =
-          File('${exeDir.path}${Platform.pathSeparator}unins000.exe');
+      final File uninstaller = File(
+        '${exeDir.path}${Platform.pathSeparator}unins000.exe',
+      );
       if (uninstaller.existsSync()) {
         return AppInstallMode.installed;
       }
       Directory current = exeDir;
       for (int depth = 0; depth < 6; depth++) {
-        final File pubspec =
-            File('${current.path}${Platform.pathSeparator}pubspec.yaml');
+        final File pubspec = File(
+          '${current.path}${Platform.pathSeparator}pubspec.yaml',
+        );
         if (pubspec.existsSync()) {
           return AppInstallMode.development;
         }
@@ -73,77 +79,13 @@ class WindowsAppUpdateGateway implements AppUpdateGateway {
   @override
   Future<AppReleaseInfo?> fetchLatestRelease({
     Duration timeout = const Duration(seconds: 12),
-  }) async {
-    final HttpClient client = _createClient(timeout);
-    try {
-      final HttpClientResponse response = await _getWithAllowlistedRedirects(
-        client: client,
-        initialUri: AppVersion.latestReleaseApiUri,
-        accept: 'application/vnd.github+json',
-        timeout: timeout,
-      );
-      final String body = await response.transform(utf8.decoder).join().timeout(timeout);
-      if (response.statusCode == 404) {
-        return null;
-      }
-      if (response.statusCode == 403 || response.statusCode == 429) {
-        return await _fetchLatestReleaseViaWebRedirect(
-          client: client,
-          timeout: timeout,
-        );
-      }
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw AppUpdateException('检查更新失败（HTTP ${response.statusCode}）。');
-      }
-      final Object? decoded = jsonDecode(body);
-      if (decoded is! Map<Object?, Object?>) {
-        throw const AppUpdateException('无法解析版本信息，请稍后再试。');
-      }
-      return updateService.parseGitHubReleaseJson(
-        decoded.cast<String, Object?>(),
-      );
-    } on AppUpdateException {
-      rethrow;
-    } on TimeoutException {
-      throw const AppUpdateException('连接 GitHub 超时，请检查网络或稍后再试。');
-    } on SocketException {
-      throw const AppUpdateException('无法连接网络，请检查网络连接后重试。');
-    } catch (error) {
-      throw AppUpdateException('检查更新失败：$error');
-    } finally {
-      client.close(force: true);
-    }
-  }
+  }) => _http.fetchLatestRelease(timeout: timeout);
 
   @override
   Future<Map<String, String>> fetchSha256Sums(
     ReleaseAssetInfo asset, {
     Duration timeout = const Duration(seconds: 12),
-  }) async {
-    final Uri? uri = Uri.tryParse(asset.downloadUrl);
-    if (uri == null || !updateService.isAllowedDownloadUrl(uri)) {
-      throw const AppUpdateException('校验文件地址不受信任，已终止更新。');
-    }
-    final HttpClient client = _createClient(timeout);
-    try {
-      final HttpClientResponse response = await _getWithAllowlistedRedirects(
-        client: client,
-        initialUri: uri,
-        timeout: timeout,
-      );
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw AppUpdateException('获取校验清单失败（HTTP ${response.statusCode}）。');
-      }
-      final String text = await response.transform(utf8.decoder).join().timeout(timeout);
-      return updateService.parseSha256Sums(text);
-    } on AppUpdateException {
-      rethrow;
-    } catch (_) {
-      throw const AppUpdateException('获取 SHA-256 校验清单失败，请重试或前往发布页手动下载。');
-    } finally {
-      client.close(force: true);
-    }
-  }
+  }) => _http.fetchSha256Sums(asset, timeout: timeout);
 
   @override
   Future<String> downloadAndVerifyAsset({
@@ -152,98 +94,14 @@ class WindowsAppUpdateGateway implements AppUpdateGateway {
     required String expectedSha256,
     required void Function(int receivedBytes, int totalBytes) onProgress,
     required bool Function() isCancelled,
-  }) async {
-    final Uri? uri = Uri.tryParse(asset.downloadUrl);
-    if (uri == null || !updateService.isAllowedDownloadUrl(uri)) {
-      throw const AppUpdateException('下载地址不受信任，已终止更新。');
-    }
-    final String safeVersion =
-        targetVersion.replaceAll(RegExp(r'[^0-9A-Za-z._-]'), '_');
-    final String safeFileName =
-        asset.name.replaceAll(RegExp(r'[^0-9A-Za-z._-]'), '_');
-    final Directory versionDir = Directory(
-      '${_updateTempRoot.path}${Platform.pathSeparator}v$safeVersion',
-    );
-    await versionDir.create(recursive: true);
-
-    final File finalFile =
-        File('${versionDir.path}${Platform.pathSeparator}$safeFileName');
-    final File partFile = File('${finalFile.path}.part');
-    if (await partFile.exists()) {
-      await partFile.delete();
-    }
-
-    final HttpClient client = _createClient(const Duration(seconds: 20));
-    IOSink? sink;
-    try {
-      final HttpClientResponse response = await _getWithAllowlistedRedirects(
-        client: client,
-        initialUri: uri,
-        timeout: const Duration(seconds: 25),
-      );
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw AppUpdateException('下载更新包失败（HTTP ${response.statusCode}）。');
-      }
-      final int totalBytes =
-          response.contentLength > 0 ? response.contentLength : asset.sizeBytes;
-      final Sha256Hasher hasher = Sha256Hasher();
-      sink = partFile.openWrite();
-      int received = 0;
-      DateTime lastEmit = DateTime.fromMillisecondsSinceEpoch(0);
-
-      await for (final List<int> chunk in response) {
-        if (isCancelled()) {
-          throw const AppUpdateCancelledException();
-        }
-        sink.add(chunk);
-        hasher.add(chunk);
-        received += chunk.length;
-        final DateTime now = DateTime.now();
-        if (now.difference(lastEmit).inMilliseconds >= 60 ||
-            (totalBytes > 0 && received >= totalBytes)) {
-          lastEmit = now;
-          onProgress(received, totalBytes);
-        }
-      }
-      await sink.flush();
-      await sink.close();
-      sink = null;
-
-      if (isCancelled()) {
-        throw const AppUpdateCancelledException();
-      }
-      onProgress(received, totalBytes > 0 ? totalBytes : received);
-
-      final String actualSha256 = hasher.digestHex();
-      if (actualSha256 != expectedSha256.trim().toLowerCase()) {
-        await _tryDelete(partFile);
-        throw const AppUpdateException('安装包完整性校验失败（SHA-256 不匹配），已自动清理临时文件。');
-      }
-
-      if (await finalFile.exists()) {
-        await finalFile.delete();
-      }
-      await partFile.rename(finalFile.path);
-      return finalFile.path;
-    } on AppUpdateCancelledException {
-      await _closeAndDelete(sink, partFile);
-      rethrow;
-    } on AppUpdateException {
-      await _closeAndDelete(sink, partFile);
-      rethrow;
-    } on TimeoutException {
-      await _closeAndDelete(sink, partFile);
-      throw const AppUpdateException('下载超时，请重试或前往发布页手动下载。');
-    } on SocketException {
-      await _closeAndDelete(sink, partFile);
-      throw const AppUpdateException('下载中断，请检查网络连接后重试。');
-    } catch (error) {
-      await _closeAndDelete(sink, partFile);
-      throw AppUpdateException('下载更新包失败：$error');
-    } finally {
-      client.close(force: true);
-    }
-  }
+  }) => _http.downloadAndVerifyAsset(
+    updateTempRoot: _updateTempRoot,
+    asset: asset,
+    targetVersion: targetVersion,
+    expectedSha256: expectedSha256,
+    onProgress: onProgress,
+    isCancelled: isCancelled,
+  );
 
   @override
   Future<void> launchUpdateHandoff({
@@ -256,6 +114,9 @@ class WindowsAppUpdateGateway implements AppUpdateGateway {
     }
     if (mode == AppInstallMode.development) {
       throw const AppUpdateException('当前为本地开发构建，请前往 GitHub Releases 手动下载体验。');
+    }
+    if (mode != AppInstallMode.installed && mode != AppInstallMode.portable) {
+      throw const AppUpdateException('当前安装模式不支持 Windows 更新程序。');
     }
     final File artifact = File(downloadedFilePath);
     if (!await artifact.exists()) {
@@ -276,7 +137,12 @@ class WindowsAppUpdateGateway implements AppUpdateGateway {
       exePath: exePath,
       exeDir: exeDir,
     );
-    final List<int> utf8BomBytes = <int>[0xEF, 0xBB, 0xBF, ...utf8.encode(script)];
+    final List<int> utf8BomBytes = <int>[
+      0xEF,
+      0xBB,
+      0xBF,
+      ...utf8.encode(script),
+    ];
     await scriptFile.writeAsBytes(utf8BomBytes, flush: true);
 
     final bool launchedNatively = await _tryLaunchHiddenUpdater(
@@ -334,132 +200,18 @@ class WindowsAppUpdateGateway implements AppUpdateGateway {
 
   @override
   Future<void> openExternalUrl(String url) async {
-    final Uri? uri = Uri.tryParse(url.trim());
-    if (uri == null ||
-        uri.scheme.toLowerCase() != 'https' ||
-        uri.host.toLowerCase() != 'github.com' ||
-        !uri.path.toLowerCase().startsWith(
-          '/${AppVersion.githubOwner.toLowerCase()}/${AppVersion.githubRepo.toLowerCase()}',
-        )) {
-      return;
-    }
-    if (!Platform.isWindows) return;
-    await Process.start(
-      'cmd.exe',
-      <String>['/c', 'start', '', uri.toString()],
-      mode: ProcessStartMode.detached,
-    );
+    if (!_http.isTrustedExternalUrl(url) || !Platform.isWindows) return;
+    await Process.start('cmd.exe', <String>[
+      '/c',
+      'start',
+      '',
+      Uri.parse(url.trim()).toString(),
+    ], mode: ProcessStartMode.detached);
   }
 
   @override
-  Future<void> cleanupStaleTempFiles() async {
-    try {
-      if (!await _updateTempRoot.exists()) return;
-      final DateTime cutoff = DateTime.now().subtract(const Duration(hours: 6));
-      await for (final FileSystemEntity entity in _updateTempRoot.list()) {
-        try {
-          final FileStat stat = await entity.stat();
-          if (stat.modified.isBefore(cutoff)) {
-            await entity.delete(recursive: true);
-          }
-        } catch (_) {
-          // Ignore locked temp items.
-        }
-      }
-    } catch (_) {
-      // Non-fatal startup housekeeping.
-    }
-  }
-
-  Future<AppReleaseInfo?> _fetchLatestReleaseViaWebRedirect({
-    required HttpClient client,
-    required Duration timeout,
-  }) async {
-    final Uri webUri = AppVersion.latestReleaseWebUri;
-    if (!updateService.isAllowedDownloadUrl(webUri)) {
-      throw const AppUpdateException('GitHub 请求次数达到上限，请稍后再试或前往发布页查看。');
-    }
-    final HttpClientRequest request =
-        await client.getUrl(webUri).timeout(timeout);
-    request.followRedirects = false;
-    request.headers.set(HttpHeaders.userAgentHeader, _userAgent);
-    request.headers.set(HttpHeaders.acceptHeader, 'text/html');
-    final HttpClientResponse response = await request.close().timeout(timeout);
-    final int code = response.statusCode;
-    final String? location = response.headers.value(HttpHeaders.locationHeader);
-    await response.drain<void>();
-
-    if (code == 404) {
-      return null;
-    }
-    if ((code == 301 || code == 302 || code == 303 || code == 307 || code == 308) &&
-        location != null &&
-        location.trim().isNotEmpty) {
-      final Uri resolved = webUri.resolve(location.trim());
-      if (!updateService.isAllowedDownloadUrl(resolved)) {
-        throw const AppUpdateException('检测到不受信任的重定向地址，已终止更新。');
-      }
-      final List<String> segments = resolved.pathSegments
-          .where((String segment) => segment.isNotEmpty)
-          .toList();
-      if (segments.length == 3 &&
-          segments[0].toLowerCase() == AppVersion.githubOwner.toLowerCase() &&
-          segments[1].toLowerCase() == AppVersion.githubRepo.toLowerCase() &&
-          segments[2].toLowerCase() == 'releases') {
-        return null;
-      }
-      final AppReleaseInfo? parsed = updateService.parseLatestReleaseRedirect(
-        redirectTarget: resolved,
-        githubOwner: AppVersion.githubOwner,
-        githubRepo: AppVersion.githubRepo,
-      );
-      if (parsed != null) {
-        return parsed;
-      }
-    }
-    throw const AppUpdateException('GitHub 请求次数达到上限，请稍后再试或前往发布页查看。');
-  }
-
-  HttpClient _createClient(Duration timeout) {
-    final HttpClient client = HttpClient();
-    client.connectionTimeout = timeout;
-    client.userAgent = _userAgent;
-    return client;
-  }
-
-  Future<HttpClientResponse> _getWithAllowlistedRedirects({
-    required HttpClient client,
-    required Uri initialUri,
-    String? accept,
-    required Duration timeout,
-  }) async {
-    Uri current = initialUri;
-    for (int hop = 0; hop <= _maxRedirects; hop++) {
-      if (!updateService.isAllowedDownloadUrl(current)) {
-        throw const AppUpdateException('检测到不受信任的重定向地址，已终止更新。');
-      }
-      final HttpClientRequest request =
-          await client.getUrl(current).timeout(timeout);
-      request.followRedirects = false;
-      request.headers.set(HttpHeaders.userAgentHeader, _userAgent);
-      if (accept != null) {
-        request.headers.set(HttpHeaders.acceptHeader, accept);
-      }
-      final HttpClientResponse response = await request.close().timeout(timeout);
-      final int code = response.statusCode;
-      if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
-        final String? location = response.headers.value(HttpHeaders.locationHeader);
-        await response.drain<void>();
-        if (location == null || location.isEmpty) {
-          throw const AppUpdateException('更新重定向响应无效。');
-        }
-        current = current.resolve(location);
-        continue;
-      }
-      return response;
-    }
-    throw const AppUpdateException('下载重定向次数过多，请前往发布页手动下载。');
-  }
+  Future<void> cleanupStaleTempFiles() =>
+      _http.cleanupStaleTempFiles(_updateTempRoot);
 
   String _psQuote(String value) => "'${value.replaceAll("'", "''")}'";
 
@@ -473,7 +225,9 @@ class WindowsAppUpdateGateway implements AppUpdateGateway {
     final String qArtifact = _psQuote(downloadedFilePath);
     final String qExe = _psQuote(exePath);
     final String qDir = _psQuote(exeDir);
-    final String modeLabel = mode == AppInstallMode.installed ? 'installed' : 'portable';
+    final String modeLabel = mode == AppInstallMode.installed
+        ? 'installed'
+        : 'portable';
     final String applyBody = mode == AppInstallMode.installed
         ? '''
   \$innoLog = Join-Path \$PSScriptRoot 'inno_setup.log'
@@ -524,20 +278,5 @@ $applyBody
   exit 1
 }
 ''';
-  }
-
-  Future<void> _closeAndDelete(IOSink? sink, File file) async {
-    try {
-      await sink?.close();
-    } catch (_) {}
-    await _tryDelete(file);
-  }
-
-  Future<void> _tryDelete(File file) async {
-    try {
-      if (await file.exists()) {
-        await file.delete();
-      }
-    } catch (_) {}
   }
 }

@@ -9,6 +9,7 @@ import '../providers/day_view_providers.dart';
 import '../providers/shell_navigation_provider.dart';
 import '../widgets/period_formatters.dart';
 import '../widgets/period_picker_dialog.dart';
+import 'mobile_period_navigation.dart';
 
 class MobilePeriodHeader extends ConsumerWidget {
   const MobilePeriodHeader({
@@ -43,19 +44,6 @@ class MobilePeriodHeader extends ConsumerWidget {
     if (start != null && context.mounted) dates.selectDate(start);
   }
 
-  void _shift(SelectedDateNotifier dates, int delta) {
-    switch (granularity) {
-      case Granularity.day:
-        dates.shiftDays(delta);
-      case Granularity.week:
-        dates.shiftWeeks(delta);
-      case Granularity.month:
-        dates.shiftMonths(delta);
-      case Granularity.year:
-        dates.shiftYears(delta);
-    }
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final AppTokens tokens = context.tokens;
@@ -63,6 +51,10 @@ class MobilePeriodHeader extends ConsumerWidget {
     final SelectedDateNotifier dates = ref.read(selectedDateProvider.notifier);
     final ShellNavigationNotifier navigation = ref.read(
       shellNavigationProvider.notifier,
+    );
+    final ButtonStyle touchIcon = IconButton.styleFrom(
+      minimumSize: const Size.square(48),
+      visualDensity: VisualDensity.standard,
     );
     final String title = switch (granularity) {
       Granularity.day => PeriodFormatters.formatDayHeader(date),
@@ -101,6 +93,7 @@ class MobilePeriodHeader extends ConsumerWidget {
                       child: TextButton(
                         key: ValueKey<String>('mobile_scale_${scale.name}'),
                         style: TextButton.styleFrom(
+                          minimumSize: const Size.square(48),
                           backgroundColor: scale == granularity
                               ? tokens.bgSelected
                               : tokens.bgSurface,
@@ -128,9 +121,11 @@ class MobilePeriodHeader extends ConsumerWidget {
               children: <Widget>[
                 IconButton(
                   key: const ValueKey<String>('mobile_previous_period'),
+                  style: touchIcon,
                   color: tokens.textPrimary,
                   tooltip: '上一周期',
-                  onPressed: () => _shift(dates, -1),
+                  onPressed: () =>
+                      shiftMobileSelectedDate(dates, granularity, -1),
                   icon: const Icon(Icons.chevron_left),
                 ),
                 Expanded(
@@ -138,6 +133,7 @@ class MobilePeriodHeader extends ConsumerWidget {
                     key: const ValueKey<String>('mobile_period_picker'),
                     style: TextButton.styleFrom(
                       foregroundColor: tokens.textPrimary,
+                      minimumSize: const Size.square(48),
                     ),
                     onPressed: () => _pickPeriod(context, dates),
                     child: Text(
@@ -151,9 +147,11 @@ class MobilePeriodHeader extends ConsumerWidget {
                 ),
                 IconButton(
                   key: const ValueKey<String>('mobile_next_period'),
+                  style: touchIcon,
                   color: tokens.textPrimary,
                   tooltip: '下一周期',
-                  onPressed: () => _shift(dates, 1),
+                  onPressed: () =>
+                      shiftMobileSelectedDate(dates, granularity, 1),
                   icon: const Icon(Icons.chevron_right),
                 ),
                 TextButton(
@@ -161,13 +159,14 @@ class MobilePeriodHeader extends ConsumerWidget {
                   style: TextButton.styleFrom(
                     foregroundColor: tokens.accentPrimary,
                     padding: EdgeInsets.symmetric(horizontal: tokens.space1),
-                    minimumSize: const Size(44, 48),
+                    minimumSize: const Size.square(48),
                   ),
                   onPressed: dates.goToToday,
                   child: Text(currentLabel),
                 ),
                 IconButton(
                   key: const ValueKey<String>('mobile_add_task'),
+                  style: touchIcon,
                   color: tokens.accentPrimary,
                   tooltip: '新建任务',
                   onPressed: onCreate,

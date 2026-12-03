@@ -20,12 +20,14 @@ class TaskWorkflowHelper {
     required this.ref,
     required this.anchorDate,
     required this.today,
+    this.fullScreenEditor = false,
   });
 
   final BuildContext context;
   final WidgetRef ref;
   final DateTime anchorDate;
   final DateTime today;
+  final bool fullScreenEditor;
 
   TaskActionsController get _actions => ref.read(taskActionsProvider);
 
@@ -41,6 +43,7 @@ class TaskWorkflowHelper {
         showTaskActionFeedback(
           context,
           successMessage,
+          touchTarget: fullScreenEditor,
           actionLabel: actionLabel,
           onAction: onAction,
         );
@@ -51,6 +54,7 @@ class TaskWorkflowHelper {
           context,
           describeActionError(error),
           isError: true,
+          touchTarget: fullScreenEditor,
         );
       }
     }
@@ -134,8 +138,9 @@ class TaskWorkflowHelper {
       initialPeriodKey: initialPeriodKey,
       initialStartMinute: initialStartMinute,
       initialEndMinute: initialEndMinute,
+      fullScreen: fullScreenEditor,
     );
-    if (result == null) {
+    if (result == null || !context.mounted) {
       return;
     }
     await runAction(
@@ -163,22 +168,28 @@ class TaskWorkflowHelper {
       today: today,
       allLiveTasks: allLive,
       existingTask: task,
+      fullScreen: fullScreenEditor,
     );
-    if (result == null) {
+    if (result == null || !context.mounted) {
       return;
     }
+    final bool scheduleChanged = !fullScreenEditor ||
+        result.startMinute != task.startMinute ||
+        result.endMinute != task.endMinute ||
+        result.remindOffsetMinutes != task.remindOffsetMinutes;
     await runAction(
       () => _actions.updateTask(
         UpdateTaskInput(
           taskId: task.id,
-          title: result.title,
-          note: result.note,
-          parentId: result.parentId,
-          periodKey: result.periodKey,
-          startMinute: result.startMinute,
-          endMinute: result.endMinute,
-          remindOffsetMinutes: result.remindOffsetMinutes,
+          title: fullScreenEditor && result.title == task.title ? null : result.title,
+          note: fullScreenEditor && result.note == task.note ? unsetField : result.note,
+          parentId: fullScreenEditor && result.parentId == task.parentId ? unsetField : result.parentId,
+          periodKey: fullScreenEditor && result.periodKey == task.periodKey ? null : result.periodKey,
+          startMinute: scheduleChanged ? result.startMinute : unsetField,
+          endMinute: scheduleChanged ? result.endMinute : unsetField,
+          remindOffsetMinutes: scheduleChanged ? result.remindOffsetMinutes : unsetField,
           clearSchedule: result.clearedSchedule,
+          expectedSchedule: fullScreenEditor ? task : null,
         ),
       ),
     );

@@ -19,6 +19,17 @@ import 'package:plantree/domain/repositories/task_repository.dart';
 import 'package:plantree/presentation/providers/repository_providers.dart';
 import 'package:plantree/presentation/providers/shell_navigation_provider.dart';
 
+void _testWindowsWidgets(
+  String description,
+  Future<void> Function(WidgetTester tester) callback,
+) {
+  testWidgets(
+    description,
+    callback,
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+}
+
 void main() {
   setUpAll(() {
     driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -72,7 +83,7 @@ void main() {
     return (db: db, repo: taskRepo);
   }
 
-  testWidgets(
+  _testWindowsWidgets(
     'keeps date navigation positions fixed across current-status pill and return button states',
     (WidgetTester tester) async {
       await pumpDayApp(tester);
@@ -128,7 +139,7 @@ void main() {
     },
   );
 
-  testWidgets(
+  _testWindowsWidgets(
     'resizes Day View three panes via draggable splitters, resets on double tap, and provides week range tooltip',
     (WidgetTester tester) async {
       await pumpDayApp(tester);
@@ -190,7 +201,7 @@ void main() {
     },
   );
 
-  testWidgets('quick-adds, edits, copies to tomorrow, and navigates via mini calendar', (
+  _testWindowsWidgets('quick-adds, edits, copies to tomorrow, and navigates via mini calendar', (
     WidgetTester tester,
   ) async {
     final ({AppDatabase db, LocalTaskRepository repo}) env =
@@ -258,7 +269,7 @@ void main() {
     expect(find.text('2026年11月30日 · 周一'), findsOneWidget);
   });
 
-  testWidgets('creates upper WEEK task, drags DAY task onto it, and safely detaches on parent delete', (
+  _testWindowsWidgets('creates upper WEEK task, drags DAY task onto it, and safely detaches on parent delete', (
     WidgetTester tester,
   ) async {
     final ({AppDatabase db, LocalTaskRepository repo}) env =
@@ -327,7 +338,7 @@ void main() {
     expect(find.text('推进核心接口'), findsOneWidget);
   });
 
-  testWidgets('displays 3-day default overdue bar with progressive load-more, catch-up, and defer-today', (
+  _testWindowsWidgets('displays 3-day default overdue bar with progressive load-more, catch-up, and defer-today', (
     WidgetTester tester,
   ) async {
     late TaskItem d1;
@@ -412,7 +423,7 @@ void main() {
     expect((await env.repo.getById(d15.id))!.periodKey, '2026-11-15');
   });
 
-  testWidgets('toggles left reference bar and handles Alt+Arrow / Ctrl+T shortcuts', (
+  _testWindowsWidgets('toggles left reference bar and handles Alt+Arrow / Ctrl+T shortcuts', (
     WidgetTester tester,
   ) async {
     await pumpDayApp(tester);
@@ -446,7 +457,7 @@ void main() {
     expect(find.text('2026年11月30日 · 周一'), findsOneWidget);
   });
 
-  testWidgets('independently collapses and expands Week, Month, and Year reference sections', (
+  _testWindowsWidgets('independently collapses and expands Week, Month, and Year reference sections', (
     WidgetTester tester,
   ) async {
     await pumpDayApp(

@@ -18,16 +18,20 @@ Future<String?> showTargetPeriodPickerDialog(
   String? strictlyAfterPeriodKey,
 }) async {
   if (granularity == Granularity.day) {
-    final DateTime? initialDate =
-        PeriodKeyUtils.tryParseDayKey(initialPeriodKey);
+    final DateTime? initialDate = PeriodKeyUtils.tryParseDayKey(
+      initialPeriodKey,
+    );
     DateTime? minDateInclusive;
     if (strictlyAfterPeriodKey != null) {
-      final String nextAllowed =
-          PeriodKeyUtils.shiftDayKey(strictlyAfterPeriodKey, 1);
+      final String nextAllowed = PeriodKeyUtils.shiftDayKey(
+        strictlyAfterPeriodKey,
+        1,
+      );
       minDateInclusive = PeriodKeyUtils.tryParseDayKey(nextAllowed);
     }
 
-    final DateTime seedDate = (minDateInclusive != null &&
+    final DateTime seedDate =
+        (minDateInclusive != null &&
             (initialDate == null || initialDate.isBefore(minDateInclusive)))
         ? minDateInclusive
         : (initialDate ?? today);
@@ -85,8 +89,10 @@ class _CoarsePeriodPickerDialogState extends State<_CoarsePeriodPickerDialog> {
               widget.strictlyAfterPeriodKey!,
             ) <=
             0) {
-      _currentKey =
-          widget.granularity.shiftPeriodKey(widget.strictlyAfterPeriodKey!, 1);
+      _currentKey = widget.granularity.shiftPeriodKey(
+        widget.strictlyAfterPeriodKey!,
+        1,
+      );
     } else {
       _currentKey = widget.initialPeriodKey;
     }
@@ -108,10 +114,15 @@ class _CoarsePeriodPickerDialogState extends State<_CoarsePeriodPickerDialog> {
   Widget build(BuildContext context) {
     final AppTokens tokens = context.tokens;
     final TextTheme textTheme = Theme.of(context).textTheme;
+    final bool touchTarget =
+        Theme.of(context).platform == TargetPlatform.android;
 
     return Dialog(
       backgroundColor: tokens.bgSurface,
       elevation: 0,
+      insetPadding: touchTarget
+          ? EdgeInsets.all(tokens.space2)
+          : const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(tokens.radiusLg),
         side: BorderSide(color: tokens.borderSubtle, width: tokens.borderWidth),
@@ -130,41 +141,59 @@ class _CoarsePeriodPickerDialogState extends State<_CoarsePeriodPickerDialog> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: <Widget>[
                   LinearSurfaceButton(
+                    key: const ValueKey<String>('period_picker_previous'),
                     icon: Icons.chevron_left,
                     compact: true,
+                    touchTarget: touchTarget,
                     onTap: _canStepBackward
                         ? () => setState(() {
-                              _currentKey = widget.granularity
-                                  .shiftPeriodKey(_currentKey, -1);
-                            })
+                            _currentKey = widget.granularity.shiftPeriodKey(
+                              _currentKey,
+                              -1,
+                            );
+                          })
                         : null,
                   ),
-                  Text(
-                    '${widget.granularity.label} · $_currentKey',
-                    style: AppTheme.tabular(textTheme.bodyLarge!),
+                  Expanded(
+                    child: Text(
+                      '${widget.granularity.label} · $_currentKey',
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTheme.tabular(textTheme.bodyLarge!),
+                    ),
                   ),
                   LinearSurfaceButton(
+                    key: const ValueKey<String>('period_picker_next'),
                     icon: Icons.chevron_right,
                     compact: true,
+                    touchTarget: touchTarget,
                     onTap: () => setState(() {
-                      _currentKey =
-                          widget.granularity.shiftPeriodKey(_currentKey, 1);
+                      _currentKey = widget.granularity.shiftPeriodKey(
+                        _currentKey,
+                        1,
+                      );
                     }),
                   ),
                 ],
               ),
               SizedBox(height: tokens.space4),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: tokens.space2,
+                runSpacing: tokens.space2,
                 children: <Widget>[
                   LinearSurfaceButton(
+                    key: const ValueKey<String>('period_picker_cancel'),
                     label: '取消',
+                    touchTarget: touchTarget,
                     onTap: () => Navigator.of(context).pop(),
                   ),
-                  SizedBox(width: tokens.space2),
                   LinearSurfaceButton(
+                    key: const ValueKey<String>('period_picker_confirm'),
                     label: '确定',
                     isPrimary: true,
+                    touchTarget: touchTarget,
                     onTap: () => Navigator.of(context).pop(_currentKey),
                   ),
                 ],

@@ -216,3 +216,22 @@ lib/
 - 将开发计划保存到`开发计划.md`
 - 需要生成系统的对外使用文档保存到`对外使用文档.md`
 - 若exe有修改，需要重新编译，此外，要在根目录放置exe文件或快捷方式
+
+---
+
+## 9. V2.0+ 增量约定、发版门禁与交接纪律
+
+以下规则适用于当前 `main` / `v2`（已推进至 `v2.0.3`），所有后续接手模型必须严格遵守：
+
+- **UI 组件包约定：** 业务代码统一导入 `package:material_ui/material_ui.dart`（而非 `package:flutter/material.dart`），并继续遵守单 Widget 文件 `≤ 250` 行、零硬编码 `Colors.*`/`Color(0x...)`、零 Material 阴影/水波纹红线。
+- **先本地验收，后打包发版（强约定）：** 任何功能改动或 Bug 修复完成后，必须先执行静态分析、全量测试与本地 `flutter build windows --release`，由用户在本地实测验收确认后，再执行升版本号、更新文档、打包、提交与打标签推送；未经确认不得提前提交或发版。
+- **发版必检清单：**
+  1. 同步更新四处版本号与文档：`pubspec.yaml`（`version: x.y.z+N`）、`lib/core/config/app_version.dart`（`defaultVersion`）、`installer/plantree.iss`（`MyAppVersion`，**必须保留 UTF-8 BOM `EF BB BF`**，否则 Inno Setup 中文向导乱码）以及 **`README.md`（中英文下载文件名、SHA-256 命令与版本历史）**；如涉及面向用户的新功能同步更新 `对外使用文档.md`。
+  2. 门禁：`dart analyze --fatal-infos`（0 issues）+ `flutter test --no-pub`（全通过，且不得在测试期弹出桌面控制台窗口）；若改动 `server/`，同步通过 `go vet ./...` 与 `go test -race ./...`。
+  3. 打包产物（输出至 `dist/`）：通过 `scripts\package_release.ps1` 生成 `PlanTree-vX.Y.Z-windows-x64-setup.exe` 与 `PlanTree-vX.Y.Z-windows-x64-portable.zip`；通过 `flutter build apk --release --no-pub --dart-define=PLANTREE_VERSION=X.Y.Z` 生成正式签名 APK 并复制为 `dist\PlanTree-vX.Y.Z-android-universal.apk`，使用 `apksigner verify --verbose` 校验通过（禁止发布未签名 APK，否则 Android 安装报错 `packageinfo is null`）；生成覆盖全部三个产物的 `dist\SHA256SUMS.txt`。
+  4. 提交流程：恢复构建可能改写的 CRLF 插件注册文件（`windows/flutter/generated_plugin_registrant.cc`、`generated_plugins.cmake`），显式 `git add` 目标文件（严禁提交本地密钥、凭据、`.env`、`android/key.properties` 等），推送 `main`、`v2` 与 `vX.Y.Z` 标签。
+- **关键已落地的安全与平台不变量（勿回退）：**
+  - **加密记住密码：** `sync_profile.json` 仅保存布尔偏好 `remember_password`，密码本体仅存入 `flutter_secure_storage`（按 `server + identifier` 哈希隔离）；取消勾选登录、修改密码与邮箱重置密码时必须清除对应已保存密码。
+  - **幂等数据库迁移（`schemaVersion = 3`）：** `app_database.dart` 的 `v2 → v3` 迁移与 `sync_capture.dart` 触发器创建均须保持幂等（检测列/表存在性、`DROP TRIGGER IF EXISTS`），兼容老版本回退后再升级场景。
+  - **Windows 原生无窗更新与桌面便笺：** 自动更新通过 `com.plantree.app/window_host` 的 `launchHiddenUpdater`（`CreateProcessW` + `CREATE_NO_WINDOW` + `SW_HIDE`）无窗启动 `apply_update.ps1`；独立桌面便笺（`windows/runner/desktop_note_window.cpp`）须保留对 `WM_NCCALCSIZE`、`WM_NCACTIVATE`、`WM_NCPAINT` 的拦截与 `SWP_FRAMECHANGED`，避免灰边闪动。
+  - **本机构建提示：** 本地正式 Android 签名通过被 `.gitignore` 忽略的 `android/key.properties` 读取仓库外 keystore；若本机同时运行已安装的 PlanTree，打包前仅停止 `build\` 下的调试进程并使用 `scripts\package_release.ps1 -SkipBuild`。

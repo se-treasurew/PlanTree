@@ -168,10 +168,8 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
                       ],
                       SizedBox(height: tokens.space6),
                       _buildBackupGroup(tokens, controller),
-                      if (widget.showDesktopSections) ...<Widget>[
-                        SizedBox(height: tokens.space6),
-                        const SettingsUpdateSection(),
-                      ],
+                      SizedBox(height: tokens.space6),
+                      const SettingsUpdateSection(),
                     ],
                   ),
                 ),

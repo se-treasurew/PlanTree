@@ -39,6 +39,7 @@ class MobilePeriodDetails extends ConsumerWidget {
       ref: ref,
       anchorDate: anchor,
       today: today,
+      fullScreenEditor: true,
     );
     return Dialog(
       insetPadding: EdgeInsets.all(tokens.space3),

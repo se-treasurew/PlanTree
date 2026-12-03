@@ -42,7 +42,12 @@ class MobilePeriodChildren extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Padding(
-          padding: EdgeInsets.all(tokens.space2),
+          padding: EdgeInsets.fromLTRB(
+            tokens.space1,
+            tokens.space2,
+            tokens.space1,
+            tokens.space3,
+          ),
           child: Text(
             child == Granularity.month ? '月份' : '日期',
             style: Theme.of(context).textTheme.titleSmall
@@ -128,43 +133,68 @@ class _ChildPeriod extends StatelessWidget {
         ? '${PeriodFormatters.formatMonthDay(anchor)}  ${PeriodFormatters.weekdayZh(anchor.weekday)}'
         : '${anchor.month}月';
     return Padding(
-      padding: EdgeInsets.only(bottom: tokens.space2),
+      padding: EdgeInsets.only(bottom: tokens.space1),
       child: Material(
         color: tokens.bgSurface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(tokens.radiusMd),
-          side: BorderSide(
-            color: tokens.borderSubtle,
-            width: tokens.borderWidth,
-          ),
-        ),
-        child: ListTile(
+        borderRadius: BorderRadius.circular(tokens.radiusMd),
+        child: InkWell(
           key: ValueKey<String>(
             'mobile_period_${granularity.periodKeyForDate(anchor)}',
           ),
-          title: Text(title, style: AppTheme.tabular(type.bodyMedium!)),
-          subtitle: tasks.isEmpty
-              ? null
-              : Text(
-                  tasks.take(2).map((TaskItem t) => t.title).join(' · '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: type.bodySmall?.copyWith(color: tokens.textSecondary),
-                ),
-          textColor: tokens.textPrimary,
-          iconColor: tokens.textSecondary,
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              if (tasks.isNotEmpty)
-                Text(
-                  '${tasks.length} 项',
-                  style: AppTheme.tabular(type.labelSmall!),
-                ),
-              const Icon(Icons.chevron_right),
-            ],
-          ),
           onTap: onOpen,
+          borderRadius: BorderRadius.circular(tokens.radiusMd),
+          child: Container(
+            constraints: BoxConstraints(minHeight: tokens.touchTargetMin),
+            padding: EdgeInsets.symmetric(
+              horizontal: tokens.space2,
+              vertical: tokens.space2,
+            ),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        title,
+                        style: AppTheme.tabular(
+                          type.bodyMedium!.copyWith(
+                            color: tokens.textPrimary,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                      if (tasks.isNotEmpty) ...<Widget>[
+                        const SizedBox(height: 2),
+                        Text(
+                          tasks
+                              .take(2)
+                              .map((TaskItem task) => task.title)
+                              .join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: type.bodySmall?.copyWith(
+                            color: tokens.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (tasks.isNotEmpty) ...<Widget>[
+                  SizedBox(width: tokens.space2),
+                  Text(
+                    '${tasks.length} 项',
+                    style: AppTheme.tabular(
+                      type.labelSmall!.copyWith(color: tokens.textSecondary),
+                    ),
+                  ),
+                ],
+                SizedBox(width: tokens.space1),
+                Icon(Icons.chevron_right, color: tokens.textSecondary),
+              ],
+            ),
+          ),
         ),
       ),
     );

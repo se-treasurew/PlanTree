@@ -162,6 +162,8 @@ class _ParentPickerOptionRowState extends State<ParentPickerOptionRow> {
     final AppTokens tokens = context.tokens;
     final TextTheme textTheme = Theme.of(context).textTheme;
     final ParentCandidateEntry? entry = widget.entry;
+    final bool touchTarget =
+        Theme.of(context).platform == TargetPlatform.android;
     final bool muted = entry != null && entry.isFinished && !widget.selected;
 
     return MouseRegion(
@@ -173,6 +175,9 @@ class _ParentPickerOptionRowState extends State<ParentPickerOptionRow> {
         onTap: widget.onTap,
         child: AnimatedContainer(
           duration: tokens.hoverDuration,
+          constraints: BoxConstraints(
+            minHeight: touchTarget ? tokens.touchTargetMin : 0,
+          ),
           margin: const EdgeInsets.only(bottom: 4),
           padding: EdgeInsets.symmetric(
             horizontal: tokens.space3,

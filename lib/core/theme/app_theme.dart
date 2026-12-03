@@ -77,6 +77,14 @@ abstract final class AppTheme {
         fontFamily: primaryFontFamily,
         fontFamilyFallback: fontFamilyFallback,
       ),
+      labelMedium: TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w500,
+        height: 1.3,
+        color: tokens.textSecondary,
+        fontFamily: primaryFontFamily,
+        fontFamilyFallback: fontFamilyFallback,
+      ),
       labelSmall: TextStyle(
         fontSize: 11.5,
         fontWeight: FontWeight.w500,

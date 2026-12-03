@@ -33,6 +33,8 @@ class _MiniCalendarCellState extends State<MiniCalendarCell> {
   @override
   Widget build(BuildContext context) {
     final AppTokens tokens = context.tokens;
+    final bool touchTarget =
+        Theme.of(context).platform == TargetPlatform.android;
     final bool enabled = widget.onTap != null;
 
     final Color bg = widget.isSelected
@@ -42,15 +44,15 @@ class _MiniCalendarCellState extends State<MiniCalendarCell> {
     final Color fg = widget.isDisabled
         ? tokens.borderStrong
         : (widget.isSelected
-            ? tokens.accentPrimary
-            : (widget.inMonth ? tokens.textPrimary : tokens.textMuted));
+              ? tokens.accentPrimary
+              : (widget.inMonth ? tokens.textPrimary : tokens.textMuted));
 
     final Border? border = (widget.isSelected || widget.isToday)
         ? Border.all(color: tokens.accentPrimary, width: tokens.borderWidth)
         : null;
 
     return Padding(
-      padding: const EdgeInsets.all(2),
+      padding: EdgeInsets.all(touchTarget ? 0 : 2),
       child: MouseRegion(
         cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
         onEnter: (_) => setState(() => _hovered = true),
@@ -63,7 +65,7 @@ class _MiniCalendarCellState extends State<MiniCalendarCell> {
           onTap: widget.onTap,
           child: AnimatedContainer(
             duration: tokens.hoverDuration,
-            height: 28,
+            height: touchTarget ? tokens.touchTargetMin : 28,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: bg,
@@ -74,11 +76,11 @@ class _MiniCalendarCellState extends State<MiniCalendarCell> {
               '${widget.date.day}',
               style: AppTheme.tabular(
                 Theme.of(context).textTheme.bodySmall!.copyWith(
-                      color: fg,
-                      fontWeight: (widget.isSelected || widget.isToday)
-                          ? FontWeight.w600
-                          : FontWeight.w400,
-                    ),
+                  color: fg,
+                  fontWeight: (widget.isSelected || widget.isToday)
+                      ? FontWeight.w600
+                      : FontWeight.w400,
+                ),
               ),
             ),
           ),

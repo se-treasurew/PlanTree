@@ -32,6 +32,9 @@ class AppTokens extends ThemeExtension<AppTokens> {
     required this.space4,
     required this.space6,
     required this.hoverDuration,
+    required this.motionFast,
+    required this.motionNormal,
+    required this.touchTargetMin,
   });
 
   static const AppTokens crispLight = AppTokens(
@@ -58,6 +61,9 @@ class AppTokens extends ThemeExtension<AppTokens> {
     space4: 16.0,
     space6: 24.0,
     hoverDuration: Duration(milliseconds: 110),
+    motionFast: Duration(milliseconds: 140),
+    motionNormal: Duration(milliseconds: 220),
+    touchTargetMin: 48.0,
   );
 
   final Color bgCanvas;
@@ -93,6 +99,15 @@ class AppTokens extends ThemeExtension<AppTokens> {
   final double space6;
   final Duration hoverDuration;
 
+  /// Short UI transitions such as swipe rebound and mode fades.
+  final Duration motionFast;
+
+  /// Directional page transitions after a granularity switch.
+  final Duration motionNormal;
+
+  /// Minimum touch hit target on touch-first platforms.
+  final double touchTargetMin;
+
   @override
   AppTokens copyWith({
     Color? bgCanvas,
@@ -118,6 +133,9 @@ class AppTokens extends ThemeExtension<AppTokens> {
     double? space4,
     double? space6,
     Duration? hoverDuration,
+    Duration? motionFast,
+    Duration? motionNormal,
+    double? touchTargetMin,
   }) {
     return AppTokens(
       bgCanvas: bgCanvas ?? this.bgCanvas,
@@ -143,6 +161,9 @@ class AppTokens extends ThemeExtension<AppTokens> {
       space4: space4 ?? this.space4,
       space6: space6 ?? this.space6,
       hoverDuration: hoverDuration ?? this.hoverDuration,
+      motionFast: motionFast ?? this.motionFast,
+      motionNormal: motionNormal ?? this.motionNormal,
+      touchTargetMin: touchTargetMin ?? this.touchTargetMin,
     );
   }
 
@@ -184,6 +205,10 @@ class AppTokens extends ThemeExtension<AppTokens> {
       space4: lerpDouble(space4, other.space4, t) ?? space4,
       space6: lerpDouble(space6, other.space6, t) ?? space6,
       hoverDuration: t < 0.5 ? hoverDuration : other.hoverDuration,
+      motionFast: t < 0.5 ? motionFast : other.motionFast,
+      motionNormal: t < 0.5 ? motionNormal : other.motionNormal,
+      touchTargetMin: lerpDouble(touchTargetMin, other.touchTargetMin, t) ??
+          touchTargetMin,
     );
   }
 }

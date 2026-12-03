@@ -146,9 +146,9 @@ flutter run -d <android-device-id>
 # 修改 Drift 表结构后重新生成代码
 dart run build_runner build --delete-conflicting-outputs
 
-# 客户端静态分析与全量测试（185 项单元 / 仓储 / Widget 测试）
+# 客户端静态分析与全量测试（196 项单元 / 仓储 / Widget 测试）
 dart analyze --fatal-infos
-flutter test
+flutter test --no-pub
 
 # 服务端静态检查与全量测试（8 个 Go 包）
 cd server && go vet ./... && go test -race ./...
@@ -156,9 +156,8 @@ cd server && go vet ./... && go test -race ./...
 # 一键打包 Windows 安装版 (.exe)、便携版 (.zip) 与 SHA256SUMS.txt 至 dist/
 .\scripts\package_release.ps1
 
-# 构建 Android 通用安装包
-$env:PLANTREE_ANDROID_PREVIEW_SIGNING = 'true'
-flutter build apk --release --no-pub
+# 构建 Android 正式签名通用安装包（本机配置 gitignored 的 android/key.properties 或签名环境变量；仅本地预览可改设 PLANTREE_ANDROID_PREVIEW_SIGNING=true）
+flutter build apk --release --no-pub --dart-define=PLANTREE_VERSION=2.0.3
 ```
 
 #### 项目文档索引

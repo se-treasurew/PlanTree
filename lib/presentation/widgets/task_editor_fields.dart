@@ -41,11 +41,13 @@ class TaskGranularityField extends StatelessWidget {
     required this.isEditing,
     required this.granularity,
     required this.onSelect,
+    this.touchTarget = false,
   });
 
   final bool isEditing;
   final Granularity granularity;
   final ValueChanged<Granularity> onSelect;
+  final bool touchTarget;
 
   @override
   Widget build(BuildContext context) {
@@ -57,33 +59,42 @@ class TaskGranularityField extends StatelessWidget {
         Text('粒度', style: textTheme.bodySmall),
         SizedBox(width: tokens.space3),
         if (isEditing)
-          Container(
-            padding: EdgeInsets.symmetric(horizontal: tokens.space2, vertical: 3),
-            decoration: BoxDecoration(
-              color: tokens.bgCanvas,
-              borderRadius: BorderRadius.circular(tokens.radiusSm),
-              border: Border.all(
-                color: tokens.borderSubtle,
-                width: tokens.borderWidth,
+          Flexible(
+            child: Container(
+              padding: EdgeInsets.symmetric(
+                horizontal: tokens.space2,
+                vertical: 3,
               ),
-            ),
-            child: Text(
-              '${granularity.label}任务（创建后不可修改）',
-              style: textTheme.labelSmall,
+              decoration: BoxDecoration(
+                color: tokens.bgCanvas,
+                borderRadius: BorderRadius.circular(tokens.radiusSm),
+                border: Border.all(
+                  color: tokens.borderSubtle,
+                  width: tokens.borderWidth,
+                ),
+              ),
+              child: Text(
+                '${granularity.label}任务（创建后不可修改）',
+                style: textTheme.labelSmall,
+              ),
             ),
           )
         else
-          Wrap(
-            spacing: tokens.space1,
-            children: Granularity.values.map((Granularity g) {
-              return LinearSurfaceButton(
-                key: ValueKey<String>('editor_gran_${g.name}'),
-                label: g.label,
-                compact: true,
-                isActive: granularity == g,
-                onTap: () => onSelect(g),
-              );
-            }).toList(),
+          Flexible(
+            child: Wrap(
+              spacing: tokens.space1,
+              runSpacing: tokens.space1,
+              children: Granularity.values.map((Granularity g) {
+                return LinearSurfaceButton(
+                  key: ValueKey<String>('editor_gran_${g.name}'),
+                  label: g.label,
+                  compact: true,
+                  isActive: granularity == g,
+                  touchTarget: touchTarget,
+                  onTap: () => onSelect(g),
+                );
+              }).toList(),
+            ),
           ),
       ],
     );
@@ -100,6 +111,7 @@ class TaskParentSelectorField extends StatefulWidget {
     required this.totalCandidateCount,
     required this.onPick,
     this.onClear,
+    this.touchTarget = false,
   });
 
   final ParentCandidateEntry? selectedEntry;
@@ -107,6 +119,7 @@ class TaskParentSelectorField extends StatefulWidget {
   final int totalCandidateCount;
   final VoidCallback onPick;
   final VoidCallback? onClear;
+  final bool touchTarget;
 
   @override
   State<TaskParentSelectorField> createState() =>
@@ -125,8 +138,8 @@ class _TaskParentSelectorFieldState extends State<TaskParentSelectorField> {
     final String emptyHint = widget.recommendedCount > 0
         ? '无父任务（当前周期 ${widget.recommendedCount} 项可选）'
         : (widget.totalCandidateCount > 0
-            ? '无父任务（其他周期 ${widget.totalCandidateCount} 项可选）'
-            : '无父任务（独立节点）');
+              ? '无父任务（其他周期 ${widget.totalCandidateCount} 项可选）'
+              : '无父任务（独立节点）');
 
     return Row(
       children: <Widget>[
@@ -143,7 +156,7 @@ class _TaskParentSelectorFieldState extends State<TaskParentSelectorField> {
               onTap: widget.onPick,
               child: AnimatedContainer(
                 duration: tokens.hoverDuration,
-                height: 34,
+                height: widget.touchTarget ? 48 : 34,
                 padding: EdgeInsets.symmetric(horizontal: tokens.space2),
                 decoration: BoxDecoration(
                   color: _hovered ? tokens.bgHover : tokens.bgSurface,
@@ -186,7 +199,9 @@ class _TaskParentSelectorFieldState extends State<TaskParentSelectorField> {
                       SizedBox(width: tokens.space1),
                       ParentCandidateMetaPills(entry: selected),
                     ],
-                    if (selected != null && widget.onClear != null) ...<Widget>[
+                    if (!widget.touchTarget &&
+                        selected != null &&
+                        widget.onClear != null) ...<Widget>[
                       SizedBox(width: tokens.space1),
                       GestureDetector(
                         key: const ValueKey<String>('editor_parent_clear'),
@@ -214,6 +229,14 @@ class _TaskParentSelectorFieldState extends State<TaskParentSelectorField> {
             ),
           ),
         ),
+        if (widget.touchTarget && selected != null && widget.onClear != null)
+          IconButton(
+            key: const ValueKey<String>('editor_parent_clear'),
+            tooltip: '解除关联',
+            color: tokens.textSecondary,
+            icon: const Icon(Icons.close_rounded),
+            onPressed: widget.onClear,
+          ),
       ],
     );
   }

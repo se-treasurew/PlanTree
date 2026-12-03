@@ -6,8 +6,7 @@ import '../../domain/models/task_status.dart';
 import 'linear_surface_button.dart';
 import 'task_context_menu.dart';
 
-/// Compact overdue item row with one-click & right-click catch-up, defer, and
-/// cancel actions.
+/// Compact overdue item row with one-click and right-click catch-up actions.
 class OverdueTaskRow extends StatelessWidget {
   const OverdueTaskRow({
     super.key,
@@ -28,6 +27,57 @@ class OverdueTaskRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppTokens tokens = context.tokens;
     final TextTheme textTheme = Theme.of(context).textTheme;
+    final bool touchTarget =
+        Theme.of(context).platform == TargetPlatform.android;
+    final Widget title = ConstrainedBox(
+      key: ValueKey<String>('overdue_title_${task.id}'),
+      constraints: BoxConstraints(
+        minHeight: touchTarget ? tokens.touchTargetMin : 0,
+      ),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Text(
+          task.title,
+          maxLines: touchTarget ? 2 : 1,
+          overflow: TextOverflow.ellipsis,
+          style: textTheme.bodyMedium?.copyWith(
+            color: tokens.semanticOverdue,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      ),
+    );
+    final List<Widget> actions = <Widget>[
+      LinearSurfaceButton(
+        key: ValueKey<String>('overdue_done_${task.id}'),
+        label: '补签',
+        compact: true,
+        touchTarget: touchTarget,
+        onTap: onCompleteCatchUp,
+      ),
+      LinearSurfaceButton(
+        key: ValueKey<String>('overdue_defer_today_${task.id}'),
+        label: '顺延今天',
+        compact: true,
+        touchTarget: touchTarget,
+        onTap: onDeferToToday,
+      ),
+      LinearSurfaceButton(
+        key: ValueKey<String>('overdue_defer_pick_${task.id}'),
+        label: '改期',
+        compact: true,
+        touchTarget: touchTarget,
+        onTap: onDeferPickDate,
+      ),
+      LinearSurfaceButton(
+        key: ValueKey<String>('overdue_cancel_${task.id}'),
+        label: '取消',
+        compact: true,
+        isDanger: true,
+        touchTarget: touchTarget,
+        onTap: onCancelTask,
+      ),
+    ];
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -40,72 +90,48 @@ class OverdueTaskRow extends StatelessWidget {
             onToggleDone: onCompleteCatchUp,
             onDeferToday: onDeferToToday,
             onDeferPick: onDeferPickDate,
-            onChangeStatus: (TaskStatus s) {
-              if (s == TaskStatus.cancelled) {
-                onCancelTask();
-              }
+            onChangeStatus: (TaskStatus status) {
+              if (status == TaskStatus.cancelled) onCancelTask();
             },
           ),
         );
       },
       child: Container(
-      margin: const EdgeInsets.only(bottom: 4),
-      padding: EdgeInsets.symmetric(
-        horizontal: tokens.space3,
-        vertical: tokens.space2,
-      ),
-      decoration: BoxDecoration(
-        color: tokens.bgCanvas,
-        borderRadius: BorderRadius.circular(tokens.radiusMd),
-        border: Border.all(
-          color: tokens.borderSubtle,
-          width: tokens.borderWidth,
+        margin: const EdgeInsets.only(bottom: 4),
+        padding: EdgeInsets.symmetric(
+          horizontal: tokens.space3,
+          vertical: tokens.space2,
         ),
-      ),
-      child: Row(
-        children: <Widget>[
-          Expanded(
-            child: Text(
-              task.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: textTheme.bodyMedium?.copyWith(
-                color: tokens.semanticOverdue,
-                fontWeight: FontWeight.w500,
+        decoration: BoxDecoration(
+          color: tokens.bgCanvas,
+          borderRadius: BorderRadius.circular(tokens.radiusMd),
+          border: Border.all(
+            color: tokens.borderSubtle,
+            width: tokens.borderWidth,
+          ),
+        ),
+        child: touchTarget
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  title,
+                  SizedBox(height: tokens.space2),
+                  Wrap(
+                    spacing: tokens.space1,
+                    runSpacing: tokens.space2,
+                    children: actions,
+                  ),
+                ],
+              )
+            : Row(
+                children: <Widget>[
+                  Expanded(child: title),
+                  for (final Widget action in actions) ...<Widget>[
+                    SizedBox(width: tokens.space1),
+                    action,
+                  ],
+                ],
               ),
-            ),
-          ),
-          SizedBox(width: tokens.space2),
-          LinearSurfaceButton(
-            key: ValueKey<String>('overdue_done_${task.id}'),
-            label: '补签',
-            compact: true,
-            onTap: onCompleteCatchUp,
-          ),
-          SizedBox(width: tokens.space1),
-          LinearSurfaceButton(
-            key: ValueKey<String>('overdue_defer_today_${task.id}'),
-            label: '顺延今天',
-            compact: true,
-            onTap: onDeferToToday,
-          ),
-          SizedBox(width: tokens.space1),
-          LinearSurfaceButton(
-            key: ValueKey<String>('overdue_defer_pick_${task.id}'),
-            label: '改期',
-            compact: true,
-            onTap: onDeferPickDate,
-          ),
-          SizedBox(width: tokens.space1),
-          LinearSurfaceButton(
-            key: ValueKey<String>('overdue_cancel_${task.id}'),
-            label: '取消',
-            compact: true,
-            isDanger: true,
-            onTap: onCancelTask,
-          ),
-        ],
-      ),
       ),
     );
   }

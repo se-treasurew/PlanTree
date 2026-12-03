@@ -42,6 +42,7 @@ class UpdateTaskInput {
     this.endMinute = unsetField,
     this.remindOffsetMinutes = unsetField,
     this.clearSchedule = false,
+    this.expectedSchedule,
   });
 
   final String taskId;
@@ -56,6 +57,9 @@ class UpdateTaskInput {
   /// Convenience flag that atomically clears `start_minute`, `end_minute`,
   /// `remind_offset_minutes`, and `notified_at`.
   final bool clearSchedule;
+
+  /// If set, validates the task's original scheduling state before updating.
+  final TaskItem? expectedSchedule;
 }
 
 /// Abstract data access contract for tasks (Local-First SQLite in V1.0,

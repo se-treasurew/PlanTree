@@ -19,9 +19,14 @@ Future<DateTime?> showMiniCalendarDialog(
     context: context,
     builder: (BuildContext dialogContext) {
       final AppTokens tokens = dialogContext.tokens;
+      final bool touchTarget =
+          Theme.of(dialogContext).platform == TargetPlatform.android;
       return Dialog(
         backgroundColor: tokens.bgSurface,
         elevation: 0,
+        insetPadding: touchTarget
+            ? EdgeInsets.all(tokens.space1)
+            : const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(tokens.radiusLg),
           side: BorderSide(
@@ -30,9 +35,11 @@ Future<DateTime?> showMiniCalendarDialog(
           ),
         ),
         child: SizedBox(
-          width: 288,
+          width: touchTarget ? 344 : 288,
           child: Padding(
-            padding: EdgeInsets.all(tokens.space4),
+            padding: EdgeInsets.all(
+              touchTarget ? tokens.space1 : tokens.space4,
+            ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -113,6 +120,8 @@ class _MiniCalendarGridState extends State<MiniCalendarGrid> {
   Widget build(BuildContext context) {
     final AppTokens tokens = context.tokens;
     final TextTheme textTheme = Theme.of(context).textTheme;
+    final bool touchTarget =
+        Theme.of(context).platform == TargetPlatform.android;
     final DateTime selected = PeriodKeyUtils.dateOnly(widget.selectedDate);
     final DateTime today = PeriodKeyUtils.dateOnly(widget.today);
     final DateTime? minDate = widget.minDateInclusive == null
@@ -134,6 +143,7 @@ class _MiniCalendarGridState extends State<MiniCalendarGrid> {
               key: const ValueKey<String>('mini_cal_prev_month'),
               icon: Icons.chevron_left,
               compact: true,
+              touchTarget: touchTarget,
               tooltip: '上个月',
               onTap: () => _shiftMonth(-1),
             ),
@@ -142,6 +152,7 @@ class _MiniCalendarGridState extends State<MiniCalendarGrid> {
               key: const ValueKey<String>('mini_cal_next_month'),
               icon: Icons.chevron_right,
               compact: true,
+              touchTarget: touchTarget,
               tooltip: '下个月',
               onTap: () => _shiftMonth(1),
             ),

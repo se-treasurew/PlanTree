@@ -13,10 +13,12 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private var permissionRequest: MethodChannel.Result? = null
     private var backupDocuments: AndroidBackupDocuments? = null
+    private var updateInstaller: AndroidUpdateInstaller? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         backupDocuments = AndroidBackupDocuments(this, flutterEngine.dartExecutor.binaryMessenger)
+        updateInstaller = AndroidUpdateInstaller(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.plantree.app/reminders")
             .setMethodCallHandler { call, result ->
                 try {
@@ -59,6 +61,8 @@ class MainActivity : FlutterActivity() {
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         backupDocuments?.close()
         backupDocuments = null
+        updateInstaller?.close()
+        updateInstaller = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 

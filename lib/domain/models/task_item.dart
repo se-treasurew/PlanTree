@@ -54,6 +54,16 @@ class TaskItem {
   bool get isDone => status == TaskStatus.done;
   bool get isCancelled => status == TaskStatus.cancelled;
 
+  /// Compares the fields that can invalidate a pending schedule adjustment.
+  bool hasSameSchedulingState(TaskItem other) =>
+      id == other.id &&
+      periodKey == other.periodKey &&
+      status == other.status &&
+      startMinute == other.startMinute &&
+      endMinute == other.endMinute &&
+      remindOffsetMinutes == other.remindOffsetMinutes &&
+      deletedAtUtcMs == other.deletedAtUtcMs;
+
   DateTime get createdAtUtc =>
       DateTime.fromMillisecondsSinceEpoch(createdAtUtcMs, isUtc: true);
   DateTime get updatedAtUtc =>

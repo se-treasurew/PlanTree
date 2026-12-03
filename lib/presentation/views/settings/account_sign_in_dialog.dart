@@ -5,17 +5,22 @@ import 'package:material_ui/material_ui.dart';
 import '../../../domain/models/sync_profile.dart';
 import '../../../domain/models/sync_session.dart';
 import '../../../domain/repositories/account_sync_controller.dart';
-import '../../widgets/linear_surface_button.dart';
 import 'account_credentials_fields.dart';
 import 'account_import_selector.dart';
 import 'account_mode_segmented_bar.dart';
 import 'account_reset_password_dialog.dart';
 import 'account_server_fields.dart';
+import 'account_sync_button.dart';
 import 'account_sync_dialog_frame.dart';
 import 'account_sync_feedback.dart';
 
 class AccountSignInDialog extends StatefulWidget {
-  const AccountSignInDialog({super.key, required this.controller, this.account, this.offlineTaskCount = 0});
+  const AccountSignInDialog({
+    super.key,
+    required this.controller,
+    this.account,
+    this.offlineTaskCount = 0,
+  });
 
   final AccountSyncController controller;
   final SyncAccount? account;
@@ -27,7 +32,8 @@ class AccountSignInDialog extends StatefulWidget {
 
 class _AccountSignInDialogState extends State<AccountSignInDialog> {
   late final TextEditingController _server = TextEditingController(
-    text: (widget.account?.server ?? widget.controller.defaultServer)?.toString(),
+    text: (widget.account?.server ?? widget.controller.defaultServer)
+        ?.toString(),
   );
   late final TextEditingController _username = TextEditingController(
     text: widget.account?.username ?? widget.controller.savedUsername,
@@ -38,7 +44,8 @@ class _AccountSignInDialogState extends State<AccountSignInDialog> {
   final GlobalKey<FormState> _form = GlobalKey<FormState>();
 
   late bool _allowInsecureHttp =
-      widget.account?.allowInsecureHttp ?? widget.controller.savedAllowInsecureHttp;
+      widget.account?.allowInsecureHttp ??
+      widget.controller.savedAllowInsecureHttp;
   late bool _rememberPassword = widget.controller.savedRememberPassword;
   late OfflineImportChoice _importChoice =
       widget.account == null && widget.offlineTaskCount > 0
@@ -60,7 +67,13 @@ class _AccountSignInDialogState extends State<AccountSignInDialog> {
 
   @override
   void dispose() {
-    for (final TextEditingController c in <TextEditingController>[_server, _username, _password, _email, _emailCode]) {
+    for (final TextEditingController c in <TextEditingController>[
+      _server,
+      _username,
+      _password,
+      _email,
+      _emailCode,
+    ]) {
       c.dispose();
     }
     super.dispose();
@@ -79,7 +92,9 @@ class _AccountSignInDialogState extends State<AccountSignInDialog> {
       allowInsecureHttp: _allowInsecureHttp,
     );
     if (!mounted || saved == null || saved.isEmpty) return;
-    if (_password.text.isEmpty && _address == address && _username.text.trim() == identifier) {
+    if (_password.text.isEmpty &&
+        _address == address &&
+        _username.text.trim() == identifier) {
       setState(() {
         _password.text = saved;
         _rememberPassword = true;
@@ -97,11 +112,15 @@ class _AccountSignInDialogState extends State<AccountSignInDialog> {
   Uri? _requireReadyAddress({required bool silent, String? httpSuffix}) {
     final Uri? address = _address;
     if (address == null) {
-      if (!silent) setState(() => _error = '请输入完整的服务器地址（如 https://plan.example.com）。');
+      if (!silent) {
+        setState(() => _error = '请输入完整的服务器地址（如 https://plan.example.com）。');
+      }
       return null;
     }
     if (needsInsecureHttpConsent(address) && !_allowInsecureHttp) {
-      if (!silent) setState(() => _error = '请先勾选确认明文 HTTP 风险${httpSuffix ?? '。'}');
+      if (!silent) {
+        setState(() => _error = '请先勾选确认明文 HTTP 风险${httpSuffix ?? '。'}');
+      }
       return null;
     }
     return address;
@@ -109,16 +128,24 @@ class _AccountSignInDialogState extends State<AccountSignInDialog> {
 
   Future<SyncServerHealth?> _check({bool silentValidation = false}) async {
     if (_busy) return _health;
-    final Uri? address = _requireReadyAddress(silent: silentValidation, httpSuffix: '，再检测服务器。');
+    final Uri? address = _requireReadyAddress(
+      silent: silentValidation,
+      httpSuffix: '，再检测服务器。',
+    );
     if (address == null) return null;
     setState(() => (_checking = true, _error = null, _notice = null));
     try {
-      final SyncServerHealth health = await widget.controller.checkServer(address, allowInsecureHttp: _allowInsecureHttp);
+      final SyncServerHealth health = await widget.controller.checkServer(
+        address,
+        allowInsecureHttp: _allowInsecureHttp,
+      );
       if (!mounted) return null;
       setState(() => _health = health);
       return health;
     } catch (error) {
-      if (mounted) setState(() => (_health = null, _error = accountSyncErrorText(error)));
+      if (mounted) {
+        setState(() => (_health = null, _error = accountSyncErrorText(error)));
+      }
       return null;
     } finally {
       if (mounted) setState(() => _checking = false);
@@ -143,7 +170,10 @@ class _AccountSignInDialogState extends State<AccountSignInDialog> {
       return;
     }
     final bool? ok = await showAccountResetPasswordDialog(
-      context, controller: widget.controller, server: address, allowInsecureHttp: _allowInsecureHttp,
+      context,
+      controller: widget.controller,
+      server: address,
+      allowInsecureHttp: _allowInsecureHttp,
     );
     if (ok == true && mounted) {
       _clearAutofilledPassword();
@@ -163,13 +193,21 @@ class _AccountSignInDialogState extends State<AccountSignInDialog> {
     }
     if (!(_form.currentState?.validate() ?? false)) return;
     setState(() => (_submitting = true, _error = null, _notice = null));
-    final bool withEmail = _register && health?.requireEmailVerification == true;
+    final bool withEmail =
+        _register && health?.requireEmailVerification == true;
     try {
       await widget.controller.connect(
-        server: address, username: _username.text.trim(), password: _password.text, register: _register,
-        importChoice: widget.account == null && widget.offlineTaskCount > 0 ? _importChoice : OfflineImportChoice.accountOnly,
-        allowInsecureHttp: _allowInsecureHttp, rememberPassword: _rememberPassword,
-        email: withEmail ? _email.text.trim() : null, emailCode: withEmail ? _emailCode.text.trim() : null,
+        server: address,
+        username: _username.text.trim(),
+        password: _password.text,
+        register: _register,
+        importChoice: widget.account == null && widget.offlineTaskCount > 0
+            ? _importChoice
+            : OfflineImportChoice.accountOnly,
+        allowInsecureHttp: _allowInsecureHttp,
+        rememberPassword: _rememberPassword,
+        email: withEmail ? _email.text.trim() : null,
+        emailCode: withEmail ? _emailCode.text.trim() : null,
       );
       if (mounted) Navigator.of(context).pop(true);
     } catch (error) {
@@ -184,10 +222,18 @@ class _AccountSignInDialogState extends State<AccountSignInDialog> {
     final Uri? address = _address;
     final SyncServerHealth? health = _health;
     final bool isRelogin = widget.account != null;
-    final bool blockedRegister = _register &&
-        (health == null || !health.allowRegistration || (health.requireEmailVerification && !health.emailEnabled));
-    final String submitLabel = _submitting ? '连接中…' : (isRelogin ? '重新登录' : (_register ? '注册并同步' : '连接并同步'));
-    final bool showImport = !isRelogin && widget.offlineTaskCount > 0 && (!_register || health?.allowRegistration == true);
+    final bool blockedRegister =
+        _register &&
+        (health == null ||
+            !health.allowRegistration ||
+            (health.requireEmailVerification && !health.emailEnabled));
+    final String submitLabel = _submitting
+        ? '连接中…'
+        : (isRelogin ? '重新登录' : (_register ? '注册并同步' : '连接并同步'));
+    final bool showImport =
+        !isRelogin &&
+        widget.offlineTaskCount > 0 &&
+        (!_register || health?.allowRegistration == true);
 
     return Form(
       key: _form,
@@ -195,8 +241,11 @@ class _AccountSignInDialogState extends State<AccountSignInDialog> {
         title: isRelogin ? '重新登录同步账号' : '连接同步服务器',
         onClose: _submitting ? null : () => Navigator.of(context).pop(),
         actions: <Widget>[
-          LinearSurfaceButton(label: '取消', onTap: _submitting ? null : () => Navigator.of(context).pop()),
-          LinearSurfaceButton(
+          AccountSyncButton(
+            label: '取消',
+            onTap: _submitting ? null : () => Navigator.of(context).pop(),
+          ),
+          AccountSyncButton(
             key: const ValueKey<String>('account_sync_continue'),
             label: submitLabel,
             isPrimary: true,
@@ -204,36 +253,67 @@ class _AccountSignInDialogState extends State<AccountSignInDialog> {
           ),
         ],
         children: <Widget>[
-          if (!isRelogin) AccountModeSegmentedBar(register: _register, enabled: !_busy, onChanged: _onModeChanged),
+          if (!isRelogin)
+            AccountModeSegmentedBar(
+              register: _register,
+              enabled: !_busy,
+              onChanged: _onModeChanged,
+            ),
           AccountServerFields(
-            serverController: _server, busy: _busy, checking: _checking, readOnly: isRelogin,
-            needsHttpConsent: address != null && needsInsecureHttpConsent(address),
-            allowInsecureHttp: _allowInsecureHttp, health: health, notice: _notice, error: _error,
+            serverController: _server,
+            busy: _busy,
+            checking: _checking,
+            readOnly: isRelogin,
+            needsHttpConsent:
+                address != null && needsInsecureHttpConsent(address),
+            allowInsecureHttp: _allowInsecureHttp,
+            health: health,
+            notice: _notice,
+            error: _error,
             onServerChanged: () {
               _clearAutofilledPassword();
-              setState(() => (_health = null, _error = null, _allowInsecureHttp = false));
+              setState(
+                () =>
+                    (_health = null, _error = null, _allowInsecureHttp = false),
+              );
             },
-            onAllowHttpChanged: (bool next) => setState(() => (_allowInsecureHttp = next, _health = null, _error = null)),
+            onAllowHttpChanged: (bool next) => setState(
+              () => (_allowInsecureHttp = next, _health = null, _error = null),
+            ),
             onCheck: () => unawaited(_check()),
           ),
           AccountCredentialsFields(
-            usernameController: _username, passwordController: _password,
-            emailController: _email, emailCodeController: _emailCode,
-            busy: _busy, checking: _checking, readOnlyUsername: isRelogin, register: _register, health: health,
+            usernameController: _username,
+            passwordController: _password,
+            emailController: _email,
+            emailCodeController: _emailCode,
+            busy: _busy,
+            checking: _checking,
+            readOnlyUsername: isRelogin,
+            register: _register,
+            health: health,
             rememberPassword: _rememberPassword,
-            onRememberPasswordChanged: (bool next) => setState(() => _rememberPassword = next),
+            onRememberPasswordChanged: (bool next) =>
+                setState(() => _rememberPassword = next),
             onUsernameChanged: _clearAutofilledPassword,
-            onSendRegisterCode: (String email) => widget.controller.sendEmailCode(
-              server: address!, email: email, purpose: 'register', allowInsecureHttp: _allowInsecureHttp,
-            ),
+            onSendRegisterCode: (String email) =>
+                widget.controller.sendEmailCode(
+                  server: address!,
+                  email: email,
+                  purpose: 'register',
+                  allowInsecureHttp: _allowInsecureHttp,
+                ),
             onError: (String? msg) => setState(() => _error = msg),
             onSubmit: () => unawaited(_submit()),
             onForgotPassword: () => unawaited(_openForgotPassword()),
           ),
           if (showImport)
             AccountImportSelector(
-              offlineTaskCount: widget.offlineTaskCount, value: _importChoice, enabled: !_busy,
-              onChanged: (OfflineImportChoice next) => setState(() => _importChoice = next),
+              offlineTaskCount: widget.offlineTaskCount,
+              value: _importChoice,
+              enabled: !_busy,
+              onChanged: (OfflineImportChoice next) =>
+                  setState(() => _importChoice = next),
             ),
         ],
       ),

@@ -18,28 +18,20 @@ final Provider<String> appCurrentVersionProvider = Provider<String>(
 /// Persistence store for update preferences; overridden in `main.dart` with
 /// [FileAppUpdatePrefsStore] on Windows.
 final Provider<AppUpdatePrefsStore> appUpdatePrefsStoreProvider =
-    Provider<AppUpdatePrefsStore>(
-  (Ref _) => InMemoryAppUpdatePrefsStore(),
-);
+    Provider<AppUpdatePrefsStore>((Ref _) => InMemoryAppUpdatePrefsStore());
 
 /// Preloaded initial update preferences injected in `main.dart`.
 final Provider<AppUpdatePrefs> appUpdatePrefsInitialProvider =
-    Provider<AppUpdatePrefs>(
-  (Ref _) => const AppUpdatePrefs(),
-);
+    Provider<AppUpdatePrefs>((Ref _) => const AppUpdatePrefs());
 
 /// Platform update gateway; overridden in `main.dart` with
 /// [WindowsAppUpdateGateway] on Windows.
 final Provider<AppUpdateGateway> appUpdateGatewayProvider =
-    Provider<AppUpdateGateway>(
-  (Ref _) => const NoopAppUpdateGateway(),
-);
+    Provider<AppUpdateGateway>((Ref _) => const NoopAppUpdateGateway());
 
 /// Pure-Dart update policy & parser service.
 final Provider<AppUpdateService> appUpdateServiceProvider =
-    Provider<AppUpdateService>(
-  (Ref _) => const AppUpdateService(),
-);
+    Provider<AppUpdateService>((Ref _) => const AppUpdateService());
 
 /// Delay before running the deferred background check after first frame.
 final Provider<Duration> appUpdateAutoCheckDelayProvider = Provider<Duration>(
@@ -55,9 +47,12 @@ class AppUpdateNotifier extends Notifier<AppUpdateState> {
   @override
   AppUpdateState build() {
     final String currentVersion = ref.watch(appCurrentVersionProvider);
-    final AppUpdatePrefs initialPrefs = ref.watch(appUpdatePrefsInitialProvider);
-    final AppInstallMode installMode =
-        ref.watch(appUpdateGatewayProvider).detectInstallMode();
+    final AppUpdatePrefs initialPrefs = ref.watch(
+      appUpdatePrefsInitialProvider,
+    );
+    final AppInstallMode installMode = ref
+        .watch(appUpdateGatewayProvider)
+        .detectInstallMode();
     return AppUpdateState(
       currentVersion: currentVersion,
       installMode: installMode,
@@ -122,8 +117,9 @@ class AppUpdateNotifier extends Notifier<AppUpdateState> {
     }
     _checkInFlight = true;
     try {
-      final AppReleaseInfo? release =
-          await ref.read(appUpdateGatewayProvider).fetchLatestRelease();
+      final AppReleaseInfo? release = await ref
+          .read(appUpdateGatewayProvider)
+          .fetchLatestRelease();
       if (!ref.mounted) return;
       final AppUpdatePrefs updatedPrefs = state.prefs.copyWith(
         lastCheckedAtMs: now.toUtc().millisecondsSinceEpoch,
@@ -140,12 +136,15 @@ class AppUpdateNotifier extends Notifier<AppUpdateState> {
         );
         return;
       }
-      final bool shouldPrompt = service.shouldShowAutoPrompt(
-        prefs: updatedPrefs,
-        currentVersion: state.currentVersion,
-        release: release,
-        now: now,
-      );
+      final bool shouldPrompt =
+          service.shouldShowAutoPrompt(
+            prefs: updatedPrefs,
+            currentVersion: state.currentVersion,
+            release: release,
+            now: now,
+          ) &&
+          (state.installMode != AppInstallMode.android ||
+              release.androidAsset != null);
       state = state.copyWith(
         prefs: updatedPrefs,
         latestRelease: release,
@@ -172,8 +171,9 @@ class AppUpdateNotifier extends Notifier<AppUpdateState> {
       pendingAutoPrompt: false,
     );
     try {
-      final AppReleaseInfo? release =
-          await ref.read(appUpdateGatewayProvider).fetchLatestRelease();
+      final AppReleaseInfo? release = await ref
+          .read(appUpdateGatewayProvider)
+          .fetchLatestRelease();
       if (!ref.mounted) return;
       final AppUpdatePrefs updatedPrefs = state.prefs.copyWith(
         lastCheckedAtMs: now.toUtc().millisecondsSinceEpoch,
@@ -226,13 +226,18 @@ class AppUpdateNotifier extends Notifier<AppUpdateState> {
     }
 
     final AppUpdateService service = ref.read(appUpdateServiceProvider);
-    final ReleaseAssetInfo? asset =
-        service.selectAssetForMode(release, state.installMode);
+    final ReleaseAssetInfo? asset = service.selectAssetForMode(
+      release,
+      state.installMode,
+    );
     final ReleaseAssetInfo? checksumAsset = release.checksumAsset;
     if (asset == null || checksumAsset == null) {
+      final String message = state.installMode == AppInstallMode.android
+          ? '当前发布版本缺少 Android APK 或 SHA256SUMS.txt，请前往 GitHub 发布页查看。'
+          : '当前版本缺少对应的安装包或 SHA256SUMS.txt 校验文件，请前往 GitHub 手动下载。';
       state = state.copyWith(
         stage: AppUpdateStage.error,
-        errorMessage: '当前版本缺少对应的安装包或 SHA256SUMS.txt 校验文件，请前往 GitHub 手动下载。',
+        errorMessage: message,
       );
       return;
     }
@@ -247,8 +252,9 @@ class AppUpdateNotifier extends Notifier<AppUpdateState> {
     );
 
     try {
-      final Map<String, String> checksums =
-          await gateway.fetchSha256Sums(checksumAsset);
+      final Map<String, String> checksums = await gateway.fetchSha256Sums(
+        checksumAsset,
+      );
       if (!ref.mounted) return;
       final String? expectedSha = checksums[asset.name];
       if (expectedSha == null || expectedSha.isEmpty) {
@@ -283,6 +289,10 @@ class AppUpdateNotifier extends Notifier<AppUpdateState> {
         targetVersion: release.version,
       );
       if (!ref.mounted) return;
+      if (state.installMode == AppInstallMode.android) {
+        state = state.copyWith(stage: AppUpdateStage.available);
+        return;
+      }
       await ref.read(desktopLifecycleServiceProvider).exitApplication();
     } on AppUpdateCancelledException {
       if (!ref.mounted) return;
@@ -316,8 +326,8 @@ class AppUpdateNotifier extends Notifier<AppUpdateState> {
   Future<void> openReleasePage() async {
     final String targetUrl =
         (state.latestRelease?.releaseUrl ?? '').trim().isNotEmpty
-            ? state.latestRelease!.releaseUrl
-            : AppVersion.releasesPageUrl;
+        ? state.latestRelease!.releaseUrl
+        : AppVersion.releasesPageUrl;
     await ref.read(appUpdateGatewayProvider).openExternalUrl(targetUrl);
   }
 }

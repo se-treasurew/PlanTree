@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../domain/repositories/account_sync_controller.dart';
-import '../../widgets/linear_surface_button.dart';
+import 'account_sync_button.dart';
 import 'account_sync_dialog_frame.dart';
 import 'account_sync_feedback.dart';
 
@@ -55,7 +55,7 @@ class _AccountConflictsDialogState extends State<AccountConflictsDialog> {
     return AccountSyncDialogFrame(
       title: '同步冲突',
       actions: <Widget>[
-        LinearSurfaceButton(
+        AccountSyncButton(
           label: '关闭',
           onTap: _busy ? null : () => Navigator.of(context).pop(),
         ),
@@ -175,18 +175,14 @@ class _ConflictRow extends StatelessWidget {
             runSpacing: tokens.space2,
             children: <Widget>[
               if (onCopy != null)
-                LinearSurfaceButton(
-                  label: '复制副本',
-                  onTap: onCopy,
-                  compact: true,
-                ),
+                AccountSyncButton(label: '复制副本', onTap: onCopy, compact: true),
               if (restoreLabel != null)
-                LinearSurfaceButton(
+                AccountSyncButton(
                   label: restoreLabel,
                   onTap: onRestore,
                   compact: true,
                 ),
-              LinearSurfaceButton(
+              AccountSyncButton(
                 label: '标记已处理',
                 onTap: onDismiss,
                 compact: true,

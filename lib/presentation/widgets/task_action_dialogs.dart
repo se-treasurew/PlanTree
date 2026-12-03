@@ -12,6 +12,7 @@ void showTaskActionFeedback(
   BuildContext context,
   String message, {
   bool isError = false,
+  bool touchTarget = false,
   String? actionLabel,
   VoidCallback? onAction,
   Duration duration = const Duration(seconds: 4),
@@ -25,7 +26,11 @@ void showTaskActionFeedback(
         elevation: 0,
         duration: duration,
         behavior: SnackBarBehavior.floating,
-        width: 420,
+        width: touchTarget
+            ? (MediaQuery.sizeOf(context).width - tokens.space4 * 2)
+                .clamp(0, 420)
+                .toDouble()
+            : 420,
         backgroundColor: isError ? tokens.semanticOverdueBg : tokens.bgCanvas,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(tokens.radiusMd),
@@ -52,6 +57,7 @@ void showTaskActionFeedback(
                 key: const ValueKey<String>('snackbar_action_button'),
                 label: actionLabel,
                 compact: true,
+                touchTarget: touchTarget,
                 onTap: () {
                   messenger.hideCurrentSnackBar();
                   onAction();

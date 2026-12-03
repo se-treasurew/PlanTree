@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_tokens.dart';
-import '../../widgets/linear_surface_button.dart';
+import 'account_sync_button.dart';
 
 class AccountSyncDialogFrame extends StatelessWidget {
   const AccountSyncDialogFrame({
@@ -51,8 +51,10 @@ class AccountSyncDialogFrame extends StatelessWidget {
                       ),
                     ),
                     if (onClose != null)
-                      LinearSurfaceButton(
-                        key: const ValueKey<String>('account_sync_dialog_close'),
+                      AccountSyncButton(
+                        key: const ValueKey<String>(
+                          'account_sync_dialog_close',
+                        ),
                         icon: Icons.close,
                         compact: true,
                         tooltip: '关闭',

@@ -17,9 +17,9 @@ class PlanTreeApp extends StatelessWidget {
       title: 'PlanTree',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.crispLight(),
-      home:
-          workspace ??
-          const WindowCloseHost(child: AppUpdateHost(child: AppShell())),
+      home: workspace == null
+          ? const WindowCloseHost(child: AppUpdateHost(child: AppShell()))
+          : AppUpdateHost(child: workspace!),
     );
   }
 }

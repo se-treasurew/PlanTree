@@ -1,0 +1,162 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:plantree/core/theme/app_theme.dart';
+import 'package:plantree/domain/models/task_item.dart';
+import 'package:plantree/presentation/widgets/task_editor_dialog.dart';
+
+const ValueKey<String> _openEditor = ValueKey<String>('open_test_editor');
+const ValueKey<String> _saveTask = ValueKey<String>('editor_save_button');
+const ValueKey<String> _title = ValueKey<String>('editor_title_input');
+const ValueKey<String> _start = ValueKey<String>('editor_开始_minute');
+const ValueKey<String> _end = ValueKey<String>('editor_结束_minute');
+
+Future<void> _openFullScreenEditor(
+  WidgetTester tester, {
+  required Size viewport,
+  int? keyboardHeight,
+  required ValueChanged<TaskEditorResult?> onComplete,
+}) async {
+  tester.view.physicalSize = viewport;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  addTearDown(tester.view.resetViewInsets);
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: AppTheme.crispLight(),
+      builder: (BuildContext context, Widget? child) => MediaQuery(
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: const TextScaler.linear(1.5)),
+        child: child!,
+      ),
+      home: Scaffold(
+        body: Builder(
+          builder: (BuildContext context) => TextButton(
+            key: _openEditor,
+            onPressed: () async => onComplete(
+              await showTaskEditorDialog(
+                context,
+                anchorDate: DateTime(2026, 12, 2),
+                today: DateTime(2026, 12, 2),
+                allLiveTasks: const <TaskItem>[],
+                initialStartMinute: 1411,
+                initialEndMinute: 1435,
+                fullScreen: true,
+              ),
+            ),
+            child: const Text('打开'),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.byKey(_openEditor));
+  await tester.pumpAndSettle();
+  if (keyboardHeight != null) {
+    tester.view.viewInsets = FakeViewPadding(bottom: keyboardHeight.toDouble());
+    await tester.pumpAndSettle();
+  }
+}
+
+void main() {
+  testWidgets(
+    'fixes validation and save above the keyboard on a narrow phone',
+    (WidgetTester tester) async {
+      TaskEditorResult? result;
+      await _openFullScreenEditor(
+        tester,
+        viewport: const Size(360, 720),
+        keyboardHeight: 300,
+        onComplete: (TaskEditorResult? value) => result = value,
+      );
+
+      final Finder save = find.byKey(_saveTask);
+      expect(tester.getSize(save).height, greaterThanOrEqualTo(48));
+      expect(tester.getBottomRight(save).dy, lessThanOrEqualTo(420));
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(find.text('请输入任务标题'), findsOneWidget);
+      await tester.enterText(find.byKey(_title), '  手机日程  ');
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+
+      expect(result?.title, '手机日程');
+      expect(result?.startMinute, 1411);
+      expect(result?.endMinute, 1435);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'keeps actions visible with a landscape keyboard and handles back',
+    (WidgetTester tester) async {
+      bool closed = false;
+      await _openFullScreenEditor(
+        tester,
+        viewport: const Size(700, 360),
+        keyboardHeight: 240,
+        onComplete: (TaskEditorResult? value) {
+          expect(value, isNull);
+          closed = true;
+        },
+      );
+      expect(
+        tester.getBottomRight(find.byKey(_saveTask)).dy,
+        lessThanOrEqualTo(120),
+      );
+      expect(tester.takeException(), isNull);
+
+      expect(find.byTooltip('返回'), findsOneWidget);
+      await tester.enterText(find.byKey(_title), '保留的标题');
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(closed, isFalse);
+
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(12, 35));
+      await tester.pumpAndSettle();
+      expect(tester.testTextInput.isVisible, isFalse);
+      expect(find.text('保留的标题'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(closed, isTrue);
+      expect(find.byKey(_saveTask), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'preserves off-grid values and allows a final quarter ending at 24:00',
+    (WidgetTester tester) async {
+      await _openFullScreenEditor(
+        tester,
+        viewport: const Size(360, 720),
+        onComplete: (_) {},
+      );
+      final Finder start = find.byKey(_start);
+      final Finder end = find.byKey(_end);
+      await tester.ensureVisible(start);
+      expect(tester.widget<DropdownButton<int>>(start).value, 1411);
+      expect(tester.widget<DropdownButton<int>>(end).value, 1435);
+      await tester.tap(start);
+      await tester.pumpAndSettle();
+      final Finder options = find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(Scrollable),
+      );
+      final Finder finalStart = find.descendant(
+        of: options,
+        matching: find.text('23:45'),
+      );
+      await tester.scrollUntilVisible(finalStart, 48, scrollable: options);
+      await tester.pumpAndSettle();
+      await tester.tap(finalStart);
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<DropdownButton<int>>(start).value, 1425);
+      expect(tester.widget<DropdownButton<int>>(end).value, 1440);
+      expect(tester.takeException(), isNull);
+    },
+  );
+}

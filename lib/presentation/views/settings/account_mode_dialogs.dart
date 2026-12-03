@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../widgets/linear_surface_button.dart';
+import 'account_sync_button.dart';
 import 'account_sync_dialog_frame.dart';
 
 enum AccountLogoutAction { export, disconnect }
@@ -11,15 +11,15 @@ Future<AccountLogoutAction?> showAccountLogoutDialog(BuildContext context) =>
       builder: (BuildContext context) => AccountSyncDialogFrame(
         title: '切回离线模式',
         actions: <Widget>[
-          LinearSurfaceButton(
+          AccountSyncButton(
             label: '取消',
             onTap: () => Navigator.of(context).pop(),
           ),
-          LinearSurfaceButton(
+          AccountSyncButton(
             label: '导出后退出',
             onTap: () => Navigator.of(context).pop(AccountLogoutAction.export),
           ),
-          LinearSurfaceButton(
+          AccountSyncButton(
             label: '退出账号',
             isPrimary: true,
             onTap: () =>

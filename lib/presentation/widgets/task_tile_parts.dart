@@ -9,14 +9,12 @@ import 'period_range_tooltip.dart';
 
 /// Crisp 4px-radius status checkbox atom for tasks.
 class TaskStatusCheckbox extends StatelessWidget {
-  const TaskStatusCheckbox({
-    super.key,
-    required this.status,
-    required this.onTap,
-  });
+  const TaskStatusCheckbox({super.key, required this.status, this.onTap});
 
   final TaskStatus status;
-  final VoidCallback onTap;
+
+  /// Null renders a read-only state (e.g. cancelled tasks on touch rows).
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -25,7 +23,9 @@ class TaskStatusCheckbox extends StatelessWidget {
     final bool isCancelled = status == TaskStatus.cancelled;
 
     return MouseRegion(
-      cursor: SystemMouseCursors.click,
+      cursor: onTap == null
+          ? SystemMouseCursors.basic
+          : SystemMouseCursors.click,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
@@ -45,8 +45,8 @@ class TaskStatusCheckbox extends StatelessWidget {
           child: isDone
               ? Icon(Icons.check, size: 12, color: tokens.bgSurface)
               : (isCancelled
-                  ? Icon(Icons.remove, size: 12, color: tokens.textMuted)
-                  : null),
+                    ? Icon(Icons.remove, size: 12, color: tokens.textMuted)
+                    : null),
         ),
       ),
     );
@@ -59,10 +59,20 @@ class TaskMetaBadges extends StatelessWidget {
     super.key,
     required this.task,
     this.parentTask,
+    this.showPeriod = false,
+    this.viewHidden = false,
+    this.showReminder = false,
+    this.isOverdue = false,
   });
 
   final TaskItem task;
   final TaskItem? parentTask;
+
+  /// Optional touch-row extras; all default off to keep desktop output stable.
+  final bool showPeriod;
+  final bool viewHidden;
+  final bool showReminder;
+  final bool isOverdue;
 
   @override
   Widget build(BuildContext context) {
@@ -83,6 +93,27 @@ class TaskMetaBadges extends StatelessWidget {
         ),
       );
     }
+    if (showPeriod) {
+      badges.add(
+        _MetaBadge(
+          label: PeriodFormatters.formatPeriodBadge(
+            task.granularity,
+            task.periodKey,
+          ),
+          background: tokens.bgSelected,
+          foreground: tokens.accentPrimary,
+        ),
+      );
+    }
+    if (viewHidden) {
+      badges.add(
+        _MetaBadge(
+          label: '视图已隐藏',
+          background: tokens.bgCanvas,
+          foreground: tokens.textMuted,
+        ),
+      );
+    }
     if (task.isScheduled) {
       badges.add(
         _MetaBadge(
@@ -94,6 +125,15 @@ class TaskMetaBadges extends StatelessWidget {
           foreground: tokens.textSecondary,
         ),
       );
+      if (showReminder && task.remindOffsetMinutes != null) {
+        badges.add(
+          _MetaBadge(
+            label: '提醒',
+            background: tokens.bgCanvas,
+            foreground: tokens.textSecondary,
+          ),
+        );
+      }
     }
     if (task.deferCount > 0) {
       badges.add(
@@ -110,6 +150,15 @@ class TaskMetaBadges extends StatelessWidget {
           label: '已取消',
           background: tokens.bgCanvas,
           foreground: tokens.textMuted,
+        ),
+      );
+    }
+    if (isOverdue) {
+      badges.add(
+        _MetaBadge(
+          label: '逾期',
+          background: tokens.semanticOverdueBg,
+          foreground: tokens.semanticOverdue,
         ),
       );
     }
@@ -154,10 +203,8 @@ class _MetaBadge extends StatelessWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: AppTheme.tabular(
-          Theme.of(context).textTheme.labelSmall!.copyWith(
-                fontSize: 11,
-                color: foreground,
-              ),
+          Theme.of(context).textTheme.labelSmall!
+              .copyWith(fontSize: 11, color: foreground),
         ),
       ),
     );

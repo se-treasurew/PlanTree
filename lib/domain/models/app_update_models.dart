@@ -1,10 +1,13 @@
-/// Installation topology detected at runtime on Windows.
+/// Installation topology detected at runtime.
 enum AppInstallMode {
   /// Installed via Inno Setup (`unins000.exe` present beside `plantree.exe`).
   installed,
 
   /// Standalone extracted portable folder (no `unins000.exe`, not inside repo).
   portable,
+
+  /// Android package installed through the system package installer.
+  android,
 
   /// Running from a local Flutter source/build directory (`pubspec.yaml` in ancestors).
   development,
@@ -18,7 +21,9 @@ class SemanticVersion implements Comparable<SemanticVersion> {
   final int minor;
   final int patch;
 
-  static final RegExp _pattern = RegExp(r'^v?(\d+)\.(\d+)\.(\d+)(?:\+[\w.-]+)?$');
+  static final RegExp _pattern = RegExp(
+    r'^v?(\d+)\.(\d+)\.(\d+)(?:\+[\w.-]+)?$',
+  );
 
   static SemanticVersion? tryParse(String raw) {
     final Match? match = _pattern.firstMatch(raw.trim());
@@ -84,6 +89,7 @@ class AppReleaseInfo {
     this.publishedAt,
     this.installerAsset,
     this.portableAsset,
+    this.androidAsset,
     this.checksumAsset,
   });
 
@@ -95,6 +101,7 @@ class AppReleaseInfo {
   final DateTime? publishedAt;
   final ReleaseAssetInfo? installerAsset;
   final ReleaseAssetInfo? portableAsset;
+  final ReleaseAssetInfo? androidAsset;
   final ReleaseAssetInfo? checksumAsset;
 }
 

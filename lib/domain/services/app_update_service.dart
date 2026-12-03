@@ -15,7 +15,9 @@ class AppUpdateService {
     'release-assets.githubusercontent.com',
   };
 
-  static final RegExp _shaLinePattern = RegExp(r'^([0-9a-fA-F]{64})\s+\*?(.+)$');
+  static final RegExp _shaLinePattern = RegExp(
+    r'^([0-9a-fA-F]{64})\s+\*?(.+)$',
+  );
 
   /// Parses a GitHub `/releases/latest` JSON payload into [AppReleaseInfo].
   /// Returns `null` for drafts, pre-releases, or invalid tag names.
@@ -43,6 +45,7 @@ class AppUpdateService {
 
     ReleaseAssetInfo? installer;
     ReleaseAssetInfo? portable;
+    ReleaseAssetInfo? android;
     ReleaseAssetInfo? checksum;
 
     final Object? rawAssets = json['assets'];
@@ -68,6 +71,8 @@ class AppUpdateService {
         } else if (lower.endsWith('-windows-x64-portable.zip') ||
             (lower.endsWith('.zip') && lower.contains('portable'))) {
           portable = asset;
+        } else if (lower.endsWith('-android-universal.apk')) {
+          android = asset;
         } else if (lower == 'sha256sums.txt') {
           checksum = asset;
         }
@@ -83,6 +88,7 @@ class AppUpdateService {
       publishedAt: publishedAt,
       installerAsset: installer,
       portableAsset: portable,
+      androidAsset: android,
       checksumAsset: checksum,
     );
   }
@@ -123,6 +129,7 @@ class AppUpdateService {
         'https://github.com/$githubOwner/$githubRepo/releases/download/$encodedTag';
     final String installerName = 'PlanTree-v$version-windows-x64-setup.exe';
     final String portableName = 'PlanTree-v$version-windows-x64-portable.zip';
+    final String androidName = 'PlanTree-v$version-android-universal.apk';
     const String checksumName = 'SHA256SUMS.txt';
 
     return AppReleaseInfo(
@@ -140,6 +147,11 @@ class AppUpdateService {
       portableAsset: ReleaseAssetInfo(
         name: portableName,
         downloadUrl: '$downloadPrefix/$portableName',
+        sizeBytes: 0,
+      ),
+      androidAsset: ReleaseAssetInfo(
+        name: androidName,
+        downloadUrl: '$downloadPrefix/$androidName',
         sizeBytes: 0,
       ),
       checksumAsset: ReleaseAssetInfo(
@@ -170,7 +182,9 @@ class AppUpdateService {
   /// Returns true strictly when [release] has a higher SemVer than [currentVersion].
   bool isUpdateAvailable(String currentVersion, AppReleaseInfo release) {
     final SemanticVersion? current = SemanticVersion.tryParse(currentVersion);
-    final SemanticVersion? candidate = SemanticVersion.tryParse(release.version);
+    final SemanticVersion? candidate = SemanticVersion.tryParse(
+      release.version,
+    );
     if (current == null || candidate == null) {
       return false;
     }
@@ -229,6 +243,7 @@ class AppUpdateService {
     return switch (mode) {
       AppInstallMode.installed => release.installerAsset,
       AppInstallMode.portable => release.portableAsset,
+      AppInstallMode.android => release.androidAsset,
       AppInstallMode.development => null,
     };
   }
