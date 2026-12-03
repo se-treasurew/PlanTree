@@ -76,19 +76,19 @@
 
 ### 下载与安装
 
-请前往 GitHub [Releases 页面](https://github.com/se-treasurew/PlanTree/releases) 下载最新 `v2.0.3` 发行包：
+请前往 GitHub [Releases 页面](https://github.com/se-treasurew/PlanTree/releases) 下载最新 `v2.0.4` 发行包：
 
 | 发行形态 | 文件名示例 | 适用人群与特点 |
 | :--- | :--- | :--- |
-| **Windows 安装版（推荐）** | `PlanTree-v2.0.3-windows-x64-setup.exe` | 单文件 Inno Setup 中文/英文向导，默认安装至当前用户目录（**无需管理员权限**），自动创建开始菜单与桌面快捷方式，覆盖升级不丢失本地数据 |
-| **Windows 绿色便携版** | `PlanTree-v2.0.3-windows-x64-portable.zip` | 免安装，完整解压至固定目录（如 `D:\Apps\PlanTree\`）后双击 `plantree.exe` 运行；请勿将 `plantree.exe` 脱离同级 `.dll` 与 `data/` 文件夹 |
-| **Android 通用安装包** | `PlanTree-v2.0.3-android-universal.apk` | 包含 `arm64-v8a` / `armeabi-v7a` / `x86_64`，支持离线使用、自托管多端实时同步、系统锁屏提醒与 JSON 备份导出 |
+| **Windows 安装版（推荐）** | `PlanTree-v2.0.4-windows-x64-setup.exe` | 单文件 Inno Setup 中文/英文向导，默认安装至当前用户目录（**无需管理员权限**），自动创建开始菜单与桌面快捷方式，覆盖升级不丢失本地数据 |
+| **Windows 绿色便携版** | `PlanTree-v2.0.4-windows-x64-portable.zip` | 免安装，完整解压至固定目录（如 `D:\Apps\PlanTree\`）后双击 `plantree.exe` 运行；请勿将 `plantree.exe` 脱离同级 `.dll` 与 `data/` 文件夹 |
+| **Android 通用安装包** | `PlanTree-v2.0.4-android-universal.apk` | 包含 `arm64-v8a` / `armeabi-v7a` / `x86_64`，支持离线使用、自托管多端实时同步、系统锁屏提醒与 JSON 备份导出 |
 
 - **系统要求**：Windows 10（1903+）或 Windows 11（64 位）；Android 手机/平板。如 Windows 提示缺少 `VCRUNTIME140.dll`，安装微软官方 Visual C++ Redistributable (x64) 即可。
 - **首次运行提示**：开源未签名安装包首次运行可能出现 Windows SmartScreen 提醒，点击「更多信息 → 仍要运行」即可。
 - **校验文件完整性（可选）**：下载同版本 `SHA256SUMS.txt`，在 PowerShell 中运行：
   ```powershell
-  Get-FileHash .\PlanTree-v2.0.3-windows-x64-setup.exe -Algorithm SHA256
+  Get-FileHash .\PlanTree-v2.0.4-windows-x64-setup.exe -Algorithm SHA256
   ```
 - **自托管多端同步服务端**：提供基于 Go + SQLite 的单容器 Docker 自托管服务（内置 `/admin` Web 管理台、标准 SMTP 邮箱服务与字段级冲突合并），部署步骤见 [server/README.md](server/README.md)。
 - **本地数据存储位置**：
@@ -146,7 +146,7 @@ flutter run -d <android-device-id>
 # 修改 Drift 表结构后重新生成代码
 dart run build_runner build --delete-conflicting-outputs
 
-# 客户端静态分析与全量测试（196 项单元 / 仓储 / Widget 测试）
+# 客户端静态分析与全量测试（267 项单元 / 仓储 / Widget 测试）
 dart analyze --fatal-infos
 flutter test --no-pub
 
@@ -157,7 +157,7 @@ cd server && go vet ./... && go test -race ./...
 .\scripts\package_release.ps1
 
 # 构建 Android 正式签名通用安装包（本机配置 gitignored 的 android/key.properties 或签名环境变量；仅本地预览可改设 PLANTREE_ANDROID_PREVIEW_SIGNING=true）
-flutter build apk --release --no-pub --dart-define=PLANTREE_VERSION=2.0.3
+flutter build apk --release --no-pub --dart-define=PLANTREE_VERSION=2.0.4
 ```
 
 #### 项目文档索引
@@ -175,7 +175,8 @@ flutter build apk --release --no-pub --dart-define=PLANTREE_VERSION=2.0.3
 - **V2.0.0**：离线/在线双模式、Go + SQLite 单容器自托管同步服务、字段级并发合并与冲突副本保护、内置 `/admin` Web 管理台、标准 SMTP 邮箱验证（注册/绑定/找回/用户名或邮箱登录）、改密全端退出、密码框显隐切换及 Android 移动端。
 - **V2.0.1**：幂等化 V1 → V2 数据库迁移并恢复桌面便笺、修复 Windows 内置自动更新离体启动失败、新增 GitHub API 限流（`403`/`429`）自动降级更新通道、支持免先检测服务器直接连接同步、正式签名 Android APK 与修复服务端 `.env.example` 默认配置。
 - **V2.0.2**：重构「连接同步服务器」等账号弹窗交互与 Linear Crisp Light 布局（顶部常驻全宽双等分登录/注册切换、按需自动探测注册与找回密码能力、服务器地址同行等高「检测」按钮、紧凑单容器分组离线任务选择器及固定头尾分割线框架）。
-- **V2.0.3（当前 `main` 正式版）**：账号登录新增可选「记住密码（系统加密保存）」（DPAPI/Keystore 加密存储、切回离线重连自动回填、取消勾选/改密/邮箱重置自动清除），Windows 软件内自动更新改由原生 Win32 `CREATE_NO_WINDOW` 启动以彻底消除 PowerShell 弹窗，并修复桌面当日便笺启动与焦点切换时的边框灰边闪动问题。
+- **V2.0.3**：账号登录新增可选「记住密码（系统加密保存）」（DPAPI/Keystore 加密存储、切回离线重连自动回填、取消勾选/改密/邮箱重置自动清除），Windows 软件内自动更新改由原生 Win32 `CREATE_NO_WINDOW` 启动以彻底消除 PowerShell 弹窗，并修复桌面当日便笺启动与焦点切换时的边框灰边闪动问题。
+- **V2.0.4（当前 `main` 正式版）**：全面升级 Android 移动端体验——新增日视图交互式时间轴、四尺度日历跟手横滑切周期、应用内 GitHub Releases 更新检查与 SHA-256 校验安装；彻底重构移动端目标树（桌面同韵 `196×86` 紧凑卡片、3 级 LOD 平滑过渡、惯性滑动与双击缩放、`48×48` 复选框触控区、独立屏幕方向与树图排布、横屏 `64px` 左侧导航轨、长按拖拽改挂/悬停 `600ms` 自动展开/顶部无遮挡解绑条、节点快捷操作表与「添加子任务」、底部抽屉关联复盘树一键跳转聚焦）及 Crisp Light 风格移动端退出确认弹窗；同时将 Windows 便携版更新解压改用 .NET 内置 `ZipFile` 消除 `PSModulePath` 模块冲突。
 
 本项目采用 [**MIT License**](LICENSE) 开源。
 
@@ -214,16 +215,16 @@ flutter build apk --release --no-pub --dart-define=PLANTREE_VERSION=2.0.3
 
 ### Download & Install
 
-Grab the latest `v2.0.3` binaries from [GitHub Releases](https://github.com/se-treasurew/PlanTree/releases):
+Grab the latest `v2.0.4` binaries from [GitHub Releases](https://github.com/se-treasurew/PlanTree/releases):
 
 | Package | Example File | Notes |
 | :--- | :--- | :--- |
-| **Windows Installer (Recommended)** | `PlanTree-v2.0.3-windows-x64-setup.exe` | Single-file Inno Setup wizard (Simplified Chinese & English), installs per-user without admin privileges, preserves local SQLite data across upgrades |
-| **Windows Portable Archive** | `PlanTree-v2.0.3-windows-x64-portable.zip` | Extract the full archive to a fixed folder (e.g. `D:\Apps\PlanTree\`) and launch `plantree.exe` alongside its `.dll` files and `data/` folder |
-| **Android Universal APK** | `PlanTree-v2.0.3-android-universal.apk` | Universal `arm64-v8a` / `armeabi-v7a` / `x86_64` build with local-first mobile workspace, self-hosted sync, native system reminders, and JSON export/restore |
+| **Windows Installer (Recommended)** | `PlanTree-v2.0.4-windows-x64-setup.exe` | Single-file Inno Setup wizard (Simplified Chinese & English), installs per-user without admin privileges, preserves local SQLite data across upgrades |
+| **Windows Portable Archive** | `PlanTree-v2.0.4-windows-x64-portable.zip` | Extract the full archive to a fixed folder (e.g. `D:\Apps\PlanTree\`) and launch `plantree.exe` alongside its `.dll` files and `data/` folder |
+| **Android Universal APK** | `PlanTree-v2.0.4-android-universal.apk` | Universal `arm64-v8a` / `armeabi-v7a` / `x86_64` build with local-first mobile workspace, self-hosted sync, native system reminders, and JSON export/restore |
 
 - **Requirements**: Windows 10 (1903+) or Windows 11 (64-bit); Android devices.
-- **Verify SHA-256**: Compare against `SHA256SUMS.txt` using `Get-FileHash .\PlanTree-v2.0.3-windows-x64-setup.exe -Algorithm SHA256`.
+- **Verify SHA-256**: Compare against `SHA256SUMS.txt` using `Get-FileHash .\PlanTree-v2.0.4-windows-x64-setup.exe -Algorithm SHA256`.
 - **Self-Hosted Sync Server**: Single-container Go + SQLite server with built-in `/admin` Web console, standard SMTP email verification, and field-level conflict resolution — see [server/README.md](server/README.md).
 - **Local Data Paths**: Offline SQLite database at `%USERPROFILE%\Documents\plantree.sqlite` (online accounts use isolated account databases); desktop note, layout & sync metadata at `%APPDATA%\PlanTree\`.
 - Full user guide (Chinese): [对外使用文档.md](对外使用文档.md).
@@ -265,6 +266,7 @@ flutter test
 - **V2.0.0**: Offline/Online dual-mode client, self-hosted Go + SQLite sync server, built-in `/admin` Web console, standard SMTP email verification (register / bind / reset / username-or-email login), full-device password-change logout, password visibility toggle, and Android mobile app.
 - **V2.0.1**: Idempotent V1 → V2 SQLite migration with desktop note recovery, reliable Windows detached auto-update launch, automatic GitHub API rate-limit (`403`/`429`) redirect fallback, direct sign-in without mandatory server check, signed Android release APK, and fixed `server/.env.example` SMTP defaults.
 - **V2.0.2**: Redesigned account sync dialogs with Linear Crisp Light layout — full-width Login/Register segmented bar, on-demand capability probing for registration & password reset, inline server probe button, compact grouped offline-task import card, and fixed header/footer dialog frame.
-- **V2.0.3 (`main`)**: Opt-in OS-encrypted Remember Password (DPAPI/Keystore vault, auto-prefill after disconnect, automatic cleanup on uncheck/change/reset), zero-console-window Win32 `CREATE_NO_WINDOW` in-app updater handoff on Windows, and fixed Desktop Today Note classic gray border flicker on launch/focus changes.
+- **V2.0.3**: Opt-in OS-encrypted Remember Password (DPAPI/Keystore vault, auto-prefill after disconnect, automatic cleanup on uncheck/change/reset), zero-console-window Win32 `CREATE_NO_WINDOW` in-app updater handoff on Windows, and fixed Desktop Today Note classic gray border flicker on launch/focus changes.
+- **V2.0.4 (`main`)**: Major Android mobile upgrade — interactive Day Timeline, smooth horizontal period swipe across Day/Week/Month/Year, in-app SHA-256 verified APK updates, completely redesigned Linear Goal Tree (`196×86` compact cards, 3-tier LOD, animated camera/fling/double-tap zoom, genuine `48×48` checkbox hit targets, independent screen orientation & layout direction, `64px` landscape side rail, long-press drag reparenting with `600ms` hover auto-expand & non-occluding top detach bar, node action sheet with Add Child, bottom-sheet relation tree with jump-to-tree focus), Linear-style mobile exit dialog, and .NET built-in `ZipFile` extraction in the Windows portable updater to eliminate `PSModulePath` conflicts.
 
 Licensed under the [**MIT License**](LICENSE). See [AGENTS.md](AGENTS.md), [V2.0开发计划.md](V2.0开发计划.md), and [开发计划.md](开发计划.md) for engineering standards and milestone history.

@@ -12,12 +12,16 @@ class TreeGraphEdgePainter extends CustomPainter {
     required this.orientation,
     required this.tokens,
     this.previewEdge,
+    this.strokeWidth = 1.25,
+    this.dotRadius = 2.5,
   });
 
   final List<TreeGraphEdgeLayout> edges;
   final TreeGraphOrientation orientation;
   final AppTokens tokens;
   final TreeGraphEdgeLayout? previewEdge;
+  final double strokeWidth;
+  final double dotRadius;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -26,7 +30,7 @@ class TreeGraphEdgePainter extends CustomPainter {
     if (edges.isNotEmpty) {
       final Paint linePaint = Paint()
         ..color = tokens.borderStrong
-        ..strokeWidth = 1.25
+        ..strokeWidth = strokeWidth
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round;
 
@@ -35,20 +39,27 @@ class TreeGraphEdgePainter extends CustomPainter {
         ..style = PaintingStyle.fill;
 
       for (final TreeGraphEdgeLayout edge in edges) {
-        _drawEdge(canvas, edge, isHorizontal, linePaint, dotPaint, 2.5);
+        _drawEdge(canvas, edge, isHorizontal, linePaint, dotPaint, dotRadius);
       }
     }
 
     if (previewEdge != null) {
       final Paint previewLine = Paint()
         ..color = tokens.accentPrimary
-        ..strokeWidth = 2.0
+        ..strokeWidth = strokeWidth * 1.6
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round;
       final Paint previewDot = Paint()
         ..color = tokens.accentPrimary
         ..style = PaintingStyle.fill;
-      _drawEdge(canvas, previewEdge!, isHorizontal, previewLine, previewDot, 3.5);
+      _drawEdge(
+        canvas,
+        previewEdge!,
+        isHorizontal,
+        previewLine,
+        previewDot,
+        dotRadius * 1.4,
+      );
     }
   }
 
@@ -77,6 +88,8 @@ class TreeGraphEdgePainter extends CustomPainter {
     return oldDelegate.edges != edges ||
         oldDelegate.orientation != orientation ||
         oldDelegate.tokens != tokens ||
-        oldDelegate.previewEdge != previewEdge;
+        oldDelegate.previewEdge != previewEdge ||
+        oldDelegate.strokeWidth != strokeWidth ||
+        oldDelegate.dotRadius != dotRadius;
   }
 }

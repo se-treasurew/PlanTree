@@ -57,6 +57,36 @@ final mobileTreeScreenOrientationPreferenceProvider =
       ScreenOrientationPreference
     >(MobileTreeScreenOrientationNotifier.new);
 
+class MobileTreeFocusState {
+  const MobileTreeFocusState({
+    this.taskId,
+    this.requestId = 0,
+    this.retainZoom = false,
+  });
+
+  final String? taskId;
+  final int requestId;
+  final bool retainZoom;
+}
+
+class MobileTreeFocusNotifier extends Notifier<MobileTreeFocusState> {
+  @override
+  MobileTreeFocusState build() => const MobileTreeFocusState();
+
+  void select(String? taskId, {bool bumpRequest = false, bool retainZoom = false}) {
+    state = MobileTreeFocusState(
+      taskId: taskId,
+      requestId: bumpRequest ? state.requestId + 1 : state.requestId,
+      retainZoom: retainZoom,
+    );
+  }
+}
+
+final mobileTreeFocusProvider =
+    NotifierProvider<MobileTreeFocusNotifier, MobileTreeFocusState>(
+      MobileTreeFocusNotifier.new,
+    );
+
 class MobileGoalTreeOrientationButton extends ConsumerWidget {
   const MobileGoalTreeOrientationButton({
     super.key,
@@ -74,6 +104,7 @@ class MobileGoalTreeOrientationButton extends ConsumerWidget {
       key: const ValueKey<String>('mobile_tree_orientation'),
       icon: graph?.icon ?? Icons.screen_rotation_outlined,
       tooltip: graph == null ? '屏幕方向' : '树形图布局与屏幕方向',
+      compact: true,
       touchTarget: true,
       onTap: () => _showOptions(context, ref, graph),
     );

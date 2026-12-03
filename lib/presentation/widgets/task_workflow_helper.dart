@@ -124,6 +124,7 @@ class TaskWorkflowHelper {
   Future<void> openCreateDialog({
     Granularity initialGranularity = Granularity.day,
     String? initialPeriodKey,
+    String? initialParentId,
     int? initialStartMinute,
     int? initialEndMinute,
   }) async {
@@ -136,6 +137,7 @@ class TaskWorkflowHelper {
       allLiveTasks: allLive,
       initialGranularity: initialGranularity,
       initialPeriodKey: initialPeriodKey,
+      initialParentId: initialParentId,
       initialStartMinute: initialStartMinute,
       initialEndMinute: initialEndMinute,
       fullScreen: fullScreenEditor,

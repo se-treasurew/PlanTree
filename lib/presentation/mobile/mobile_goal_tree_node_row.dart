@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_tokens.dart';
+import '../../domain/models/granularity.dart';
 import '../../domain/models/task_item.dart';
 import '../../domain/models/task_tree_node.dart';
 import '../providers/day_view_providers.dart';
@@ -11,8 +12,9 @@ import '../widgets/task_tile_parts.dart';
 import '../widgets/task_workflow_helper.dart';
 import 'mobile_task_actions.dart';
 
-/// Lightweight touch tree node sharing the desktop visual language without
-/// nested cards: period badge, state checkbox, and title status semantics.
+/// Compact Linear mobile tree list row: removes empty collapse gutters on leaf
+/// nodes to preserve readable title width at deep nesting, and gives checkboxes
+/// a genuine 48px hit envelope.
 class MobileGoalTreeNodeRow extends ConsumerWidget {
   const MobileGoalTreeNodeRow({
     super.key,
@@ -21,8 +23,10 @@ class MobileGoalTreeNodeRow extends ConsumerWidget {
     required this.today,
     required this.isCollapsed,
     required this.hiddenDescendantCount,
+    this.focused = false,
     this.onToggleCollapse,
     this.onChooseParent,
+    this.onAddChild,
   });
 
   final TaskTreeNode node;
@@ -30,8 +34,10 @@ class MobileGoalTreeNodeRow extends ConsumerWidget {
   final DateTime today;
   final bool isCollapsed;
   final int hiddenDescendantCount;
+  final bool focused;
   final VoidCallback? onToggleCollapse;
   final ValueChanged<TaskItem>? onChooseParent;
+  final ValueChanged<TaskItem>? onAddChild;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -40,6 +46,7 @@ class MobileGoalTreeNodeRow extends ConsumerWidget {
     final bool hidden = node.isViewHidden;
     final bool muted = hidden || task.isDone || task.isCancelled;
     final ValueChanged<TaskItem>? chooseParent = onChooseParent;
+    final ValueChanged<TaskItem>? addChild = onAddChild;
     final TaskWorkflowHelper workflow = TaskWorkflowHelper(
       context: context,
       ref: ref,
@@ -47,53 +54,52 @@ class MobileGoalTreeNodeRow extends ConsumerWidget {
       today: today,
       fullScreenEditor: true,
     );
+    void openActions() => showMobileTaskActions(
+      context: context,
+      task: task,
+      workflow: workflow,
+      onReparent: chooseParent == null ? null : () => chooseParent(task),
+      onAddChild: addChild == null || task.granularity == Granularity.day
+          ? null
+          : () => addChild(task),
+    );
 
-    return Row(
+    final Widget row = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        SizedBox(
-          width: tokens.touchTargetMin,
-          height: tokens.touchTargetMin,
-          child: onToggleCollapse == null
-              ? null
-              : IconButton(
-                  key: ValueKey<String>('mobile_tree_toggle_${task.id}'),
-                  tooltip: isCollapsed ? '展开子任务' : '折叠子任务',
-                  color: tokens.textSecondary,
-                  onPressed: onToggleCollapse,
-                  icon: Icon(
-                    isCollapsed ? Icons.chevron_right : Icons.expand_more,
-                    size: 20,
-                  ),
-                ),
-        ),
-        SizedBox(
-          width: tokens.touchTargetMin,
-          height: tokens.touchTargetMin,
-          child: Center(
-            child: TaskStatusCheckbox(
-              key: ValueKey<String>('mobile_tree_status_${task.id}'),
-              status: task.status,
-              onTap: task.isCancelled
-                  ? null
-                  : () => workflow.runAction(
-                      () => ref.read(taskActionsProvider).toggleDone(task),
-                    ),
+        if (onToggleCollapse != null)
+          SizedBox(
+            width: 34,
+            height: tokens.touchTargetMin,
+            child: IconButton(
+              key: ValueKey<String>('mobile_tree_toggle_${task.id}'),
+              padding: EdgeInsets.zero,
+              tooltip: isCollapsed ? '展开子任务' : '折叠子任务',
+              color: tokens.textSecondary,
+              onPressed: onToggleCollapse,
+              icon: Icon(
+                isCollapsed ? Icons.chevron_right : Icons.expand_more,
+                size: 20,
+              ),
             ),
-          ),
+          )
+        else
+          SizedBox(width: tokens.space1),
+        TaskStatusCheckbox(
+          key: ValueKey<String>('mobile_tree_status_${task.id}'),
+          status: task.status,
+          expandTouchTarget: true,
+          onTap: task.isCancelled
+              ? null
+              : () => workflow.runAction(
+                  () => ref.read(taskActionsProvider).toggleDone(task),
+                ),
         ),
         Expanded(
           child: InkWell(
             key: ValueKey<String>('mobile_tree_edit_${task.id}'),
             onTap: () => workflow.openEditDialog(task),
-            onLongPress: () => showMobileTaskActions(
-              context: context,
-              task: task,
-              workflow: workflow,
-              onReparent: chooseParent == null
-                  ? null
-                  : () => chooseParent(task),
-            ),
+            onLongPress: openActions,
             borderRadius: BorderRadius.circular(tokens.radiusMd),
             child: Padding(
               padding: EdgeInsets.symmetric(vertical: tokens.space2),
@@ -143,6 +149,7 @@ class MobileGoalTreeNodeRow extends ConsumerWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      fontWeight: focused ? FontWeight.w600 : FontWeight.w400,
                       color: muted ? tokens.textMuted : tokens.textPrimary,
                       decoration: (task.isDone || task.isCancelled)
                           ? TextDecoration.lineThrough
@@ -162,18 +169,28 @@ class MobileGoalTreeNodeRow extends ConsumerWidget {
             key: ValueKey<String>('mobile_tree_menu_${task.id}'),
             tooltip: '更多任务操作',
             color: tokens.textSecondary,
-            onPressed: () => showMobileTaskActions(
-              context: context,
-              task: task,
-              workflow: workflow,
-              onReparent: chooseParent == null
-                  ? null
-                  : () => chooseParent(task),
-            ),
+            onPressed: openActions,
             icon: const Icon(Icons.more_horiz, size: 20),
           ),
         ),
       ],
+    );
+
+    if (!focused) return row;
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: tokens.space1),
+      child: DecoratedBox(
+        key: ValueKey<String>('mobile_tree_focused_${task.id}'),
+        decoration: BoxDecoration(
+          color: tokens.bgSelected,
+          borderRadius: BorderRadius.circular(tokens.radiusMd),
+          border: Border.all(
+            color: tokens.accentPrimary,
+            width: tokens.borderWidth,
+          ),
+        ),
+        child: row,
+      ),
     );
   }
 }

@@ -40,7 +40,12 @@ class _TreeDragOverlay extends StatelessWidget {
             ),
           Positioned.fill(
             child: CustomSingleChildLayout(
-              delegate: _TreeDragGhostPosition(drag.pointer, tokens.space4),
+              delegate: _TreeDragGhostPosition(
+                drag.pointer,
+                tokens.space6,
+                preferBelow:
+                    drag.layout.orientation == TreeGraphOrientation.vertical,
+              ),
               child: _TreeDragGhost(drag: drag),
             ),
           ),
@@ -90,34 +95,21 @@ class _TreeDragGhost extends StatelessWidget {
               drag.sourceTask.title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: textTheme.bodySmall?.copyWith(color: tokens.textPrimary),
+              style: textTheme.bodySmall?.copyWith(
+                color: tokens.textPrimary,
+                fontWeight: FontWeight.w500,
+              ),
             ),
             Text(
-              hint,
+              parent == null
+                  ? hint
+                  : '$hint · ${parent.title}（${PeriodFormatters.formatPeriodBadge(parent.granularity, parent.periodKey)}）',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
               style: textTheme.labelSmall?.copyWith(
                 color: tokens.accentPrimary,
               ),
             ),
-            if (parent != null) ...<Widget>[
-              Text(
-                PeriodFormatters.formatPeriodBadge(
-                  parent.granularity,
-                  parent.periodKey,
-                ),
-                style: textTheme.labelSmall?.copyWith(
-                  color: tokens.textSecondary,
-                ),
-              ),
-              Flexible(
-                child: Text(
-                  parent.title,
-                  overflow: TextOverflow.fade,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: tokens.textPrimary,
-                  ),
-                ),
-              ),
-            ],
           ],
         ),
       ),
@@ -125,35 +117,48 @@ class _TreeDragGhost extends StatelessWidget {
   }
 }
 
+/// Places the drag badge BELOW the finger in vertical trees so dragging a child
+/// upward toward its parent never hides the parent row behind the badge.
 class _TreeDragGhostPosition extends SingleChildLayoutDelegate {
-  const _TreeDragGhostPosition(this.pointer, this.gap);
+  const _TreeDragGhostPosition(
+    this.pointer,
+    this.gap, {
+    required this.preferBelow,
+  });
 
   final Offset pointer;
   final double gap;
+  final bool preferBelow;
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
       BoxConstraints(
-        maxWidth: math.min(260, constraints.maxWidth),
+        maxWidth: math.min(232, constraints.maxWidth - 16),
         maxHeight: constraints.maxHeight,
       );
 
   @override
   Offset getPositionForChild(Size size, Size childSize) {
+    final double below = pointer.dy + gap;
     final double above = pointer.dy - childSize.height - gap;
+    final double y;
+    if (preferBelow) {
+      y = below + childSize.height <= size.height ? below : above;
+    } else {
+      y = above >= 58 ? above : below;
+    }
     return Offset(
       (pointer.dx - childSize.width / 2).clamp(
-        0.0,
-        size.width - childSize.width,
+        8.0,
+        math.max(8.0, size.width - childSize.width - 8.0),
       ),
-      (above >= 0 ? above : pointer.dy + gap).clamp(
-        0.0,
-        size.height - childSize.height,
-      ),
+      y.clamp(8.0, math.max(8.0, size.height - childSize.height - 8.0)),
     );
   }
 
   @override
   bool shouldRelayout(covariant _TreeDragGhostPosition oldDelegate) =>
-      pointer != oldDelegate.pointer || gap != oldDelegate.gap;
+      pointer != oldDelegate.pointer ||
+      gap != oldDelegate.gap ||
+      preferBelow != oldDelegate.preferBelow;
 }

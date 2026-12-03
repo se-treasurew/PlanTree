@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/theme/app_tokens.dart';
+import '../../domain/models/granularity.dart';
 import '../../domain/models/task_item.dart';
 import '../../domain/models/task_tree_node.dart';
 import '../providers/day_view_providers.dart';
@@ -11,9 +11,12 @@ import '../providers/repository_providers.dart';
 import '../providers/workspace_providers.dart';
 import '../views/tree_review/tree_overview_filter.dart';
 import '../widgets/task_workflow_helper.dart';
-import 'mobile_goal_tree_branch.dart';
 import 'mobile_goal_tree_graph.dart';
+import 'mobile_goal_tree_graph_controls.dart';
+import 'mobile_goal_tree_graph_scene.dart' show TreeDetachState;
 import 'mobile_goal_tree_header.dart';
+import 'mobile_goal_tree_list.dart';
+import 'mobile_goal_tree_locator.dart';
 import 'mobile_goal_tree_orientation.dart';
 import 'mobile_goal_tree_viewport.dart';
 import 'mobile_tree_reparent_actions.dart';
@@ -36,26 +39,25 @@ class MobileGoalTree extends ConsumerStatefulWidget {
 
 class _MobileGoalTreeState extends ConsumerState<MobileGoalTree> {
   final MobileGoalTreeViewport _viewport = MobileGoalTreeViewport();
-  bool _graphMode = true;
-  Set<String> _collapsedIds = const <String>{};
-  String? _focusedTaskId;
-  int _focusRequest = 0;
-  bool _retainZoomForFocus = false;
+  final GlobalKey _detachToolbarKey = GlobalKey();
+  final ValueNotifier<TreeDetachState> _detachToolbarState =
+      ValueNotifier<TreeDetachState>(TreeDetachState.idle);
   TaskItem? _movedTaskToFocus;
 
   @override
   void dispose() {
+    _detachToolbarState.dispose();
     _viewport.dispose();
     super.dispose();
   }
 
   void _toggleCollapse(String taskId) {
-    setState(() {
-      final Set<String> next = <String>{..._collapsedIds};
-      if (!next.add(taskId)) next.remove(taskId);
-      _collapsedIds = next;
-      _focusedTaskId = taskId;
-    });
+    ref.read(collapsedTreeNodeIdsProvider.notifier).toggle(taskId);
+    ref.read(mobileTreeFocusProvider.notifier).select(taskId);
+  }
+
+  void _expandNode(String taskId) {
+    ref.read(collapsedTreeNodeIdsProvider.notifier).expand(taskId);
   }
 
   void _focusTask(
@@ -64,32 +66,20 @@ class _MobileGoalTreeState extends ConsumerState<MobileGoalTree> {
     bool retainZoom = false,
   }) {
     _movedTaskToFocus = null;
-    final Map<String, String?> parents = <String, String?>{};
-    void collect(TaskTreeNode node, String? parentId) {
-      final String id = node.task.id;
-      parents[id] = parentId;
-      for (final TaskTreeNode child in node.children) {
-        collect(child, id);
-      }
+    final List<String>? ancestors = ancestorIdsInForest(
+      forest ?? ref.read(_mobileFilteredForestProvider),
+      taskId,
+    );
+    if (ancestors == null) return;
+    final CollapsedTreeNodeIdsNotifier collapseNotifier = ref.read(
+      collapsedTreeNodeIdsProvider.notifier,
+    );
+    for (final String ancestor in ancestors) {
+      collapseNotifier.expand(ancestor);
     }
-
-    for (final TaskTreeNode root
-        in forest ?? ref.read(_mobileFilteredForestProvider)) {
-      collect(root, null);
-    }
-    if (!parents.containsKey(taskId)) return;
-    final Set<String> next = <String>{..._collapsedIds};
-    String? ancestor = parents[taskId];
-    while (ancestor != null) {
-      next.remove(ancestor);
-      ancestor = parents[ancestor];
-    }
-    setState(() {
-      if (next.length != _collapsedIds.length) _collapsedIds = next;
-      _focusedTaskId = taskId;
-      _retainZoomForFocus = retainZoom;
-      _focusRequest++;
-    });
+    ref
+        .read(mobileTreeFocusProvider.notifier)
+        .select(taskId, bumpRequest: true, retainZoom: retainZoom);
   }
 
   void _requestMovedFocus(TaskItem task) {
@@ -105,16 +95,45 @@ class _MobileGoalTreeState extends ConsumerState<MobileGoalTree> {
     _focusTask(moved.id, forest: forest, retainZoom: true);
   }
 
+  Future<void> _locateInList(List<TaskTreeNode> forest) async {
+    final String? taskId = await showMobileTreeLocator(context, forest);
+    if (mounted && taskId != null) _focusTask(taskId, forest: forest);
+  }
+
+  Future<void> _openCreateTask(DateTime today, {TaskItem? parent}) async {
+    final DateTime anchor = parent == null
+        ? today
+        : (parent.granularity.tryParsePeriodRange(parent.periodKey)?.start ??
+              today);
+    final TaskWorkflowHelper helper = TaskWorkflowHelper(
+      context: context,
+      ref: ref,
+      anchorDate: anchor,
+      today: today,
+      fullScreenEditor: true,
+    );
+    await helper.openCreateDialog(
+      initialGranularity: parent == null
+          ? Granularity.year
+          : childGranularityFor(parent.granularity),
+      initialParentId: parent?.id,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final AppTokens tokens = context.tokens;
     final DateTime today = ref.watch(localClockProvider)();
     final TreeOverviewFilter filter = ref.watch(treeOverviewFilterProvider);
     final List<TaskTreeNode> forest = ref.watch(_mobileFilteredForestProvider);
+    final bool graphMode =
+        ref.watch(treeOverviewModeProvider) == TreeOverviewMode.graph;
+    final Set<String> collapsedIds = ref.watch(collapsedTreeNodeIdsProvider);
+    final MobileTreeFocusState focus = ref.watch(mobileTreeFocusProvider);
     final Orientation screenOrientation = MediaQuery.orientationOf(context);
     final MobileTreeOrientationPreference preference = ref.watch(
       mobileTreeOrientationPreferenceProvider,
     );
+    final summary = summarizeMobileForest(forest);
     final MobileTreeReparentActions reparent = MobileTreeReparentActions(
       TaskWorkflowHelper(
         context: context,
@@ -127,17 +146,38 @@ class _MobileGoalTreeState extends ConsumerState<MobileGoalTree> {
     );
     ref.listen(
       _mobileFilteredForestProvider,
-      (_, forest) => _focusCommittedMove(forest),
+      (_, List<TaskTreeNode> next) => _focusCommittedMove(next),
     );
     void chooseParent(TaskItem task) => unawaited(reparent.chooseParent(task));
+    void addChild(TaskItem parent) => unawaited(_openCreateTask(today, parent: parent));
+    void collapseAll() => ref
+        .read(collapsedTreeNodeIdsProvider.notifier)
+        .collapseAll(summary.parentIds);
+    void expandAll() => ref.read(collapsedTreeNodeIdsProvider.notifier).expandAll();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        MobileGoalTreeHeader(
-          filter: filter,
-          graphMode: _graphMode,
-          onModeChanged: (bool value) => setState(() => _graphMode = value),
+        Stack(
+          children: <Widget>[
+            MobileGoalTreeHeader(
+              filter: filter,
+              graphMode: graphMode,
+              nodeCount: summary.total,
+              onModeChanged: (bool value) => ref
+                  .read(treeOverviewModeProvider.notifier)
+                  .select(
+                    value ? TreeOverviewMode.graph : TreeOverviewMode.list,
+                  ),
+              onCreateTask: () => unawaited(_openCreateTask(today)),
+            ),
+            Positioned.fill(
+              child: MobileGoalTreeTopDetachBanner(
+                detachToolbarKey: _detachToolbarKey,
+                detachToolbarState: _detachToolbarState,
+              ),
+            ),
+          ],
         ),
         Expanded(
           child: ref
@@ -150,44 +190,46 @@ class _MobileGoalTreeState extends ConsumerState<MobileGoalTree> {
                       onClear: () => ref
                           .read(treeOverviewFilterProvider.notifier)
                           .select(TreeOverviewFilter.all),
+                      onCreateTask: () => unawaited(_openCreateTask(today)),
                     );
                   }
-                  if (_graphMode) {
+                  if (graphMode) {
                     return MobileGoalTreeGraph(
                       forest: forest,
-                      collapsedIds: _collapsedIds,
+                      collapsedIds: collapsedIds,
                       today: today,
                       viewport: _viewport,
                       orientation: preference.resolve(screenOrientation),
-                      landscape: screenOrientation == Orientation.landscape,
-                      focusedTaskId: _focusedTaskId,
-                      focusRequest: _focusRequest,
-                      retainZoomForFocus: _retainZoomForFocus,
+                      focusedTaskId: focus.taskId,
+                      focusRequest: focus.requestId,
+                      retainZoomForFocus: focus.retainZoom,
+                      detachToolbarKey: _detachToolbarKey,
+                      detachToolbarState: _detachToolbarState,
                       onToggleCollapse: _toggleCollapse,
+                      onExpandNode: _expandNode,
                       onFocusTask: _focusTask,
-                      onExpandAll: () =>
-                          setState(() => _collapsedIds = const <String>{}),
+                      onExpandAll: expandAll,
+                      onCollapseAll: summary.parentIds.isEmpty
+                          ? null
+                          : collapseAll,
                       onChooseParent: chooseParent,
+                      onAddChild: addChild,
                       onReparent: (TaskItem task, TaskItem? parent) =>
                           unawaited(reparent.move(task, parent)),
                     );
                   }
-                  return ListView.separated(
-                    key: const ValueKey<String>('mobile_tree_list'),
-                    padding: EdgeInsets.all(tokens.space3),
-                    itemCount: forest.length,
-                    separatorBuilder: (BuildContext _, int _) =>
-                        SizedBox(height: tokens.space3),
-                    itemBuilder: (BuildContext context, int index) =>
-                        MobileGoalTreeBranch(
-                          key: ValueKey<String>(forest[index].task.id),
-                          node: forest[index],
-                          today: today,
-                          initiallyExpanded: true,
-                          collapsedNodeIds: _collapsedIds,
-                          onToggleCollapse: _toggleCollapse,
-                          onChooseParent: chooseParent,
-                        ),
+                  return MobileGoalTreeList(
+                    forest: forest,
+                    today: today,
+                    focusedTaskId: focus.taskId,
+                    collapsedIds: collapsedIds,
+                    hasParents: summary.parentIds.isNotEmpty,
+                    onToggleCollapse: _toggleCollapse,
+                    onChooseParent: chooseParent,
+                    onAddChild: addChild,
+                    onLocate: () => unawaited(_locateInList(forest)),
+                    onExpandAll: expandAll,
+                    onCollapseAll: collapseAll,
                   );
                 },
                 loading: () => const Center(child: CircularProgressIndicator()),

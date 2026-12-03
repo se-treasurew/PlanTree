@@ -439,16 +439,24 @@ invalid line
     await File('${zipSrc.path}${Platform.pathSeparator}version.txt')
         .writeAsString('2.0.3', flush: true);
     final File zipArtifact = File(
-      '${tempRoot.path}${Platform.pathSeparator}PlanTree-v2.0.3-windows-x64-portable.zip',
+      '${tempRoot.path}${Platform.pathSeparator}PlanTree-v2.0.4-windows-x64-portable.zip',
     );
+    final String escapedSrc = zipSrc.path.replaceAll("'", "''");
+    final String escapedZip = zipArtifact.path.replaceAll("'", "''");
     final ProcessResult
     zipResult = await Process.run('powershell.exe', <String>[
       '-NoProfile',
       '-NonInteractive',
       '-Command',
-      "Compress-Archive -Path '${zipSrc.path}\\*' -DestinationPath '${zipArtifact.path}' -Force",
+      "Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::CreateFromDirectory('$escapedSrc', '$escapedZip')",
     ]);
     expect(zipResult.exitCode, 0, reason: '${zipResult.stderr}');
+
+    // Simulate a polluted PSModulePath (like GitHub Actions shell: pwsh
+    // injecting PowerShell 7 modules into Windows PowerShell 5.1).
+    final Directory fakeModules = await Directory(
+      '${base.path}${Platform.pathSeparator}fake_ps_modules',
+    ).create(recursive: true);
 
     final List<Future<ProcessResult>> runs = <Future<ProcessResult>>[];
     final WindowsAppUpdateGateway gateway = WindowsAppUpdateGateway(
@@ -464,14 +472,21 @@ invalid line
             // Run PowerShell attached to piped stdio so tests never pop up a
             // desktop console window while still executing apply_update.ps1.
             runs.add(
-              Process.run('powershell.exe', <String>[
-                '-NoProfile',
-                '-NonInteractive',
-                '-ExecutionPolicy',
-                'Bypass',
-                '-File',
-                scriptFileName,
-              ], workingDirectory: workingDirectory),
+              Process.run(
+                'powershell.exe',
+                <String>[
+                  '-NoProfile',
+                  '-NonInteractive',
+                  '-ExecutionPolicy',
+                  'Bypass',
+                  '-File',
+                  scriptFileName,
+                ],
+                workingDirectory: workingDirectory,
+                environment: <String, String>{
+                  'PSModulePath': fakeModules.path,
+                },
+              ),
             );
             return true;
           },
@@ -480,7 +495,7 @@ invalid line
     await gateway.launchUpdateHandoff(
       mode: AppInstallMode.portable,
       downloadedFilePath: zipArtifact.path,
-      targetVersion: '2.0.3',
+      targetVersion: '2.0.4',
     );
 
     expect(runs, hasLength(1));

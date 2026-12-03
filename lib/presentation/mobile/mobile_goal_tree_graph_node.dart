@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../domain/models/granularity.dart';
 import '../../domain/models/task_item.dart';
@@ -15,6 +16,8 @@ import 'mobile_task_actions.dart';
 
 part 'mobile_goal_tree_title_target.dart';
 
+/// Compact Linear mobile tree node card matching desktop's 2-row visual rhythm
+/// while keeping a genuine 48px checkbox hit target and readable title width.
 class MobileGoalTreeGraphNode extends ConsumerWidget {
   const MobileGoalTreeGraphNode({
     super.key,
@@ -22,20 +25,30 @@ class MobileGoalTreeGraphNode extends ConsumerWidget {
     required this.today,
     required this.focused,
     required this.onChooseParent,
+    required this.onAddChild,
     required this.onDragStart,
     required this.onDragMove,
     required this.onDragEnd,
     this.onToggleCollapse,
+    this.isDragSource = false,
+    this.isDragEligible = false,
+    this.isDragHovered = false,
+    this.isDragDimmed = false,
   });
 
   final TreeGraphNodeLayout layout;
   final DateTime today;
   final bool focused;
   final VoidCallback onChooseParent;
+  final VoidCallback? onAddChild;
   final ValueChanged<Offset> onDragStart;
   final ValueChanged<Offset> onDragMove;
   final ValueChanged<Offset> onDragEnd;
   final VoidCallback? onToggleCollapse;
+  final bool isDragSource;
+  final bool isDragEligible;
+  final bool isDragHovered;
+  final bool isDragDimmed;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -58,62 +71,120 @@ class MobileGoalTreeGraphNode extends ConsumerWidget {
       task: task,
       workflow: workflow,
       onReparent: movable ? onChooseParent : null,
+      onAddChild: onAddChild,
     );
 
-    return Semantics(
+    final Color bgColor = isDragHovered
+        ? tokens.bgSelected
+        : (layout.isCollapsed || focused ? tokens.bgSelected : tokens.bgSurface);
+    final Color borderColor = isDragHovered
+        ? tokens.accentPrimary
+        : isDragEligible
+        ? tokens.accentPrimary.withValues(alpha: 0.6)
+        : (focused || layout.isCollapsed
+              ? tokens.accentPrimary
+              : tokens.borderSubtle);
+    final double borderWidth = isDragHovered
+        ? tokens.borderWidth * 2
+        : tokens.borderWidth;
+
+    final Widget card = Semantics(
       selected: focused,
       container: true,
       child: Container(
         decoration: BoxDecoration(
-          color: tokens.bgSurface,
+          color: bgColor,
           borderRadius: BorderRadius.circular(tokens.radiusMd),
-          border: Border.all(
-            color: focused || layout.isCollapsed
-                ? tokens.accentPrimary
-                : tokens.borderSubtle,
-            width: tokens.borderWidth,
-          ),
+          border: Border.all(color: borderColor, width: borderWidth),
         ),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 5, 6, 0),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      physics: const NeverScrollableScrollPhysics(),
+                      child: Row(
+                        spacing: 4,
+                        children: <Widget>[
+                          TreeGraphBadge(
+                            label: PeriodFormatters.formatPeriodBadge(
+                              task.granularity,
+                              task.periodKey,
+                            ),
+                            background: hidden
+                                ? tokens.bgCanvas
+                                : tokens.bgSelected,
+                            foreground: hidden
+                                ? tokens.textMuted
+                                : tokens.accentPrimary,
+                          ),
+                          if (hidden)
+                            TreeGraphBadge(
+                              label: '已隐藏',
+                              background: tokens.bgCanvas,
+                              foreground: tokens.textMuted,
+                              bordered: true,
+                            ),
+                          if (task.deferCount > 0)
+                            TreeGraphBadge(
+                              label: '延${task.deferCount}',
+                              background: tokens.semanticOverdueBg,
+                              foreground: tokens.semanticOverdue,
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (layout.hasChildren) ...<Widget>[
+                    const SizedBox(width: 4),
+                    _CollapsePill(
+                      key: ValueKey<String>('mobile_tree_toggle_${task.id}'),
+                      collapsed: layout.isCollapsed,
+                      hiddenCount: layout.hiddenDescendantCount,
+                      onTap: onToggleCollapse,
+                    ),
+                  ],
+                ],
+              ),
+            ),
             Expanded(
               child: Row(
                 children: <Widget>[
-                  SizedBox(
-                    width: tokens.touchTargetMin,
-                    height: tokens.touchTargetMin,
-                    child: Center(
-                      child: TaskStatusCheckbox(
-                        key: ValueKey<String>('mobile_tree_status_${task.id}'),
-                        status: task.status,
-                        onTap: task.isCancelled
-                            ? null
-                            : () => workflow.runAction(
-                                () => ref
-                                    .read(taskActionsProvider)
-                                    .toggleDone(task),
-                              ),
-                      ),
-                    ),
+                  TaskStatusCheckbox(
+                    key: ValueKey<String>('mobile_tree_status_${task.id}'),
+                    status: task.status,
+                    expandTouchTarget: true,
+                    onTap: task.isCancelled
+                        ? null
+                        : () => workflow.runAction(
+                            () =>
+                                ref.read(taskActionsProvider).toggleDone(task),
+                          ),
                   ),
                   Expanded(
                     child: _MobileTreeTitleTarget(
                       key: ValueKey<String>('mobile_tree_edit_${task.id}'),
-                      onTap: () => workflow.openEditDialog(task),
+                      onTap: openActions,
                       onLongPressMenu: movable ? null : openActions,
                       onDragStart: onDragStart,
                       onDragMove: onDragMove,
                       onDragEnd: onDragEnd,
                       child: Padding(
-                        padding: EdgeInsets.symmetric(vertical: tokens.space2),
-                        child: Center(
+                        padding: const EdgeInsets.fromLTRB(0, 2, 10, 4),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
                           child: Text(
                             task.title,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.bodyMedium
+                            style: Theme.of(context).textTheme.bodySmall
                                 ?.copyWith(
+                                  fontSize: 13,
                                   fontWeight: FontWeight.w500,
                                   color: muted
                                       ? tokens.textMuted
@@ -128,81 +199,17 @@ class MobileGoalTreeGraphNode extends ConsumerWidget {
                       ),
                     ),
                   ),
-                  SizedBox(
-                    width: tokens.touchTargetMin,
-                    height: tokens.touchTargetMin,
-                    child: IconButton(
-                      key: ValueKey<String>('mobile_tree_menu_${task.id}'),
-                      tooltip: '更多任务操作',
-                      color: tokens.textSecondary,
-                      onPressed: openActions,
-                      icon: const Icon(Icons.more_horiz, size: 20),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: EdgeInsets.only(bottom: tokens.space2),
-              child: Row(
-                children: <Widget>[
-                  SizedBox(width: tokens.space2),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        TreeGraphBadge(
-                          label: PeriodFormatters.formatPeriodBadge(
-                            task.granularity,
-                            task.periodKey,
-                          ),
-                          background: hidden
-                              ? tokens.bgCanvas
-                              : tokens.bgSelected,
-                          foreground: hidden
-                              ? tokens.textMuted
-                              : tokens.accentPrimary,
-                        ),
-                        if (hidden || layout.isCollapsed)
-                          Text(
-                            <String>[
-                              if (hidden) '视图已隐藏',
-                              if (layout.isCollapsed)
-                                '+${layout.hiddenDescendantCount} 子任务',
-                            ].join(' · '),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.labelSmall
-                                ?.copyWith(color: tokens.textSecondary),
-                          ),
-                      ],
-                    ),
-                  ),
-                  if (layout.hasChildren)
-                    SizedBox(
-                      width: tokens.touchTargetMin,
-                      height: tokens.touchTargetMin,
-                      child: IconButton(
-                        key: ValueKey<String>('mobile_tree_toggle_${task.id}'),
-                        tooltip: layout.isCollapsed ? '展开子任务' : '折叠子任务',
-                        color: tokens.textSecondary,
-                        onPressed: onToggleCollapse,
-                        icon: Icon(
-                          layout.isCollapsed
-                              ? Icons.chevron_right
-                              : Icons.expand_more,
-                          size: 20,
-                        ),
-                      ),
-                    )
-                  else
-                    SizedBox(width: tokens.space2),
                 ],
               ),
             ),
           ],
         ),
       ),
+    );
+
+    return Opacity(
+      opacity: isDragSource ? 0.35 : (isDragDimmed ? 0.42 : 1.0),
+      child: card,
     );
   }
 }

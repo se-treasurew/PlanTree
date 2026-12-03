@@ -26,7 +26,39 @@ class _CompactTreeHoldRecognizer extends LongPressGestureRecognizer {
   }
 }
 
-extension _TreeSceneGestures on _MobileGoalTreeSceneState {
+extension _TreeSceneGestures on MobileGoalTreeSceneState {
+  Offset _local(Offset global) =>
+      (context.findRenderObject()! as RenderBox).globalToLocal(global);
+
+  void _startDrag(TreeGraphNodeLayout source, Offset global) {
+    if (_multiplePointers || _pointers.length != 1) return;
+    _stopCameraMotion();
+    _drag.begin(
+      source: source,
+      pointer: _local(global),
+      viewport: viewport,
+      layout: widget.layout,
+      tokens: context.tokens,
+    );
+    unawaited(HapticFeedback.selectionClick());
+  }
+
+  void _moveDrag(Offset global) {
+    if (_drag.session != null) {
+      _drag.move(_local(global), overToolbar: _isOverDetachToolbar(global));
+    }
+  }
+
+  void _finishDrag(Offset global) {
+    if (_drag.session != null) {
+      _drag.finish(
+        _local(global),
+        widget.onReparent,
+        overToolbar: _isOverDetachToolbar(global),
+      );
+    }
+  }
+
   bool _isOverDetachToolbar(Offset global) {
     if (_drag.session?.canDetach != true) return false;
     final RenderObject? target = widget.detachToolbarKey.currentContext
@@ -76,22 +108,29 @@ extension _TreeSceneGestures on _MobileGoalTreeSceneState {
       },
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTapUp: detailed
-            ? null
-            : (TapUpDetails details) => _selectAt(details.localPosition),
+        onTapUp: (TapUpDetails details) =>
+            _handleCanvasTap(details.localPosition, detailed: detailed),
         onScaleStart: (ScaleStartDetails details) {
           if (_drag.session != null) return;
+          _stopCameraMotion();
+          _lastScalePointerCount = details.pointerCount;
           viewport.startGesture(details.localFocalPoint, details.pointerCount);
         },
         onScaleUpdate: (ScaleUpdateDetails details) {
           if (_drag.session != null) return;
+          _lastScalePointerCount = details.pointerCount;
           viewport.updateGesture(
             details.localFocalPoint,
             details.scale,
             details.pointerCount,
           );
         },
-        onScaleEnd: (_) => viewport.endGesture(),
+        onScaleEnd: (ScaleEndDetails details) {
+          viewport.endGesture();
+          if (_drag.session != null || _lastScalePointerCount != 1) return;
+          final Offset velocity = details.velocity.pixelsPerSecond;
+          if (velocity.distance > 220) _startFling(velocity);
+        },
         child: RawGestureDetector(
           gestures: <Type, GestureRecognizerFactory>{
             if (!detailed)

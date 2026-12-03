@@ -10,8 +10,8 @@ import '../../domain/models/app_settings.dart';
 import '../providers/repository_providers.dart';
 import '../providers/shell_navigation_provider.dart';
 import '../views/settings/settings_view.dart';
-import '../widgets/linear_surface_button.dart';
 import 'mobile_bottom_navigation.dart';
+import 'mobile_exit_dialog.dart';
 import 'mobile_goal_tree.dart';
 import 'mobile_goal_tree_orientation.dart';
 import 'mobile_period_view.dart';
@@ -62,38 +62,8 @@ class _MobileWorkspaceState extends ConsumerState<MobileWorkspace> {
     }
     _confirmingExit = true;
     try {
-      final AppTokens tokens = context.tokens;
-      final bool? exit = await showDialog<bool>(
-        context: context,
-        builder: (BuildContext dialogContext) => AlertDialog(
-          title: const Text('退出 PlanTree？'),
-          backgroundColor: tokens.bgSurface,
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(tokens.radiusLg),
-            side: BorderSide(
-              color: tokens.borderSubtle,
-              width: tokens.borderWidth,
-            ),
-          ),
-          actions: <Widget>[
-            LinearSurfaceButton(
-              key: const ValueKey<String>('mobile_exit_cancel'),
-              label: '取消',
-              touchTarget: true,
-              onTap: () => Navigator.of(dialogContext).pop(false),
-            ),
-            LinearSurfaceButton(
-              key: const ValueKey<String>('mobile_exit_confirm'),
-              label: '退出',
-              isDanger: true,
-              touchTarget: true,
-              onTap: () => Navigator.of(dialogContext).pop(true),
-            ),
-          ],
-        ),
-      );
-      if (exit == true && mounted) await SystemNavigator.pop();
+      final bool exit = await showMobileExitDialog(context);
+      if (exit && mounted) await SystemNavigator.pop();
     } finally {
       _confirmingExit = false;
     }
@@ -117,6 +87,30 @@ class _MobileWorkspaceState extends ConsumerState<MobileWorkspace> {
       navigation.select(destination);
     }
 
+    final bool landscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    final bool useSideRail =
+        landscape && !keyboardVisible && section == AppSection.treeReview;
+    final Widget content = switch (section) {
+      AppSection.settings => SettingsView(
+        showDesktopSections: false,
+        platformSettings: widget.platformSettings,
+      ),
+      AppSection.treeReview => const MobileGoalTree(),
+      _ => MobilePeriodView(
+        granularity: section.granularity!,
+        keyboardVisible: keyboardVisible,
+      ),
+    };
+    final Widget bodyContent = section == AppSection.treeReview
+        ? content
+        : Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 760),
+              child: content,
+            ),
+          );
+
     return PopScope<Object?>(
       canPop: false,
       onPopInvokedWithResult: (bool didPop, Object? _) {
@@ -124,26 +118,28 @@ class _MobileWorkspaceState extends ConsumerState<MobileWorkspace> {
       },
       child: Scaffold(
         backgroundColor: tokens.bgCanvas,
-        body: SafeArea(
-          bottom: false,
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 760),
-              child: switch (section) {
-                AppSection.settings => SettingsView(
-                  showDesktopSections: false,
-                  platformSettings: widget.platformSettings,
-                ),
-                AppSection.treeReview => const MobileGoalTree(),
-                _ => MobilePeriodView(
-                  granularity: section.granularity!,
-                  keyboardVisible: keyboardVisible,
-                ),
-              },
-            ),
-          ),
-        ),
-        bottomNavigationBar: keyboardVisible
+        body: useSideRail
+            ? Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  MobileBottomNavigation(
+                    section: section,
+                    lastCalendar: _lastCalendar,
+                    settings: settings,
+                    onSelect: openSection,
+                    vertical: true,
+                  ),
+                  Expanded(
+                    child: SafeArea(
+                      left: false,
+                      bottom: false,
+                      child: bodyContent,
+                    ),
+                  ),
+                ],
+              )
+            : SafeArea(bottom: false, child: bodyContent),
+        bottomNavigationBar: keyboardVisible || useSideRail
             ? null
             : MobileBottomNavigation(
                 section: section,

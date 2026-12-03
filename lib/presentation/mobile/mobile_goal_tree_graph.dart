@@ -19,14 +19,18 @@ class MobileGoalTreeGraph extends StatefulWidget {
     required this.today,
     required this.viewport,
     required this.orientation,
-    required this.landscape,
     required this.focusedTaskId,
     required this.focusRequest,
     required this.retainZoomForFocus,
+    required this.detachToolbarKey,
+    required this.detachToolbarState,
     required this.onToggleCollapse,
+    required this.onExpandNode,
     required this.onFocusTask,
     required this.onExpandAll,
+    required this.onCollapseAll,
     required this.onChooseParent,
+    required this.onAddChild,
     required this.onReparent,
   });
 
@@ -35,14 +39,18 @@ class MobileGoalTreeGraph extends StatefulWidget {
   final DateTime today;
   final MobileGoalTreeViewport viewport;
   final TreeGraphOrientation orientation;
-  final bool landscape;
   final String? focusedTaskId;
   final int focusRequest;
   final bool retainZoomForFocus;
+  final GlobalKey detachToolbarKey;
+  final ValueNotifier<TreeDetachState> detachToolbarState;
   final ValueChanged<String> onToggleCollapse;
+  final ValueChanged<String> onExpandNode;
   final ValueChanged<String> onFocusTask;
   final VoidCallback onExpandAll;
+  final VoidCallback? onCollapseAll;
   final ValueChanged<TaskItem> onChooseParent;
+  final ValueChanged<TaskItem> onAddChild;
   final void Function(TaskItem source, TaskItem? target) onReparent;
 
   @override
@@ -50,9 +58,8 @@ class MobileGoalTreeGraph extends StatefulWidget {
 }
 
 class _MobileGoalTreeGraphState extends State<MobileGoalTreeGraph> {
-  final GlobalKey _detachToolbarKey = GlobalKey();
-  final ValueNotifier<TreeDetachState> _detachToolbarState =
-      ValueNotifier<TreeDetachState>(TreeDetachState.idle);
+  final GlobalKey<MobileGoalTreeSceneState> _sceneKey =
+      GlobalKey<MobileGoalTreeSceneState>();
   List<TaskTreeNode>? _laidOutForest;
   Set<String>? _laidOutCollapse;
   double? _nodeHeight;
@@ -62,13 +69,22 @@ class _MobileGoalTreeGraphState extends State<MobileGoalTreeGraph> {
 
   @override
   void dispose() {
-    _detachToolbarState.dispose();
+    widget.detachToolbarState.value = TreeDetachState.idle;
     super.dispose();
   }
 
   Future<void> _locate() async {
     final String? taskId = await showMobileTreeLocator(context, widget.forest);
     if (mounted && taskId != null) widget.onFocusTask(taskId);
+  }
+
+  void _fitAnimated() {
+    final MobileGoalTreeSceneState? scene = _sceneKey.currentState;
+    if (scene != null) {
+      scene.animateToPose(widget.viewport.computeFitTarget());
+    } else {
+      widget.viewport.fit();
+    }
   }
 
   TreeGraphLayoutResult _updateLayout(Size size, double nodeHeight) {
@@ -90,13 +106,13 @@ class _MobileGoalTreeGraphState extends State<MobileGoalTreeGraph> {
         _nodeHeight != nodeHeight) {
       _layout =
           TreeGraphLayoutService(
-            nodeWidth: 228,
+            nodeWidth: 196,
             nodeHeight: nodeHeight,
-            horizontalLevelGap: 44,
-            horizontalSiblingGap: 16,
-            verticalLevelGap: 44,
-            verticalSiblingGap: 16,
-            verticalTreeGap: 32,
+            horizontalLevelGap: 36,
+            horizontalSiblingGap: 14,
+            verticalLevelGap: 36,
+            verticalSiblingGap: 14,
+            verticalTreeGap: 28,
             canvasPadding: 8,
           ).layoutForest(
             forest: widget.forest,
@@ -135,7 +151,6 @@ class _MobileGoalTreeGraphState extends State<MobileGoalTreeGraph> {
     }
     if (couldZoomIn != viewport.canZoomIn ||
         couldZoomOut != viewport.canZoomOut) {
-      // Geometry is prepared during layout. Refresh the sibling controls safely.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) setState(() {});
       });
@@ -147,57 +162,60 @@ class _MobileGoalTreeGraphState extends State<MobileGoalTreeGraph> {
   Widget build(BuildContext context) {
     final AppTokens tokens = context.tokens;
     final double nodeHeight =
-        90 + MediaQuery.textScalerOf(context).scale(12) * 3;
+        (58 + MediaQuery.textScalerOf(context).scale(14) * 2.0).ceilToDouble();
     final MobileGoalTreeViewport viewport = widget.viewport;
     return ColoredBox(
       key: const ValueKey<String>('mobile_tree_graph'),
       color: tokens.bgCanvas,
-      child: Flex(
-        direction: widget.landscape ? Axis.horizontal : Axis.vertical,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Stack(
+        fit: StackFit.expand,
         children: <Widget>[
-          Expanded(
-            child: LayoutBuilder(
-              builder: (BuildContext context, BoxConstraints constraints) {
-                final TreeGraphLayoutResult layout = _updateLayout(
-                  constraints.biggest,
-                  nodeHeight,
-                );
-                return MobileGoalTreeScene(
-                  layout: layout,
-                  viewport: viewport,
-                  today: widget.today,
-                  focusedTaskId: widget.focusedTaskId,
-                  detachToolbarKey: _detachToolbarKey,
-                  detachToolbarState: _detachToolbarState,
-                  onFocusTask: widget.onFocusTask,
-                  onToggleCollapse: widget.onToggleCollapse,
-                  onChooseParent: widget.onChooseParent,
-                  onReparent: widget.onReparent,
-                );
-              },
-            ),
+          LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              final TreeGraphLayoutResult layout = _updateLayout(
+                constraints.biggest,
+                nodeHeight,
+              );
+              return MobileGoalTreeScene(
+                key: _sceneKey,
+                layout: layout,
+                viewport: viewport,
+                today: widget.today,
+                focusedTaskId: widget.focusedTaskId,
+                detachToolbarKey: widget.detachToolbarKey,
+                detachToolbarState: widget.detachToolbarState,
+                onFocusTask: widget.onFocusTask,
+                onToggleCollapse: widget.onToggleCollapse,
+                onExpandNode: widget.onExpandNode,
+                onChooseParent: widget.onChooseParent,
+                onAddChild: widget.onAddChild,
+                onReparent: widget.onReparent,
+              );
+            },
           ),
-          ListenableBuilder(
-            listenable: viewport,
-            builder: (BuildContext context, Widget? child) =>
-                MobileGoalTreeGraphControls(
-                  key: const ValueKey<String>('mobile_tree_graph_controls'),
-                  vertical: widget.landscape,
-                  detachToolbarKey: _detachToolbarKey,
-                  detachToolbarState: _detachToolbarState,
-                  onFit: viewport.fit,
-                  onZoomIn: viewport.canZoomIn
-                      ? () => viewport.zoomBy(1.2)
-                      : null,
-                  onZoomOut: viewport.canZoomOut
-                      ? () => viewport.zoomBy(1 / 1.2)
-                      : null,
-                  onLocate: () => unawaited(_locate()),
-                  onExpandAll: widget.collapsedIds.isEmpty
-                      ? null
-                      : widget.onExpandAll,
-                ),
+          Positioned(
+            right: 10,
+            bottom: 10,
+            child: ListenableBuilder(
+              listenable: viewport,
+              builder: (BuildContext context, Widget? child) =>
+                  MobileGoalTreeGraphControls(
+                    key: const ValueKey<String>('mobile_tree_graph_controls'),
+                    detachToolbarState: widget.detachToolbarState,
+                    onFit: _fitAnimated,
+                    onZoomIn: viewport.canZoomIn
+                        ? () => viewport.zoomBy(1.2)
+                        : null,
+                    onZoomOut: viewport.canZoomOut
+                        ? () => viewport.zoomBy(1 / 1.2)
+                        : null,
+                    onLocate: () => unawaited(_locate()),
+                    onExpandAll: widget.collapsedIds.isEmpty
+                        ? null
+                        : widget.onExpandAll,
+                    onCollapseAll: widget.onCollapseAll,
+                  ),
+            ),
           ),
         ],
       ),

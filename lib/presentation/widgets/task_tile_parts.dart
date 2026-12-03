@@ -9,18 +9,55 @@ import 'period_range_tooltip.dart';
 
 /// Crisp 4px-radius status checkbox atom for tasks.
 class TaskStatusCheckbox extends StatelessWidget {
-  const TaskStatusCheckbox({super.key, required this.status, this.onTap});
+  const TaskStatusCheckbox({
+    super.key,
+    required this.status,
+    this.onTap,
+    this.expandTouchTarget = false,
+  });
 
   final TaskStatus status;
 
   /// Null renders a read-only state (e.g. cancelled tasks on touch rows).
   final VoidCallback? onTap;
 
+  /// Expands the interactive hit target to [AppTokens.touchTargetMin] while
+  /// keeping the crisp 16×16 Linear visual square centered inside.
+  final bool expandTouchTarget;
+
   @override
   Widget build(BuildContext context) {
     final AppTokens tokens = context.tokens;
     final bool isDone = status == TaskStatus.done;
     final bool isCancelled = status == TaskStatus.cancelled;
+
+    final Widget visual = Container(
+      width: 16,
+      height: 16,
+      decoration: BoxDecoration(
+        color: isDone ? tokens.semanticDone : tokens.bgSurface,
+        borderRadius: BorderRadius.circular(tokens.radiusSm),
+        border: Border.all(
+          color: isDone
+              ? tokens.semanticDone
+              : (isCancelled ? tokens.borderSubtle : tokens.borderStrong),
+          width: tokens.borderWidth,
+        ),
+      ),
+      child: isDone
+          ? Icon(Icons.check, size: 12, color: tokens.bgSurface)
+          : (isCancelled
+                ? Icon(Icons.remove, size: 12, color: tokens.textMuted)
+                : null),
+    );
+
+    final Widget child = expandTouchTarget
+        ? SizedBox(
+            width: tokens.touchTargetMin,
+            height: tokens.touchTargetMin,
+            child: Center(child: visual),
+          )
+        : visual;
 
     return MouseRegion(
       cursor: onTap == null
@@ -29,25 +66,7 @@ class TaskStatusCheckbox extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Container(
-          width: 16,
-          height: 16,
-          decoration: BoxDecoration(
-            color: isDone ? tokens.semanticDone : tokens.bgSurface,
-            borderRadius: BorderRadius.circular(tokens.radiusSm),
-            border: Border.all(
-              color: isDone
-                  ? tokens.semanticDone
-                  : (isCancelled ? tokens.borderSubtle : tokens.borderStrong),
-              width: tokens.borderWidth,
-            ),
-          ),
-          child: isDone
-              ? Icon(Icons.check, size: 12, color: tokens.bgSurface)
-              : (isCancelled
-                    ? Icon(Icons.remove, size: 12, color: tokens.textMuted)
-                    : null),
-        ),
+        child: child,
       ),
     );
   }

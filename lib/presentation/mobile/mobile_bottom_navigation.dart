@@ -15,12 +15,14 @@ class MobileBottomNavigation extends ConsumerWidget {
     required this.lastCalendar,
     required this.settings,
     required this.onSelect,
+    this.vertical = false,
   });
 
   final AppSection section;
   final AppSection lastCalendar;
   final AppSettings settings;
   final ValueChanged<AppSection> onSelect;
+  final bool vertical;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -42,51 +44,71 @@ class MobileBottomNavigation extends ConsumerWidget {
             syncState?.sync.error != null ||
             conflicts.isNotEmpty);
 
+    final List<Widget> items = <Widget>[
+      _Destination(
+        key: const ValueKey<String>('mobile_nav_calendar'),
+        label: '日历',
+        icon: Icons.calendar_month_outlined,
+        selected: section.granularity != null,
+        vertical: vertical,
+        onTap: () {
+          if (section.granularity == null) {
+            onSelect(AppSection.resolveForSettings(lastCalendar, settings));
+          }
+        },
+      ),
+      _Destination(
+        key: const ValueKey<String>('mobile_nav_tree'),
+        label: '目标树',
+        icon: Icons.account_tree_outlined,
+        selected: section == AppSection.treeReview,
+        vertical: vertical,
+        onTap: () => onSelect(AppSection.treeReview),
+      ),
+      _Destination(
+        key: const ValueKey<String>('mobile_nav_settings'),
+        label: '设置',
+        icon: Icons.settings_outlined,
+        selected: section == AppSection.settings,
+        showAttention: syncAttention,
+        vertical: vertical,
+        onTap: () => onSelect(AppSection.settings),
+      ),
+    ];
+
+    final BorderSide divider = BorderSide(
+      width: tokens.borderWidth,
+      color: tokens.borderSubtle,
+    );
+    if (vertical) {
+      return SizedBox(
+        width: 64,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: tokens.bgSurface,
+            border: Border(right: divider),
+          ),
+          child: SafeArea(
+            right: false,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              spacing: tokens.space1,
+              children: items,
+            ),
+          ),
+        ),
+      );
+    }
+
     return DecoratedBox(
       decoration: BoxDecoration(
         color: tokens.bgSurface,
-        border: Border(
-          top: BorderSide(
-            width: tokens.borderWidth,
-            color: tokens.borderSubtle,
-          ),
-        ),
+        border: Border(top: divider),
       ),
       child: SafeArea(
         top: false,
         minimum: EdgeInsets.symmetric(horizontal: tokens.space2),
-        child: Row(
-          children: <Widget>[
-            _Destination(
-              key: const ValueKey<String>('mobile_nav_calendar'),
-              label: '日历',
-              icon: Icons.calendar_month_outlined,
-              selected: section.granularity != null,
-              onTap: () {
-                if (section.granularity == null) {
-                  onSelect(
-                    AppSection.resolveForSettings(lastCalendar, settings),
-                  );
-                }
-              },
-            ),
-            _Destination(
-              key: const ValueKey<String>('mobile_nav_tree'),
-              label: '目标树',
-              icon: Icons.account_tree_outlined,
-              selected: section == AppSection.treeReview,
-              onTap: () => onSelect(AppSection.treeReview),
-            ),
-            _Destination(
-              key: const ValueKey<String>('mobile_nav_settings'),
-              label: '设置',
-              icon: Icons.settings_outlined,
-              selected: section == AppSection.settings,
-              showAttention: syncAttention,
-              onTap: () => onSelect(AppSection.settings),
-            ),
-          ],
-        ),
+        child: Row(children: items),
       ),
     );
   }
@@ -100,6 +122,7 @@ class _Destination extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.showAttention = false,
+    this.vertical = false,
   });
 
   final String label;
@@ -107,6 +130,7 @@ class _Destination extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
   final bool showAttention;
+  final bool vertical;
 
   @override
   Widget build(BuildContext context) {
@@ -114,60 +138,65 @@ class _Destination extends StatelessWidget {
     final Color foreground = selected
         ? tokens.accentPrimary
         : tokens.textSecondary;
-    return Expanded(
-      child: Padding(
-        padding: EdgeInsets.all(tokens.space1),
-        child: Semantics(
-          selected: selected,
-          button: true,
-          hint: showAttention ? '同步需要处理' : null,
-          child: Material(
-            color: selected ? tokens.bgSelected : tokens.bgSurface,
+    final Widget item = Padding(
+      padding: EdgeInsets.all(tokens.space1),
+      child: Semantics(
+        selected: selected,
+        button: true,
+        hint: showAttention ? '同步需要处理' : null,
+        child: Material(
+          color: selected ? tokens.bgSelected : tokens.bgSurface,
+          borderRadius: BorderRadius.circular(tokens.radiusMd),
+          child: InkWell(
             borderRadius: BorderRadius.circular(tokens.radiusMd),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(tokens.radiusMd),
-              onTap: onTap,
-              child: Container(
-                constraints: BoxConstraints(minHeight: tokens.touchTargetMin),
-                padding: EdgeInsets.symmetric(vertical: tokens.space2),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Stack(
-                      clipBehavior: Clip.none,
-                      children: <Widget>[
-                        Icon(icon, size: 21, color: foreground),
-                        if (showAttention)
-                          Positioned(
-                            right: -4,
-                            top: -3,
-                            child: Container(
-                              key: const ValueKey<String>(
-                                'mobile_nav_sync_attention',
-                              ),
-                              width: 6,
-                              height: 6,
-                              decoration: BoxDecoration(
-                                color: tokens.semanticOverdue,
-                                shape: BoxShape.circle,
-                              ),
+            onTap: onTap,
+            child: Container(
+              constraints: BoxConstraints(
+                minWidth: tokens.touchTargetMin,
+                minHeight: tokens.touchTargetMin,
+              ),
+              padding: EdgeInsets.symmetric(
+                horizontal: tokens.space1,
+                vertical: vertical ? tokens.space2 : tokens.space2,
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Stack(
+                    clipBehavior: Clip.none,
+                    children: <Widget>[
+                      Icon(icon, size: 21, color: foreground),
+                      if (showAttention)
+                        Positioned(
+                          right: -4,
+                          top: -3,
+                          child: Container(
+                            key: const ValueKey<String>(
+                              'mobile_nav_sync_attention',
+                            ),
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              color: tokens.semanticOverdue,
+                              shape: BoxShape.circle,
                             ),
                           ),
-                      ],
-                    ),
-                    Text(
-                      label,
-                      style: Theme.of(context).textTheme.labelSmall
-                          ?.copyWith(color: foreground),
-                    ),
-                  ],
-                ),
+                        ),
+                    ],
+                  ),
+                  Text(
+                    label,
+                    style: Theme.of(context).textTheme.labelSmall
+                        ?.copyWith(color: foreground),
+                  ),
+                ],
               ),
             ),
           ),
         ),
       ),
     );
+    return vertical ? item : Expanded(child: item);
   }
 }

@@ -100,7 +100,14 @@ class _LinearSurfaceButtonState extends State<LinearSurfaceButton> {
                 ? MainAxisAlignment.center
                 : MainAxisAlignment.start,
             children: <Widget>[
-              if (widget.icon != null) Icon(widget.icon, size: 15, color: fg),
+              if (widget.icon != null)
+                Icon(
+                  widget.icon,
+                  size: widget.touchTarget
+                      ? (widget.label == null ? 18 : 16)
+                      : 15,
+                  color: fg,
+                ),
               if (widget.icon != null && widget.label != null)
                 const SizedBox(width: 6),
               if (widget.label != null)

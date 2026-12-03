@@ -46,10 +46,11 @@ void main() {
 
     camera.startGesture(const Offset(200, 320), 1);
     camera.updateGesture(const Offset(40, 400), 1, 1);
-    expect(camera.translation.dx, phone.width - 16 - 1500);
+    final double zoomedMargin = phone.shortestSide * 0.35;
+    expect(camera.translation.dx, phone.width - zoomedMargin - 1500);
     expect(camera.translation.dy, centeredY);
     camera.updateGesture(const Offset(51, 412), 1, 1);
-    expect(camera.translation.dx, phone.width - 16 - 1500 + 11);
+    expect(camera.translation.dx, phone.width - zoomedMargin - 1500 + 11);
     expect(camera.translation.dy, centeredY);
   });
 
@@ -133,5 +134,31 @@ void main() {
     camera.fit(notify: false);
     expect(camera.isOverview, isTrue);
     expect(changes, 0);
+  });
+
+  test('computes animated fit/focus/double-tap poses and applies setPose', () {
+    camera.updateGeometry(phone, const Size(1600, 900));
+    expect(camera.isOverview, isTrue);
+
+    final ViewportPose? zoomIn = camera.computeDoubleTapTarget(
+      const Offset(200, 300),
+    );
+    expect(zoomIn, isNotNull);
+    expect(zoomIn!.scale, greaterThanOrEqualTo(1.0));
+
+    int changes = 0;
+    camera.addListener(() => changes++);
+    camera.setPose(zoomIn.scale, zoomIn.translation);
+    expect(camera.scale, closeTo(zoomIn.scale, 1e-9));
+    expect(camera.isOverview, isFalse);
+    expect(changes, 1);
+
+    final ViewportPose? resetTarget = camera.computeDoubleTapTarget(
+      const Offset(200, 300),
+    );
+    final ViewportPose? fitTarget = camera.computeFitTarget();
+    expect(resetTarget, fitTarget);
+    camera.setPose(resetTarget!.scale, resetTarget.translation);
+    expect(camera.isOverview, isTrue);
   });
 }

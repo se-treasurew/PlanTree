@@ -14,9 +14,11 @@ class MobileGoalTreeBranch extends StatefulWidget {
     required this.today,
     required this.initiallyExpanded,
     this.expandDescendants = false,
+    this.focusedTaskId,
     this.collapsedNodeIds,
     this.onToggleCollapse,
     this.onChooseParent,
+    this.onAddChild,
   });
 
   final TaskTreeNode node;
@@ -25,9 +27,11 @@ class MobileGoalTreeBranch extends StatefulWidget {
   /// Overview expands roots only; relation dialogs expand the whole subtree.
   final bool initiallyExpanded;
   final bool expandDescendants;
+  final String? focusedTaskId;
   final Set<String>? collapsedNodeIds;
   final ValueChanged<String>? onToggleCollapse;
   final ValueChanged<TaskItem>? onChooseParent;
+  final ValueChanged<TaskItem>? onAddChild;
 
   @override
   State<MobileGoalTreeBranch> createState() => _MobileGoalTreeBranchState();
@@ -51,9 +55,11 @@ class _MobileGoalTreeBranchState extends State<MobileGoalTreeBranch> {
       node: node,
       anchorDate: anchor,
       today: widget.today,
+      focused: node.task.id == widget.focusedTaskId,
       isCollapsed: collapsed,
       hiddenDescendantCount: collapsed ? countTreeDescendants(node) : 0,
       onChooseParent: widget.onChooseParent,
+      onAddChild: widget.onAddChild,
       onToggleCollapse: hasChildren
           ? () {
               if (widget.onToggleCollapse != null) {
@@ -72,7 +78,7 @@ class _MobileGoalTreeBranchState extends State<MobileGoalTreeBranch> {
         row,
         if (!collapsed)
           Padding(
-            padding: EdgeInsets.only(left: tokens.space4),
+            padding: EdgeInsets.only(left: tokens.space3),
             child: DecoratedBox(
               decoration: BoxDecoration(
                 border: Border(
@@ -92,9 +98,11 @@ class _MobileGoalTreeBranchState extends State<MobileGoalTreeBranch> {
                       today: widget.today,
                       initiallyExpanded: widget.expandDescendants,
                       expandDescendants: widget.expandDescendants,
+                      focusedTaskId: widget.focusedTaskId,
                       collapsedNodeIds: widget.collapsedNodeIds,
                       onToggleCollapse: widget.onToggleCollapse,
                       onChooseParent: widget.onChooseParent,
+                      onAddChild: widget.onAddChild,
                     ),
                 ],
               ),

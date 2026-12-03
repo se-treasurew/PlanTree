@@ -307,13 +307,11 @@ void main() {
       },
     );
     await locate(tester, year);
-    await tester.tap(key('mobile_tree_menu_${year.id}'));
+    await tester.tap(key('mobile_tree_edit_${year.id}'));
     await tester.pumpAndSettle();
     expect(find.text('编辑任务'), findsOneWidget);
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-
-    await tester.tap(key('mobile_tree_edit_${year.id}'));
+    expect(key('mobile_task_action_add_child'), findsOneWidget);
+    await tester.tap(find.text('编辑任务'));
     await tester.pumpAndSettle();
     expect(key('editor_title_input'), findsOneWidget);
     await tester.binding.handlePopRoute();
@@ -427,6 +425,8 @@ void main() {
     expect(farCard.hitTestable(), findsOneWidget);
     await tester.tap(farCard);
     await tester.pumpAndSettle();
+    await tester.tap(find.text('编辑任务'));
+    await tester.pumpAndSettle();
     expect(key('editor_title_input').hitTestable(), findsOneWidget);
     expect(
       tester.widget<TextField>(key('editor_title_input')).controller?.text,
@@ -512,7 +512,8 @@ void main() {
     expect(scene(tester).viewport.isOverview, isTrue);
     final Rect canvas = tester.getRect(key('mobile_tree_canvas'));
     final Rect fit = tester.getRect(key('mobile_tree_graph_reset'));
-    expect(fit.left, greaterThanOrEqualTo(canvas.right));
+    expect(fit.right, lessThanOrEqualTo(canvas.right));
+    expect(fit.bottom, lessThanOrEqualTo(canvas.bottom));
     expect(fit.width, greaterThanOrEqualTo(48));
     expect(fit.height, greaterThanOrEqualTo(48));
 
@@ -685,7 +686,7 @@ void main() {
         tester,
         seed: (LocalTaskRepository tasks) async {
           month = (await seedTree(tasks)).month;
-          for (int year = 2027; year <= 2028; year++) {
+          for (int year = 2027; year <= 2029; year++) {
             distantParent = await tasks.createTask(
               CreateTaskInput(
                 title: '目标 $year',
@@ -701,7 +702,7 @@ void main() {
       final Offset initial = treePoint(tester, distantParent.id);
       expect(canvas.contains(initial), isFalse);
       final TestGesture finger = await grab(tester, month);
-      await finger.moveTo(Offset(canvas.right - 38, initial.dy));
+      await finger.moveTo(Offset(canvas.right - 20, initial.dy));
       final Finder target = key('mobile_tree_drag_target_${distantParent.id}');
       for (int frame = 0; frame < 160 && target.evaluate().isEmpty; frame++) {
         await tester.pump(const Duration(milliseconds: 16));
@@ -762,6 +763,13 @@ void main() {
             title: '另一个年度目标',
             granularity: Granularity.year,
             periodKey: '2027',
+          ),
+        );
+        await tasks.createTask(
+          const CreateTaskInput(
+            title: '第三个年度目标',
+            granularity: Granularity.year,
+            periodKey: '2028',
           ),
         );
       },
@@ -884,7 +892,7 @@ void main() {
             periodKey: '2026',
           ),
         );
-        for (int i = 1; i <= 6; i++) {
+        for (int i = 1; i <= 8; i++) {
           months.add(
             await tasks.createTask(
               CreateTaskInput(
@@ -901,7 +909,7 @@ void main() {
           CreateTaskInput(
             title: '日任务',
             granularity: Granularity.day,
-            periodKey: '2026-06-02',
+            periodKey: '2026-08-02',
             parentId: currentParent.id,
           ),
         );
@@ -909,7 +917,7 @@ void main() {
     );
     final Rect first = treeRect(tester, months[0].id);
     final Rect second = treeRect(tester, months[1].id);
-    final Rect previous = treeRect(tester, months[4].id);
+    final Rect previous = treeRect(tester, months[6].id);
     final Rect current = treeRect(tester, currentParent.id);
     final Rect firstTouch = first.inflate((48 - first.height) / 2);
     final Rect secondTouch = second.inflate((48 - second.height) / 2);
@@ -943,14 +951,14 @@ void main() {
     await finger.moveTo(invalid);
     await tester.pump();
     expect(key('mobile_tree_drag_target_${currentParent.id}'), findsNothing);
-    expect(key('mobile_tree_drag_target_${months[4].id}'), findsNothing);
+    expect(key('mobile_tree_drag_target_${months[6].id}'), findsNothing);
     await finger.up();
     await tester.pumpAndSettle();
     expect((await tasks.getById(day.id))?.parentId, currentParent.id);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the landscape detach target stays outside the compact canvas', (
+  testWidgets('the landscape detach target floats at top-center without resizing canvas', (
     WidgetTester tester,
   ) async {
     late TaskItem month;
@@ -968,7 +976,7 @@ void main() {
       treePoint(tester, month.id),
     );
     final Rect drop = tester.getRect(key('mobile_tree_detach_drop_zone'));
-    expect(drop.left, greaterThanOrEqualTo(before.right));
+    expect(drop.bottom, lessThanOrEqualTo(before.top + 1));
     expect(drop.width, greaterThanOrEqualTo(48));
     expect(drop.height, greaterThanOrEqualTo(48));
     expect(tester.getRect(key('mobile_tree_canvas')), before);

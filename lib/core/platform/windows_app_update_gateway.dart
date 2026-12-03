@@ -243,17 +243,20 @@ class WindowsAppUpdateGateway implements AppUpdateGateway {
   \$stage = Join-Path \$env:TEMP ('PlanTreeUpdateStage_' + [guid]::NewGuid().ToString('N'))
   try {
     Write-Log 'Extracting portable archive'
-    Expand-Archive -Path $qArtifact -DestinationPath \$stage -Force
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [System.IO.Compression.ZipFile]::ExtractToDirectory($qArtifact, \$stage)
     \$src = Join-Path \$stage 'PlanTree'
-    if (-not (Test-Path \$src)) { \$src = \$stage }
+    if (-not (Test-Path -LiteralPath \$src)) { \$src = \$stage }
     Write-Log 'Copying portable files'
-    Copy-Item -Path (Join-Path \$src '*') -Destination $qDir -Recurse -Force
-    if (Test-Path $qExe) {
+    Get-ChildItem -LiteralPath \$src -Force | ForEach-Object {
+      Copy-Item -LiteralPath \$_.FullName -Destination $qDir -Recurse -Force
+    }
+    if (Test-Path -LiteralPath $qExe) {
       Write-Log 'Relaunching PlanTree'
       Start-Process -FilePath $qExe -WorkingDirectory $qDir
     }
   } finally {
-    Remove-Item -Path \$stage -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath \$stage -Recurse -Force -ErrorAction SilentlyContinue
   }
 ''';
 
