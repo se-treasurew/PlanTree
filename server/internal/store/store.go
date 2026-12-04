@@ -109,22 +109,32 @@ func (store *Store) Identity(ctx context.Context) (string, error) {
 // RotateEpoch marks restored data as a new sync baseline. The existing commit
 // history remains replayable from zero, but previous acknowledgements do not.
 func (store *Store) RotateEpoch(ctx context.Context) (string, error) {
-	epoch, err := uuid.NewV7()
-	if err != nil {
-		return "", err
-	}
 	tx, err := store.db.BeginTx(ctx, nil)
 	if err != nil {
 		return "", err
 	}
 	defer tx.Rollback()
+	epoch, err := RotateEpochTx(ctx, tx)
+	if err != nil {
+		return "", err
+	}
+	if err := tx.Commit(); err != nil {
+		return "", err
+	}
+	return epoch, nil
+}
+
+// RotateEpochTx updates the sync identity and clears previous acknowledgements
+// within the caller's transaction.
+func RotateEpochTx(ctx context.Context, tx *sql.Tx) (string, error) {
+	epoch, err := uuid.NewV7()
+	if err != nil {
+		return "", err
+	}
 	if _, err := tx.ExecContext(ctx, `UPDATE sync_identity SET epoch = ? WHERE singleton = 1`, epoch.String()); err != nil {
 		return "", err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM processed_sync_batches`); err != nil {
-		return "", err
-	}
-	if err := tx.Commit(); err != nil {
 		return "", err
 	}
 	return epoch.String(), nil

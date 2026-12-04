@@ -18,6 +18,9 @@ import (
 
 const MaxTasksPerBatch = 200
 
+// Leave headroom under the 32 MiB client response limit for the Pull envelope.
+const maxSyncPayloadBytes = 24 << 20
+
 func (store *Store) Push(ctx context.Context, userID, deviceID string, request sync.PushRequest) (sync.PushResponse, error) {
 	if err := validatePushIdentity(userID, deviceID, request); err != nil {
 		return sync.PushResponse{}, err
@@ -60,6 +63,9 @@ func (store *Store) Push(ctx context.Context, userID, deviceID string, request s
 	encoded, err := json.Marshal(response)
 	if err != nil {
 		return sync.PushResponse{}, err
+	}
+	if len(encoded) > maxSyncPayloadBytes {
+		return sync.PushResponse{}, fmt.Errorf("%w: push receipt exceeds 24 MiB; retry with fewer changes", sync.ErrInvalid)
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO processed_sync_batches
 		(user_id, batch_id, device_id, request_digest, response_json, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
@@ -238,6 +244,9 @@ func writeCommit(ctx context.Context, tx *sql.Tx, userID string, commit sync.Com
 	payload, err := json.Marshal(commit)
 	if err != nil {
 		return err
+	}
+	if len(payload) > maxSyncPayloadBytes {
+		return fmt.Errorf("%w: sync commit exceeds 24 MiB; reduce the batch or unlink children before deleting a parent task", sync.ErrInvalid)
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO user_sync_cursors (user_id, last_seq) VALUES (?, ?)
 		ON CONFLICT(user_id) DO UPDATE SET last_seq = excluded.last_seq`, userID, commit.Seq); err != nil {

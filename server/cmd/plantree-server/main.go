@@ -72,7 +72,7 @@ func run(ctx context.Context, args []string) error {
 		return err
 	}
 	if len(args) > 0 {
-		return maintenance(ctx, args, db, authentication, storage)
+		return maintenance(ctx, args, db, authentication)
 	}
 	if err := authentication.EnsureBootstrapAdmin(ctx, cfg.AdminUsername, cfg.AdminPassword); err != nil {
 		return fmt.Errorf("initialize admin account: %w", err)
@@ -176,7 +176,7 @@ func serve(ctx context.Context, cfg config.Config, handler http.Handler) error {
 }
 
 func maintenance(
-	ctx context.Context, args []string, db *sql.DB, authentication *auth.Service, storage *store.Store,
+	ctx context.Context, args []string, db *sql.DB, authentication *auth.Service,
 ) error {
 	switch args[0] {
 	case "add-user":
@@ -238,10 +238,7 @@ func maintenance(
 		if len(args) != 1 {
 			return errors.New("usage: plantree-server rotate-sync-epoch")
 		}
-		if err := authentication.RevokeAllSessions(ctx); err != nil {
-			return err
-		}
-		epoch, err := storage.RotateEpoch(ctx)
+		epoch, err := finalizeRestore(ctx, db, authentication)
 		if err != nil {
 			return err
 		}
@@ -250,6 +247,25 @@ func maintenance(
 	default:
 		return errors.New("unknown command; use add-user, set-admin, backup, or rotate-sync-epoch")
 	}
+}
+
+func finalizeRestore(ctx context.Context, db *sql.DB, authentication *auth.Service) (string, error) {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback()
+	if err := authentication.InvalidateRestoredCredentials(ctx, tx); err != nil {
+		return "", fmt.Errorf("invalidate restored credentials: %w", err)
+	}
+	epoch, err := store.RotateEpochTx(ctx, tx)
+	if err != nil {
+		return "", fmt.Errorf("rotate sync epoch: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return "", err
+	}
+	return epoch, nil
 }
 
 func readStdinPassword() (string, error) {

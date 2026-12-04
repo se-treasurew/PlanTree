@@ -6,6 +6,7 @@ import (
 	"errors"
 	"path/filepath"
 	"reflect"
+	"strings"
 	gosync "sync"
 	"testing"
 
@@ -190,6 +191,53 @@ func TestParentDeletionDetachesAllUnseenLiveChildrenInOneCommit(t *testing.T) {
 	result := push(t, storage, firstUser, pushRequest(t, second, syncEpoch, sync.TaskMutation{Task: lateChild}))
 	if result.Tasks[0].ParentID != nil || result.Tasks[0].DeletedAt != nil {
 		t.Fatalf("late child attached to a deleted parent: %+v", result)
+	}
+}
+
+func TestOversizedParentDeletionRollsBackAndCanBeRetriedAfterDetach(t *testing.T) {
+	storage, db := testStore(t)
+	ctx := context.Background()
+	syncEpoch := epoch(t, storage)
+	parent := task(t, 4)
+	push(t, storage, firstUser, pushRequest(t, first, syncEpoch, sync.TaskMutation{Task: parent}))
+	note := strings.Repeat("a", 3<<20)
+	children := make([]sync.Task, 0, 8)
+	for range 8 {
+		child := task(t, 1)
+		child.ParentID = &parent.ID
+		child.Note = &note
+		push(t, storage, firstUser, pushRequest(t, second, syncEpoch, sync.TaskMutation{Task: child}))
+		children = append(children, child)
+	}
+	parent.UpdatedAt += 2
+	parent.DeletedAt = &parent.UpdatedAt
+	request := pushRequest(t, first, syncEpoch, sync.TaskMutation{
+		Task: parent, BaseVersion: 1, Fields: []string{"deleted_at"},
+	})
+	if _, err := storage.Push(ctx, firstUser, first, request); !errors.Is(err, sync.ErrInvalid) || !strings.Contains(err.Error(), "24 MiB") {
+		t.Fatalf("oversized commit should return invalid_sync, got %v", err)
+	}
+	page := pull(t, storage, firstUser, syncEpoch, 9, 1)
+	if page.NextSeq != 9 || len(page.Commits) != 0 {
+		t.Fatal("oversized commit was added to Pull history")
+	}
+	var receipts, linked int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM processed_sync_batches WHERE batch_id = ?`, request.BatchID).Scan(&receipts); err != nil || receipts != 0 {
+		t.Fatalf("oversized commit retained a receipt: count %d, err %v", receipts, err)
+	}
+	if err := db.QueryRow(`SELECT COUNT(*) FROM tasks WHERE user_id = ? AND parent_id = ? AND deleted_at IS NULL`, firstUser, parent.ID).Scan(&linked); err != nil || linked != 8 {
+		t.Fatalf("oversized commit modified children: linked %d, err %v", linked, err)
+	}
+	child := children[0]
+	child.ParentID = nil
+	child.UpdatedAt++
+	push(t, storage, firstUser, pushRequest(t, second, syncEpoch, sync.TaskMutation{
+		Task: child, BaseVersion: 1, Fields: []string{"parent_id"},
+	}))
+	push(t, storage, firstUser, request)
+	page = pull(t, storage, firstUser, syncEpoch, 10, 1)
+	if page.NextSeq != 11 || len(page.Commits) != 1 || len(page.Commits[0].Tasks) != 8 {
+		t.Fatal("smaller parent deletion did not replay as a single commit")
 	}
 }
 

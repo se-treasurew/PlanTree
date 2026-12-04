@@ -91,7 +91,15 @@ func New(ctx context.Context, db *sql.DB, masterSecret []byte, defaults Runtime)
 }
 
 func (s *Store) Get(ctx context.Context) (Runtime, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT key, value FROM server_settings`)
+	return s.load(ctx, s.db)
+}
+
+type settingsQueryer interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
+func (s *Store) load(ctx context.Context, source settingsQueryer) (Runtime, error) {
+	rows, err := source.QueryContext(ctx, `SELECT key, value FROM server_settings`)
 	if err != nil {
 		return Runtime{}, err
 	}
@@ -158,7 +166,12 @@ func (s *Store) Get(ctx context.Context) (Runtime, error) {
 }
 
 func (s *Store) Update(ctx context.Context, patch UpdatePatch) (Runtime, error) {
-	current, err := s.Get(ctx)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Runtime{}, err
+	}
+	defer tx.Rollback()
+	current, err := s.load(ctx, tx)
 	if err != nil {
 		return Runtime{}, err
 	}
@@ -220,11 +233,6 @@ func (s *Store) Update(ctx context.Context, patch UpdatePatch) (Runtime, error) 
 		keySMTPTLSMode:       next.SMTP.TLSMode,
 	}
 
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return Runtime{}, err
-	}
-	defer tx.Rollback()
 	for k, v := range entries {
 		if _, err := tx.ExecContext(ctx, `
 INSERT INTO server_settings (key, value, updated_at) VALUES (?, ?, ?)

@@ -85,3 +85,44 @@ func TestSettingsPersistAndEncryptSMTPPassword(t *testing.T) {
 		t.Fatalf("unexpected reloaded settings: %+v", loaded)
 	}
 }
+
+func TestConcurrentDisjointSettingsPatches(t *testing.T) {
+	ctx := context.Background()
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "settings.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	s, err := New(ctx, db, bytes.Repeat([]byte{42}, 32), Runtime{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, value := range []bool{true, false, true, false} {
+		start := make(chan struct{})
+		results := make(chan error, 2)
+		for _, patch := range []UpdatePatch{
+			{AllowRegistration: &value},
+			{RequireEmailVerification: &value},
+		} {
+			go func() {
+				<-start
+				_, err := s.Update(ctx, patch)
+				results <- err
+			}()
+		}
+		close(start)
+		for range 2 {
+			if err := <-results; err != nil {
+				t.Fatal(err)
+			}
+		}
+		current, err := s.Get(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if current.AllowRegistration != value || current.RequireEmailVerification != value {
+			t.Fatalf("want both settings set to %t, got registration=%t, verification=%t", value, current.AllowRegistration, current.RequireEmailVerification)
+		}
+	}
+}

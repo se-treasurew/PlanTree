@@ -58,7 +58,15 @@ docker compose exec -T plantree plantree-server backup /data/plantree-backup-202
 docker compose cp plantree:/data/plantree-backup-2026-12-02.sqlite ./plantree-backup-2026-12-02.sqlite
 ```
 
-恢复到历史快照前，先停服务并替换卷内 `plantree.sqlite`（确保 `10001` 用户可读写），再执行 `docker compose run --rm --no-deps plantree rotate-sync-epoch` 更新同步世代并吊销旧会话。
+恢复到历史快照前，先停服务并替换卷内 `plantree.sqlite`（确保 `10001` 用户可读写），再执行 `docker compose run --rm --no-deps plantree rotate-sync-epoch`。该命令在一个事务内轮换同步世代、清除旧批次回执、吊销设备及管理员会话，并作废未使用的邮箱验证码。命令成功后再启动服务，客户端与管理员需重新登录。
+
+服务端将新同步提交和 Push 回执限制为 24 MiB，给客户端的 32 MiB 响应上限留出余量。超限的 Push 会回滚并提示减少修改。如果是删除父任务产生的超限提交，可先分批解除部分直属子任务的挂载，再重试删除。新上限只检查新写入的数据。升级前可对 SQLite 备份以只读方式检查旧历史的体积，命中后保留备份和完整日志再单独处理。
+
+```sql
+SELECT seq, length(CAST(commit_json AS BLOB)) AS bytes
+FROM sync_commits
+WHERE length(CAST(commit_json AS BLOB)) > 25165824;
+```
 
 ## 开发和验证
 
