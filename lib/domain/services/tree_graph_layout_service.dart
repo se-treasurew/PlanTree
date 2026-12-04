@@ -147,13 +147,13 @@ class TreeGraphLayoutService {
         edges: edges,
       );
 
-      for (final TreeGraphNodeLayout n in nodes) {
-        maxRight = math.max(maxRight, n.x + n.width);
-        maxBottom = math.max(maxBottom, n.y + n.height);
-      }
-
       // Keep cursor advancing strictly past this root's full subtree breadth.
       cursor = rootPlaced.breadthEnd + treeGap;
+    }
+
+    for (final TreeGraphNodeLayout node in nodes) {
+      maxRight = math.max(maxRight, node.x + node.width);
+      maxBottom = math.max(maxBottom, node.y + node.height);
     }
 
     return TreeGraphLayoutResult(

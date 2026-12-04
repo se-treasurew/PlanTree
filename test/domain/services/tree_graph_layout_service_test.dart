@@ -66,8 +66,52 @@ void main() {
     ],
   );
 
-  test('lays out multi-root horizontal forest with zero overlaps and centered parent',
-      () {
+  test('canvas encloses the deepest branch and the last isolated root', () {
+    final List<TaskTreeNode> forest = <TaskTreeNode>[
+      sampleTree1,
+      for (int i = 0; i < 1000; i++)
+        TaskTreeNode(
+          task: _task('root-$i', Granularity.year, '2026'),
+          isViewHidden: false,
+          children: const <TaskTreeNode>[],
+        ),
+    ];
+    for (final TreeGraphOrientation orientation
+        in TreeGraphOrientation.values) {
+      final TreeGraphLayoutResult result = service.layoutForest(
+        forest: forest,
+        collapsedNodeIds: const <String>{},
+        orientation: orientation,
+      );
+      final TreeGraphNodeLayout isolated = result.nodes.last;
+      final TreeGraphNodeLayout deepest = result.nodes.firstWhere(
+        (TreeGraphNodeLayout node) => node.node.task.id == 'd1',
+      );
+      expect(isolated.node.task.id, 'root-999');
+      expect(result.edges, hasLength(4));
+      if (orientation == TreeGraphOrientation.horizontal) {
+        expect(
+          result.canvasWidth,
+          deepest.x + deepest.width + service.canvasPadding,
+        );
+        expect(
+          result.canvasHeight,
+          isolated.y + isolated.height + service.canvasPadding,
+        );
+      } else {
+        expect(
+          result.canvasWidth,
+          isolated.x + isolated.width + service.canvasPadding,
+        );
+        expect(
+          result.canvasHeight,
+          deepest.y + deepest.height + service.canvasPadding,
+        );
+      }
+    }
+  });
+
+  test('lays out multi-root horizontal forest with zero overlaps and centered parent', () {
     final TreeGraphLayoutResult result = service.layoutForest(
       forest: <TaskTreeNode>[sampleTree1, sampleTree2],
       collapsedNodeIds: const <String>{},
@@ -105,30 +149,32 @@ void main() {
     expect(m1CenterY, closeTo(childrenMidY, 0.001));
   });
 
-  test('lays out vertical forest cleanly with children strictly below parents',
-      () {
-    final TreeGraphLayoutResult result = service.layoutForest(
-      forest: <TaskTreeNode>[sampleTree1, sampleTree2],
-      collapsedNodeIds: const <String>{},
-      orientation: TreeGraphOrientation.vertical,
-    );
+  test(
+    'lays out vertical forest cleanly with children strictly below parents',
+    () {
+      final TreeGraphLayoutResult result = service.layoutForest(
+        forest: <TaskTreeNode>[sampleTree1, sampleTree2],
+        collapsedNodeIds: const <String>{},
+        orientation: TreeGraphOrientation.vertical,
+      );
 
-    expect(result.nodes, hasLength(7));
-    for (int i = 0; i < result.nodes.length; i++) {
-      for (int j = i + 1; j < result.nodes.length; j++) {
-        expect(_overlaps(result.nodes[i], result.nodes[j]), isFalse);
+      expect(result.nodes, hasLength(7));
+      for (int i = 0; i < result.nodes.length; i++) {
+        for (int j = i + 1; j < result.nodes.length; j++) {
+          expect(_overlaps(result.nodes[i], result.nodes[j]), isFalse);
+        }
       }
-    }
 
-    final Map<String, TreeGraphNodeLayout> byId = <String, TreeGraphNodeLayout>{
-      for (final TreeGraphNodeLayout n in result.nodes) n.node.task.id: n,
-    };
-    expect(byId['m1']!.y, greaterThan(byId['y1']!.y + byId['y1']!.height));
-    expect(byId['d1']!.y, greaterThan(byId['m1']!.y + byId['m1']!.height));
-  });
+      final Map<String, TreeGraphNodeLayout> byId =
+          <String, TreeGraphNodeLayout>{
+            for (final TreeGraphNodeLayout n in result.nodes) n.node.task.id: n,
+          };
+      expect(byId['m1']!.y, greaterThan(byId['y1']!.y + byId['y1']!.height));
+      expect(byId['d1']!.y, greaterThan(byId['m1']!.y + byId['m1']!.height));
+    },
+  );
 
-  test('collapsing a node hides its full descendant subtree and counts hidden nodes',
-      () {
+  test('collapsing a node hides its full descendant subtree and counts hidden nodes', () {
     final TreeGraphLayoutResult collapsedRoot = service.layoutForest(
       forest: <TaskTreeNode>[sampleTree1],
       collapsedNodeIds: const <String>{'y1'},

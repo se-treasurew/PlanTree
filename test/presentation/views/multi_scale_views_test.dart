@@ -1198,6 +1198,13 @@ void main() {
       await tester.pumpAndSettle();
       expect((await env.taskRepo.getById(dayA.id))?.parentId, weekB.id);
 
+      await env.taskRepo.reparentTask(taskId: dayA.id, newParentId: yearA.id);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey<String>('snackbar_action_button')));
+      await tester.pumpAndSettle();
+      expect((await env.taskRepo.getById(dayA.id))?.parentId, yearA.id);
+      expect(find.textContaining('上级目标已变化'), findsOneWidget);
+
       await mouse.removePointer();
       expect(tester.takeException(), isNull);
     },

@@ -21,6 +21,7 @@ import '../repositories/local_task_repository.dart';
 import 'cloud_sync_engine.dart';
 import 'local_sync_backend.dart';
 import 'sync_account_actions.dart';
+import 'sync_pull_runner.dart';
 
 class AccountWorkspace {
   AccountWorkspace(
@@ -58,6 +59,7 @@ class AccountSessionManager implements AccountSyncController {
   final Future<void> Function(Map<String, dynamic>)? _writeImportBackup;
   final StreamController<AccountSyncState> _changes =
       StreamController.broadcast();
+  final Set<(Uri, String)> _invalidatedSavedPasswords = <(Uri, String)>{};
   late SyncProfile _profile;
   AccountWorkspace? _online;
   CloudSyncEngine? _engine;
@@ -66,6 +68,7 @@ class AccountSessionManager implements AccountSyncController {
   SyncStatus _status = const SyncStatus(phase: SyncPhase.offline);
   bool _closed = false;
   bool _networkActive = true;
+  bool _syncRequiresSignIn = false;
   Future<void> _lifecycle = Future<void>.value();
 
   @override
@@ -111,7 +114,10 @@ class AccountSessionManager implements AccountSyncController {
         allowInsecureLocal: environment.allowInsecureLocal,
         allowInsecureHttp: allowInsecureHttp,
       );
-      return await store.readSavedPassword(canonical, trimmed);
+      final key = (canonical, trimmed.toLowerCase());
+      if (_invalidatedSavedPasswords.contains(key)) return null;
+      final String? saved = await store.readSavedPassword(canonical, trimmed);
+      return _invalidatedSavedPasswords.contains(key) ? null : saved;
     } on Object {
       return null;
     }
@@ -143,12 +149,13 @@ class AccountSessionManager implements AccountSyncController {
           }
           final SyncAccount? account = _profile.activeAccount;
           final AccountWorkspace? online = _online;
-          if (account == null || online == null) return;
+          if (account == null || online == null || _syncRequiresSignIn) return;
           if (_engine == null) {
             final HttpSyncClient client = await _resumeClient(account);
             if (_closed ||
                 !_networkActive ||
                 _operation != null ||
+                _syncRequiresSignIn ||
                 !identical(online, _online)) {
               client.dispose();
               return;
@@ -328,44 +335,90 @@ class AccountSessionManager implements AccountSyncController {
     }
     await _stopSync();
     final HttpSyncClient client = await _resumeClient(account);
-    bool changed = false;
     try {
       await client.changePassword(
         currentPassword: currentPassword,
         newPassword: newPassword,
       );
-      changed = true;
-      // Password change revokes all sessions server-side; sign out this device
-      // cleanly and clear any saved password so the user must enter the new one.
-      final SyncProfile next = SyncProfile(
-        deviceId: _profile.deviceId,
-        lastServer: account.server,
-        lastUsername: account.username,
-        lastAllowInsecureHttp: account.allowInsecureHttp,
-        rememberPassword: false,
-      );
-      await store.save(next);
-      await store.writeRefresh(account, null);
-      await _writeSavedPasswordForIdentifiers(
-        account.server,
-        <String?>[account.username, account.email],
-        null,
-      );
-      await onWorkspace(offline);
-      _profile = next;
-      _online = null;
-      _status = const SyncStatus(phase: SyncPhase.offline);
-    } finally {
-      if (changed) {
-        client.dispose();
-        await online.database.close();
-      } else if (!_closed && identical(_online, online)) {
+    } on Object {
+      if (!_closed) {
         _attach(online, client);
       } else {
         client.dispose();
       }
+      rethrow;
+    }
+
+    // The server has revoked this session even if local sign-out fails.
+    client.dispose();
+    _syncRequiresSignIn = true;
+    const String signInMessage = '密码已修改，请使用新密码重新登录或切回离线。';
+    _status = const SyncStatus(
+      phase: SyncPhase.needsAttention,
+      error: signInMessage,
+    );
+    final SyncProfile next = _profileAfterPasswordChange(account);
+    _profile = _profileAfterPasswordChange(account, keepAccount: true);
+    final bool credentialsCleared = await _clearRevokedCredentials(account);
+    try {
+      await store.save(next);
+      try {
+        await onWorkspace(offline);
+      } on Object {
+        await store.save(_profile);
+        rethrow;
+      }
+    } on Object {
+      throw const SyncRemoteException('password_changed', signInMessage);
+    }
+
+    _profile = next;
+    _online = null;
+    _status = const SyncStatus(phase: SyncPhase.offline);
+    await online.database.close();
+    if (!credentialsCleared) {
+      throw const SyncRemoteException(
+        'password_changed',
+        '密码已修改并切回离线，部分已保存凭据暂时无法清除。请使用新密码重新登录。',
+      );
     }
   });
+
+  SyncProfile _profileAfterPasswordChange(
+    SyncAccount account, {
+    bool keepAccount = false,
+  }) => SyncProfile(
+    deviceId: _profile.deviceId,
+    activeAccount: keepAccount ? account : null,
+    lastServer: account.server,
+    lastUsername: account.username,
+    lastAllowInsecureHttp: account.allowInsecureHttp,
+  );
+
+  Future<bool> _clearRevokedCredentials(SyncAccount account) async {
+    final Set<String> identifiers = _passwordIdentifiers(<String?>[
+      account.username,
+      account.email,
+    ]);
+    _invalidatedSavedPasswords.addAll(<(Uri, String)>{
+      for (final String identifier in identifiers) (account.server, identifier),
+    });
+    bool cleared = true;
+    try {
+      await store.writeRefresh(account, null);
+    } on Object {
+      cleared = false;
+    }
+    for (final String identifier in identifiers) {
+      try {
+        await store.writeSavedPassword(account.server, identifier, null);
+        _invalidatedSavedPasswords.remove((account.server, identifier));
+      } on Object {
+        cleared = false;
+      }
+    }
+    return cleared;
+  }
 
   @override
   Future<void> connect({
@@ -439,7 +492,7 @@ class AccountSessionManager implements AccountSyncController {
           oldAccount?.userId != account.userId;
       candidate = replacing ? await _open(account) : oldWorkspace!;
       if (importChoice == OfflineImportChoice.merge) {
-        await _pullImportBaseline(candidate.backend!, client);
+        await SyncPullRunner(local: candidate.backend!, remote: client).pull();
         final Map<String, dynamic> snapshot = await offline.tasks
             .exportBackupPayload();
         await SyncAccountActions(candidate.database).importOfflineBackup(
@@ -475,6 +528,7 @@ class AccountSessionManager implements AccountSyncController {
       }
       _profile = next;
       _online = candidate;
+      _syncRequiresSignIn = false;
       _attach(candidate, client);
       installed = true;
       if (replacing && oldWorkspace != null) {
@@ -486,7 +540,10 @@ class AccountSessionManager implements AccountSyncController {
         if (candidate != null && !identical(candidate, oldWorkspace)) {
           await candidate.database.close();
         }
-        if (oldWorkspace != null && oldAccount != null && !_closed) {
+        if (oldWorkspace != null &&
+            oldAccount != null &&
+            !_closed &&
+            !_syncRequiresSignIn) {
           _attach(oldWorkspace, await _resumeClient(oldAccount));
         }
       }
@@ -498,7 +555,9 @@ class AccountSessionManager implements AccountSyncController {
     final SyncAccount? account = _profile.activeAccount;
     final AccountWorkspace? online = _online;
     if (account == null || online == null) return;
-    final String? token = await store.readRefresh(account);
+    final String? token = _syncRequiresSignIn
+        ? null
+        : await store.readRefresh(account);
     await _stopSync();
     try {
       final SyncProfile next = SyncProfile(
@@ -523,7 +582,7 @@ class AccountSessionManager implements AccountSyncController {
     } finally {
       if (_online == null) {
         await online.database.close();
-      } else if (!_closed) {
+      } else if (!_closed && !_syncRequiresSignIn) {
         _attach(online, await _resumeClient(account));
       }
     }
@@ -567,41 +626,6 @@ class AccountSessionManager implements AccountSyncController {
     _emit();
   }
 
-  Future<void> _pullImportBaseline(
-    DriftSyncBackend backend,
-    HttpSyncClient client,
-  ) async {
-    SyncPosition position = await backend.position();
-    bool resetting = false;
-    final List<SyncJson> restored = <SyncJson>[];
-    while (true) {
-      final SyncJson page;
-      try {
-        page = await client.pull(position.epoch, position.sequence);
-      } on SyncRemoteException catch (error) {
-        if (resetting || error.code != 'sync_reset_required') rethrow;
-        resetting = true;
-        position = const SyncPosition(null, 0);
-        continue;
-      }
-      final String epoch = page['epoch']! as String;
-      final int sequence = page['next_seq']! as int;
-      final bool more = page['has_more']! as bool;
-      if (sequence < position.sequence ||
-          (more && sequence == position.sequence)) {
-        throw const FormatException('服务端返回了无效的同步游标');
-      }
-      if (resetting) {
-        restored.addAll((page['commits']! as List<Object?>).cast<SyncJson>());
-        if (!more) await backend.replaceBaseline(epoch, restored, sequence);
-      } else {
-        await backend.applyPull(page);
-      }
-      if (!more) return;
-      position = SyncPosition(epoch, sequence);
-    }
-  }
-
   Future<AccountWorkspace> _open(SyncAccount account) async {
     final String id = store.databaseName(account);
     final AppDatabase database = _openDatabase(id);
@@ -624,13 +648,18 @@ class AccountSessionManager implements AccountSyncController {
     }
   }
 
-  Future<HttpSyncClient> _resumeClient(SyncAccount account) async => _client(
-    account.server,
-    allowInsecureHttp: account.allowInsecureHttp,
-    token: await store.readRefresh(account),
-    expectedUser: account.userId,
-    onRefresh: (String? value) => store.writeRefresh(account, value),
-  );
+  Future<HttpSyncClient> _resumeClient(SyncAccount account) async {
+    if (_syncRequiresSignIn) {
+      throw const SyncRemoteException('sign_in_required', '请重新登录在线账号。');
+    }
+    return _client(
+      account.server,
+      allowInsecureHttp: account.allowInsecureHttp,
+      token: await store.readRefresh(account),
+      expectedUser: account.userId,
+      onRefresh: (String? value) => store.writeRefresh(account, value),
+    );
+  }
 
   HttpSyncClient _client(
     Uri server, {
@@ -731,15 +760,16 @@ class AccountSessionManager implements AccountSyncController {
     Iterable<String?> identifiers,
     String? password,
   ) async {
-    final Set<String> seen = <String>{};
-    for (final String? raw in identifiers) {
-      final String trimmed = raw?.trim() ?? '';
-      if (trimmed.isEmpty) continue;
-      if (seen.add(trimmed.toLowerCase())) {
-        await store.writeSavedPassword(server, trimmed, password);
-      }
+    for (final String identifier in _passwordIdentifiers(identifiers)) {
+      await store.writeSavedPassword(server, identifier, password);
+      _invalidatedSavedPasswords.remove((server, identifier));
     }
   }
+
+  Set<String> _passwordIdentifiers(Iterable<String?> identifiers) => <String>{
+    for (final String? raw in identifiers)
+      if (raw != null && raw.trim().isNotEmpty) raw.trim().toLowerCase(),
+  };
 
   static AppDatabase _openDefaultDatabase(String name) =>
       AppDatabase.defaults(name: name);

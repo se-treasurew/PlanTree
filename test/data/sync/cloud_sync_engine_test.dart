@@ -3,10 +3,55 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plantree/data/sync/cloud_sync_engine.dart';
 import 'package:plantree/data/sync/noop_sync_engine.dart';
+import 'package:plantree/data/sync/sync_pull_runner.dart';
 import 'package:plantree/domain/repositories/sync_backend.dart';
 import 'package:plantree/domain/services/sync_engine.dart';
 
 void main() {
+  test(
+    'Pull keeps the previous baseline when its epoch changes mid-recovery',
+    () async {
+      final _Local local = _Local()..cursor = const SyncPosition('old', 3);
+      final _Remote remote = _Remote(
+        onPush: (_) async => throw StateError('unexpected push'),
+        onPull: (String? epoch, int since) async {
+          if (epoch == 'old') {
+            throw const SyncRemoteException('sync_reset_required');
+          }
+          if (since == 0) return _page('restored', 1, more: true);
+          return _page('changed-again', 2);
+        },
+      );
+      final SyncPullRunner runner = SyncPullRunner(
+        local: local,
+        remote: remote,
+      );
+      await expectLater(runner.pull(), throwsFormatException);
+      expect(local.cursor.epoch, 'old');
+      expect(local.cursor.sequence, 3);
+      expect(local.baseline, isEmpty);
+    },
+  );
+
+  test('Pull discards a response when cancelled before applying it', () async {
+    final _Local local = _Local();
+    bool cancelled = false;
+    final _Remote remote = _Remote(
+      onPush: (_) async => throw StateError('unexpected push'),
+      onPull: (_, _) async {
+        cancelled = true;
+        return _page('epoch', 1);
+      },
+    );
+    final SyncPullRunner runner = SyncPullRunner(
+      local: local,
+      remote: remote,
+      isCancelled: () => cancelled,
+    );
+    expect(await runner.pull(), isNull);
+    expect(local.cursor.sequence, 0);
+  });
+
   test('offline engine has no active work', () async {
     const NoopSyncEngine engine = NoopSyncEngine();
     engine.start();

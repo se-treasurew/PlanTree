@@ -75,9 +75,15 @@ class _RelationTreeDrawerState extends ConsumerState<RelationTreeDrawer> {
         task: task,
         allLiveTasks: allLive,
       );
-      if (choice == null) return;
+      if (choice == null || !context.mounted || choice.parentId == task.parentId) {
+        return;
+      }
       await workflow.runAction(
-        () => actions.reparentTask(task.id, choice.parentId),
+        () => actions.reparentTask(
+          task.id,
+          choice.parentId,
+          expectedParentId: task.parentId,
+        ),
         successMessage: choice.parentId == null ? '已设为独立根节点' : '已更新父任务挂载',
       );
     }

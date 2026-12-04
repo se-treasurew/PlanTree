@@ -324,9 +324,17 @@ class TaskActionsController {
     return _repo.deferTask(taskId: taskId, targetPeriodKey: targetPeriodKey);
   }
 
-  Future<TaskItem> reparentTask(String taskId, String? newParentId) {
-    return _repo.reparentTask(taskId: taskId, newParentId: newParentId);
-  }
+  Future<TaskItem> reparentTask(
+    String taskId,
+    String? newParentId, {
+    Object? expectedParentId = unsetField,
+  }) => _repo.updateTask(
+    UpdateTaskInput(
+      taskId: taskId,
+      parentId: newParentId,
+      expectedParentId: expectedParentId,
+    ),
+  );
 
   Future<TaskItem> copyTaskToPeriod(String sourceTaskId, String targetPeriodKey) {
     return _repo.copyTaskToPeriod(

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../../domain/repositories/sync_backend.dart';
 import '../../domain/services/sync_engine.dart';
+import 'sync_pull_runner.dart';
 
 /// Coordinates one active account. Push receipts only acknowledge their batch.
 /// Pull commits are the sole source of cursor advancement.
@@ -17,6 +18,11 @@ class CloudSyncEngine implements SyncEngine {
 
   final LocalSyncBackend _local;
   final SyncRemote _remote;
+  late final SyncPullRunner _pullRunner = SyncPullRunner(
+    local: _local,
+    remote: _remote,
+    isCancelled: () => _closed,
+  );
   final String _deviceId;
   final Duration _pollInterval;
   final Duration _debounce;
@@ -103,7 +109,7 @@ class CloudSyncEngine implements SyncEngine {
       pending = await _local.pendingCount();
       if (_closed) return;
       _report(SyncPhase.syncing, pending);
-      String? epoch = await _pull();
+      String? epoch = await _pullRunner.pull();
       for (int round = 0; round < 16 && !_closed && epoch != null; round++) {
         final SyncJson? request = await _local.preparePush(epoch, _deviceId);
         if (_closed || request == null) break;
@@ -114,14 +120,14 @@ class CloudSyncEngine implements SyncEngine {
         } on SyncRemoteException catch (error) {
           if (_closed) return;
           if (error.code == 'sync_reset_required') {
-            epoch = await _recoverBaseline();
+            epoch = await _pullRunner.recoverBaseline();
             continue;
           }
           if (!_isRejectedBatch(error)) rethrow;
           await _local.rejectPush(request, error.toString());
           rejected = true;
         }
-        epoch = await _pull();
+        epoch = await _pullRunner.pull();
       }
       if (_closed) return;
       pending = await _local.pendingCount();
@@ -149,67 +155,6 @@ class CloudSyncEngine implements SyncEngine {
       error.code == 'invalid_sync' ||
       error.code == 'batch_id_reused' ||
       error.status == 413;
-
-  Future<String?> _pull() async {
-    SyncPosition position = await _local.position();
-    while (!_closed) {
-      final SyncJson page;
-      try {
-        page = await _remote.pull(position.epoch, position.sequence);
-      } on SyncRemoteException catch (error) {
-        if (error.code != 'sync_reset_required') rethrow;
-        return _recoverBaseline();
-      }
-      if (_closed) return null;
-      final SyncPosition next = _nextPosition(position, page);
-      if (position.epoch != null && position.epoch != next.epoch) {
-        return _recoverBaseline();
-      }
-      await _local.applyPull(page);
-      if (page['has_more'] != true) return next.epoch;
-      position = next;
-    }
-    return null;
-  }
-
-  Future<String?> _recoverBaseline() async {
-    SyncPosition position = const SyncPosition(null, 0);
-    final List<SyncJson> commits = <SyncJson>[];
-    while (!_closed) {
-      final SyncJson page = await _remote.pull(
-        position.epoch,
-        position.sequence,
-      );
-      if (_closed) return null;
-      final SyncPosition next = _nextPosition(position, page);
-      if (position.epoch != null && next.epoch != position.epoch) {
-        throw const FormatException('同步基准在重拉期间发生变化');
-      }
-      commits.addAll((page['commits']! as List<Object?>).cast<SyncJson>());
-      if (page['has_more'] != true) {
-        await _local.replaceBaseline(next.epoch!, commits, next.sequence);
-        return next.epoch;
-      }
-      position = next;
-    }
-    return null;
-  }
-
-  SyncPosition _nextPosition(SyncPosition previous, SyncJson page) {
-    final Object? sequence = page['next_seq'];
-    final Object? epoch = page['epoch'];
-    final Object? more = page['has_more'];
-    if (sequence is! int ||
-        epoch is! String ||
-        epoch.isEmpty ||
-        more is! bool ||
-        sequence < previous.sequence ||
-        (more && sequence == previous.sequence) ||
-        page['commits'] is! List<Object?>) {
-      throw const FormatException('服务端返回了无效的同步游标');
-    }
-    return SyncPosition(epoch, sequence);
-  }
 
   void _report(SyncPhase phase, int pending, {String? error}) {
     if (_closed) return;

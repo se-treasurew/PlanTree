@@ -71,9 +71,15 @@ class _TreeReviewViewState extends ConsumerState<TreeReviewView> {
       final ReparentChoice? choice = await showReparentTaskDialog(
         context, task: task, allLiveTasks: allLive,
       );
-      if (choice == null) return;
+      if (choice == null || !context.mounted || choice.parentId == task.parentId) {
+        return;
+      }
       await workflow.runAction(
-        () => actions.reparentTask(task.id, choice.parentId),
+        () => actions.reparentTask(
+          task.id,
+          choice.parentId,
+          expectedParentId: task.parentId,
+        ),
         successMessage: choice.parentId == null ? '已设为独立根节点' : '已更新父任务挂载',
       );
     }
@@ -81,22 +87,34 @@ class _TreeReviewViewState extends ConsumerState<TreeReviewView> {
     Future<void> handleDragReparent(TaskItem child, TaskItem? newParent) async {
       if (child.parentId == newParent?.id) return;
       final String? previousParentId = child.parentId;
-      if (newParent != null) {
-        ref.read(collapsedTreeNodeIdsProvider.notifier).expand(newParent.id);
-      }
+      final String? newParentId = newParent?.id;
       final String message = newParent == null
           ? '已将「${child.title}」设为独立根节点'
           : '已将「${child.title}」挂载至「${newParent.title}」';
       await workflow.runAction(
-        () => actions.reparentTask(child.id, newParent?.id),
+        () async {
+          await actions.reparentTask(
+            child.id,
+            newParentId,
+            expectedParentId: previousParentId,
+          );
+          if (context.mounted && newParentId != null) {
+            ref.read(collapsedTreeNodeIdsProvider.notifier).expand(newParentId);
+          }
+        },
         successMessage: message,
         actionLabel: '撤销',
-        onAction: () => unawaited(
-          workflow.runAction(
-            () => actions.reparentTask(child.id, previousParentId),
+        onAction: () {
+          if (!context.mounted) return;
+          unawaited(workflow.runAction(
+            () => actions.reparentTask(
+              child.id,
+              previousParentId,
+              expectedParentId: newParentId,
+            ),
             successMessage: '已撤销挂载调整',
-          ),
-        ),
+          ));
+        },
       );
     }
 

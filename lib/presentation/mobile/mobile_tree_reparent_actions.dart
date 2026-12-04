@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import '../../domain/models/task_item.dart';
-import '../../domain/repositories/task_repository.dart';
 import '../providers/day_view_providers.dart';
 import '../widgets/reparent_task_dialog.dart';
 import '../widgets/task_workflow_helper.dart';
@@ -34,8 +33,10 @@ class MobileTreeReparentActions {
     );
 
     Future<void> writeParent(String? from, String? to) async {
-      final TaskItem saved = await actions.updateTask(
-        UpdateTaskInput(taskId: task.id, expectedParentId: from, parentId: to),
+      final TaskItem saved = await actions.reparentTask(
+        task.id,
+        to,
+        expectedParentId: from,
       );
       if (_workflow.context.mounted) onMoved(saved);
     }

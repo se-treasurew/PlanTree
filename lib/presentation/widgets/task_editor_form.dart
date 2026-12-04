@@ -139,7 +139,9 @@ class _TaskEditorFormState extends State<TaskEditorForm> {
         note: rawNote.isEmpty ? null : rawNote,
         granularity: _granularity,
         periodKey: _periodKey,
-        parentId: _buildParentCatalog().currentSelection?.task.id,
+        parentId: _isEditing
+            ? _parentId
+            : _buildParentCatalog().currentSelection?.task.id,
         startMinute: _startMinute,
         endMinute: _endMinute,
         remindOffsetMinutes: _remindOffsetMinutes,

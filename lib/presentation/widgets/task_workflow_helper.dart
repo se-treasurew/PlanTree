@@ -175,23 +175,35 @@ class TaskWorkflowHelper {
     if (result == null || !context.mounted) {
       return;
     }
-    final bool scheduleChanged = !fullScreenEditor ||
+    final bool titleChanged = result.title != task.title.trim();
+    final bool noteChanged = (result.note ?? '') != (task.note?.trim() ?? '');
+    final bool parentChanged = result.parentId != task.parentId;
+    final bool periodChanged = result.periodKey != task.periodKey;
+    final bool scheduleChanged = result.clearedSchedule ||
         result.startMinute != task.startMinute ||
         result.endMinute != task.endMinute ||
         result.remindOffsetMinutes != task.remindOffsetMinutes;
+    if (!titleChanged && !noteChanged && !parentChanged && !periodChanged &&
+        !scheduleChanged) {
+      return;
+    }
+    // An existing schedule also moves when the user chooses a different day.
+    final bool guardSchedule = scheduleChanged ||
+        (periodChanged && task.granularity == Granularity.day);
     await runAction(
       () => _actions.updateTask(
         UpdateTaskInput(
           taskId: task.id,
-          title: fullScreenEditor && result.title == task.title ? null : result.title,
-          note: fullScreenEditor && result.note == task.note ? unsetField : result.note,
-          parentId: fullScreenEditor && result.parentId == task.parentId ? unsetField : result.parentId,
-          periodKey: fullScreenEditor && result.periodKey == task.periodKey ? null : result.periodKey,
+          title: titleChanged ? result.title : null,
+          note: noteChanged ? result.note : unsetField,
+          parentId: parentChanged ? result.parentId : unsetField,
+          periodKey: periodChanged ? result.periodKey : null,
           startMinute: scheduleChanged ? result.startMinute : unsetField,
           endMinute: scheduleChanged ? result.endMinute : unsetField,
           remindOffsetMinutes: scheduleChanged ? result.remindOffsetMinutes : unsetField,
           clearSchedule: result.clearedSchedule,
-          expectedSchedule: fullScreenEditor ? task : null,
+          expectedSchedule: guardSchedule ? task : null,
+          expectedParentId: parentChanged ? task.parentId : unsetField,
         ),
       ),
     );
