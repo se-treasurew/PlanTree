@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../../../domain/models/domain_exception.dart';
 import '../../../domain/models/sync_profile.dart';
+import '../../../domain/repositories/account_sync_controller.dart';
 import '../../../domain/repositories/sync_backend.dart';
 import '../../../domain/services/sync_engine.dart';
 
@@ -75,6 +76,17 @@ Uri? parseAccountServerAddress(String value) {
   return uri;
 }
 
+const String _passwordChangedSignIn = '密码已修改，请使用新密码重新登录或切回离线。';
+
+String? accountPasswordChangeText(AccountPasswordChange? change) =>
+    switch (change) {
+      AccountPasswordChange.requiresSignIn => _passwordChangedSignIn,
+      AccountPasswordChange.signedOut => '密码已修改，所有设备均已退出登录，请使用新密码重新登录。',
+      AccountPasswordChange.signedOutWithCredentialWarning =>
+        '密码已修改并切回离线，部分已保存凭据暂时无法清除。请使用新密码重新登录。',
+      null => null,
+    };
+
 String accountSyncErrorText(Object error) {
   if (error is TaskNotFoundException) return '任务已删除，可以复制保留的副本。';
   if (error is DomainValidationException) return error.message;
@@ -87,6 +99,7 @@ String accountSyncErrorText(Object error) {
     'sign_in_required' ||
     'reauthentication_required' => '登录已失效或凭据有误，请检查账号和密码。',
     'invalid_current_password' => '当前密码不正确，请重新输入。',
+    'password_changed' => _passwordChangedSignIn,
     'same_password' => '新密码不能与当前密码相同。',
     'username_taken' => '此用户名已被使用。',
     'email_taken' => '该邮箱已被其他账号使用。',
@@ -111,8 +124,7 @@ String accountSummaryDescription(SyncAccount account) {
   final String serverText = needsInsecureHttpConsent(account.server)
       ? '${account.server}（明文 HTTP）'
       : account.server.toString();
-  final String emailText =
-      account.email != null && account.email!.isNotEmpty
+  final String emailText = account.email != null && account.email!.isNotEmpty
       ? '邮箱：${account.email}'
       : '未绑定邮箱';
   return '$serverText · $emailText';

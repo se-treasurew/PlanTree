@@ -23,6 +23,8 @@ internal object ReminderSchedule {
     private const val WORKSPACE = "workspace"
     private const val DELIVERED = "delivered"
     private const val TIME_ZONE = "zone"
+    private const val NOTIFICATIONS_ENABLED = "notifications_enabled"
+    private const val EXACT_ALARMS_ENABLED = "exact_alarms_enabled"
     private const val NOTIFICATION_ID = 1
     private const val LEDGER_GRACE_MILLIS = 7L * 24 * 60 * 60 * 1000
     private const val WAKE_ACTION = "com.plantree.app.WAKE_REMINDER_PLAN"
@@ -90,7 +92,7 @@ internal object ReminderSchedule {
         val manager = alarmManager(context)
         manager.cancel(alarm)
 
-        if (notificationsAllowed(context)) {
+        if (notificationsEnabled(context) && notificationsAllowed(context)) {
             ensureNotificationChannel(notifications)
             val pending = active.filter { it.id !in delivered }
             for (item in pending) {
@@ -110,7 +112,40 @@ internal object ReminderSchedule {
     fun permission(context: Context): Map<String, Boolean> = mapOf(
         "notifications_allowed" to notificationsAllowed(context),
         "exact_alarms_allowed" to exactAlarmsAllowed(context),
+        "notifications_enabled" to notificationsEnabled(context),
+        "exact_alarms_enabled" to exactAlarmsEnabled(context),
     )
+
+    @Synchronized
+    fun setPreferences(
+        context: Context,
+        notificationsEnabled: Boolean?,
+        exactAlarmsEnabled: Boolean?,
+    ): Map<String, Boolean> {
+        val preferences = preferences(context)
+        val editor = preferences.edit()
+        if (notificationsEnabled != null) {
+            editor.putBoolean(NOTIFICATIONS_ENABLED, notificationsEnabled)
+        }
+        if (exactAlarmsEnabled != null) {
+            editor.putBoolean(EXACT_ALARMS_ENABLED, exactAlarmsEnabled)
+        }
+        check(editor.commit())
+        if (notificationsEnabled == false) {
+            val notifications = notificationManager(context)
+            for (item in savedPlan(preferences)) {
+                notifications.cancel(item.id, NOTIFICATION_ID)
+            }
+        }
+        resume(context)
+        return permission(context)
+    }
+
+    fun notificationsEnabled(context: Context): Boolean =
+        preferences(context).getBoolean(NOTIFICATIONS_ENABLED, true)
+
+    fun exactAlarmsEnabled(context: Context): Boolean =
+        preferences(context).getBoolean(EXACT_ALARMS_ENABLED, true)
 
     fun notificationsAllowed(context: Context): Boolean {
         val manager = notificationManager(context)
@@ -130,7 +165,7 @@ internal object ReminderSchedule {
         requireNotNull(context.getSystemService(NotificationManager::class.java))
 
     private fun schedule(context: Context, manager: AlarmManager, wake: PendingIntent, timestamp: Long) {
-        if (exactAlarmsAllowed(context)) {
+        if (exactAlarmsEnabled(context) && exactAlarmsAllowed(context)) {
             try {
                 manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, timestamp, wake)
                 return
@@ -173,7 +208,7 @@ internal object ReminderSchedule {
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .build()
-        if (!notificationsAllowed(context)) return false
+        if (!notificationsEnabled(context) || !notificationsAllowed(context)) return false
         return try {
             manager.notify(item.id, NOTIFICATION_ID, notification)
             true

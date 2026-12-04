@@ -69,6 +69,8 @@ class AccountSessionManager implements AccountSyncController {
   bool _closed = false;
   bool _networkActive = true;
   bool _syncRequiresSignIn = false;
+  int _savedPasswordRevocation = 0;
+  AccountPasswordChange? _passwordChange;
   Future<void> _lifecycle = Future<void>.value();
 
   @override
@@ -76,6 +78,7 @@ class AccountSessionManager implements AccountSyncController {
     account: _profile.activeAccount,
     sync: _status,
     changing: _operation != null,
+    passwordChange: _passwordChange,
   );
 
   @override
@@ -115,9 +118,20 @@ class AccountSessionManager implements AccountSyncController {
         allowInsecureHttp: allowInsecureHttp,
       );
       final key = (canonical, trimmed.toLowerCase());
-      if (_invalidatedSavedPasswords.contains(key)) return null;
+      final int revocation = _savedPasswordRevocation;
+      if (_invalidatedSavedPasswords.contains(key) ||
+          await store.isSavedPasswordBlocked(canonical, trimmed) ||
+          revocation != _savedPasswordRevocation) {
+        return null;
+      }
       final String? saved = await store.readSavedPassword(canonical, trimmed);
-      return _invalidatedSavedPasswords.contains(key) ? null : saved;
+      if (saved == null ||
+          await store.isSavedPasswordBlocked(canonical, trimmed) ||
+          _invalidatedSavedPasswords.contains(key) ||
+          revocation != _savedPasswordRevocation) {
+        return null;
+      }
+      return saved;
     } on Object {
       return null;
     }
@@ -245,14 +259,10 @@ class AccountSessionManager implements AccountSyncController {
         code: code,
         newPassword: newPassword,
       );
-      await _writeSavedPasswordForIdentifiers(
-        client.serverUri,
-        <String?>[
-          email,
-          if (_profile.lastServer == client.serverUri) _profile.lastUsername,
-        ],
-        null,
-      );
+      await _writeSavedPasswordForIdentifiers(client.serverUri, <String?>[
+        email,
+        if (_profile.lastServer == client.serverUri) _profile.lastUsername,
+      ], null);
     } finally {
       client.dispose();
     }
@@ -352,6 +362,7 @@ class AccountSessionManager implements AccountSyncController {
     // The server has revoked this session even if local sign-out fails.
     client.dispose();
     _syncRequiresSignIn = true;
+    _passwordChange = AccountPasswordChange.requiresSignIn;
     const String signInMessage = '密码已修改，请使用新密码重新登录或切回离线。';
     _status = const SyncStatus(
       phase: SyncPhase.needsAttention,
@@ -374,7 +385,11 @@ class AccountSessionManager implements AccountSyncController {
 
     _profile = next;
     _online = null;
+    _syncRequiresSignIn = false;
     _status = const SyncStatus(phase: SyncPhase.offline);
+    _passwordChange = credentialsCleared
+        ? AccountPasswordChange.signedOut
+        : AccountPasswordChange.signedOutWithCredentialWarning;
     await online.database.close();
     if (!credentialsCleared) {
       throw const SyncRemoteException(
@@ -400,9 +415,13 @@ class AccountSessionManager implements AccountSyncController {
       account.username,
       account.email,
     ]);
+    _savedPasswordRevocation++;
     _invalidatedSavedPasswords.addAll(<(Uri, String)>{
       for (final String identifier in identifiers) (account.server, identifier),
     });
+    for (final String identifier in identifiers) {
+      await _blockRevokedPassword(account.server, identifier);
+    }
     bool cleared = true;
     try {
       await store.writeRefresh(account, null);
@@ -411,13 +430,21 @@ class AccountSessionManager implements AccountSyncController {
     }
     for (final String identifier in identifiers) {
       try {
-        await store.writeSavedPassword(account.server, identifier, null);
-        _invalidatedSavedPasswords.remove((account.server, identifier));
+        await _writeSavedPassword(account.server, identifier, null);
       } on Object {
         cleared = false;
+        await _blockRevokedPassword(account.server, identifier);
       }
     }
     return cleared;
+  }
+
+  Future<void> _blockRevokedPassword(Uri server, String identifier) async {
+    try {
+      await store.blockSavedPassword(server, identifier);
+    } on Object {
+      // The in-memory revocation still prevents autofill in this session.
+    }
   }
 
   @override
@@ -502,11 +529,11 @@ class AccountSessionManager implements AccountSyncController {
         );
       }
       await store.writeRefresh(account, token);
-      await _writeSavedPasswordForIdentifiers(
-        account.server,
-        <String?>[account.username, account.email, username],
-        rememberPassword ? password : null,
-      );
+      await _writeSavedPasswordForIdentifiers(account.server, <String?>[
+        account.username,
+        account.email,
+        username,
+      ], rememberPassword ? password : null);
       binding = account;
       token = null;
       final SyncProfile next = SyncProfile(
@@ -529,6 +556,7 @@ class AccountSessionManager implements AccountSyncController {
       _profile = next;
       _online = candidate;
       _syncRequiresSignIn = false;
+      _passwordChange = null;
       _attach(candidate, client);
       installed = true;
       if (replacing && oldWorkspace != null) {
@@ -555,9 +583,8 @@ class AccountSessionManager implements AccountSyncController {
     final SyncAccount? account = _profile.activeAccount;
     final AccountWorkspace? online = _online;
     if (account == null || online == null) return;
-    final String? token = _syncRequiresSignIn
-        ? null
-        : await store.readRefresh(account);
+    final bool revoked = _syncRequiresSignIn;
+    final String? token = revoked ? null : await store.readRefresh(account);
     await _stopSync();
     try {
       final SyncProfile next = SyncProfile(
@@ -576,9 +603,18 @@ class AccountSessionManager implements AccountSyncController {
       }
       _profile = next;
       _online = null;
+      _syncRequiresSignIn = false;
       _status = const SyncStatus(phase: SyncPhase.offline);
-      await store.writeRefresh(account, null);
-      if (token != null) unawaited(_revokeOfflineSession(account, token));
+      if (revoked) {
+        final bool credentialsCleared = await _clearRevokedCredentials(account);
+        _passwordChange = credentialsCleared
+            ? AccountPasswordChange.signedOut
+            : AccountPasswordChange.signedOutWithCredentialWarning;
+      } else {
+        _passwordChange = null;
+        await store.writeRefresh(account, null);
+        if (token != null) unawaited(_revokeOfflineSession(account, token));
+      }
     } finally {
       if (_online == null) {
         await online.database.close();
@@ -761,8 +797,21 @@ class AccountSessionManager implements AccountSyncController {
     String? password,
   ) async {
     for (final String identifier in _passwordIdentifiers(identifiers)) {
-      await store.writeSavedPassword(server, identifier, password);
+      await _writeSavedPassword(server, identifier, password);
+    }
+  }
+
+  Future<void> _writeSavedPassword(
+    Uri server,
+    String identifier,
+    String? password,
+  ) async {
+    await store.writeSavedPassword(server, identifier, password);
+    try {
+      await store.unblockSavedPassword(server, identifier);
       _invalidatedSavedPasswords.remove((server, identifier));
+    } on Object {
+      // Autofill stays disabled until the block can be removed safely.
     }
   }
 

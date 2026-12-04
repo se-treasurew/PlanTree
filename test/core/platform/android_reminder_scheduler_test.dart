@@ -110,31 +110,68 @@ void main() {
   });
 
   test(
-    'reports notification and exact alarm permissions independently',
+    'reports notification and exact alarm permissions independently and updates toggles',
     () async {
-      final List<String> methods = <String>[];
+      final List<MethodCall> calls = <MethodCall>[];
+      bool notificationsAllowed = false;
+      bool notificationsEnabled = true;
+      bool exactAlarmsAllowed = false;
+      bool exactAlarmsEnabled = true;
       messenger.setMockMethodCallHandler(channel, (MethodCall call) async {
-        methods.add(call.method);
-        if (call.method == 'exactAlarmSettings') return null;
+        calls.add(call);
+        switch (call.method) {
+          case 'exactAlarmSettings':
+          case 'notificationSettings':
+            return null;
+          case 'requestPermission':
+            notificationsAllowed = true;
+          case 'setPreferences':
+            final Map<Object?, Object?> args =
+                call.arguments as Map<Object?, Object?>;
+            if (args['notifications_enabled'] is bool) {
+              notificationsEnabled = args['notifications_enabled']! as bool;
+            }
+            if (args['exact_alarms_enabled'] is bool) {
+              exactAlarmsEnabled = args['exact_alarms_enabled']! as bool;
+            }
+        }
         return <String, bool>{
-          'notifications_allowed': call.method == 'requestPermission',
-          'exact_alarms_allowed': false,
+          'notifications_allowed': notificationsAllowed,
+          'exact_alarms_allowed': exactAlarmsAllowed,
+          'notifications_enabled': notificationsEnabled,
+          'exact_alarms_enabled': exactAlarmsEnabled,
         };
       });
       const AndroidReminderPermissions permissions = AndroidReminderPermissions(
         channel: channel,
       );
-      expect((await permissions.status()).notificationsAllowed, isFalse);
+      expect((await permissions.status()).notificationsActive, isFalse);
       final AndroidReminderPermissionState granted = await permissions
           .request();
-      expect(granted.notificationsAllowed, isTrue);
-      expect(granted.exactAlarmsAllowed, isFalse);
+      expect(granted.notificationsActive, isTrue);
+      expect(granted.exactAlarmsActive, isFalse);
       await permissions.openExactAlarmSettings();
-      expect(methods, <String>[
-        'permission',
-        'requestPermission',
-        'exactAlarmSettings',
-      ]);
+      exactAlarmsAllowed = true;
+      final AndroidReminderPermissionState exactDisabled = await permissions
+          .setPreferences(exactAlarmsEnabled: false);
+      expect(exactDisabled.exactAlarmsAllowed, isTrue);
+      expect(exactDisabled.exactAlarmsEnabled, isFalse);
+      expect(exactDisabled.exactAlarmsActive, isFalse);
+      final AndroidReminderPermissionState notificationsDisabled =
+          await permissions.setPreferences(notificationsEnabled: false);
+      expect(notificationsDisabled.notificationsAllowed, isTrue);
+      expect(notificationsDisabled.notificationsEnabled, isFalse);
+      expect(notificationsDisabled.notificationsActive, isFalse);
+      expect(
+        calls.map((MethodCall call) => call.method).toList(),
+        <String>[
+          'permission',
+          'requestPermission',
+          'exactAlarmSettings',
+          'setPreferences',
+          'setPreferences',
+        ],
+      );
     },
   );
 }

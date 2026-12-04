@@ -4,16 +4,24 @@ import '../services/sync_engine.dart';
 
 enum OfflineImportChoice { accountOnly, merge }
 
+enum AccountPasswordChange {
+  requiresSignIn,
+  signedOut,
+  signedOutWithCredentialWarning,
+}
+
 class AccountSyncState {
   const AccountSyncState({
     this.account,
     this.sync = const SyncStatus(phase: SyncPhase.offline),
     this.changing = false,
+    this.passwordChange,
   });
 
   final SyncAccount? account;
   final SyncStatus sync;
   final bool changing;
+  final AccountPasswordChange? passwordChange;
 }
 
 class SyncConflictItem {

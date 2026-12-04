@@ -111,10 +111,17 @@ class AndroidReminderPermissionState {
   const AndroidReminderPermissionState({
     required this.notificationsAllowed,
     required this.exactAlarmsAllowed,
+    this.notificationsEnabled = true,
+    this.exactAlarmsEnabled = true,
   });
 
   final bool notificationsAllowed;
   final bool exactAlarmsAllowed;
+  final bool notificationsEnabled;
+  final bool exactAlarmsEnabled;
+
+  bool get notificationsActive => notificationsAllowed && notificationsEnabled;
+  bool get exactAlarmsActive => exactAlarmsAllowed && exactAlarmsEnabled;
 }
 
 class AndroidReminderPermissions {
@@ -127,15 +134,31 @@ class AndroidReminderPermissions {
   Future<AndroidReminderPermissionState> request() =>
       _status('requestPermission');
 
+  Future<AndroidReminderPermissionState> setPreferences({
+    bool? notificationsEnabled,
+    bool? exactAlarmsEnabled,
+  }) => _status('setPreferences', <String, Object?>{
+    'notifications_enabled': notificationsEnabled,
+    'exact_alarms_enabled': exactAlarmsEnabled,
+  });
+
+  Future<void> openNotificationSettings() =>
+      channel.invokeMethod<void>('notificationSettings');
+
   Future<void> openExactAlarmSettings() =>
       channel.invokeMethod<void>('exactAlarmSettings');
 
-  Future<AndroidReminderPermissionState> _status(String method) async {
+  Future<AndroidReminderPermissionState> _status(
+    String method, [
+    Map<String, Object?>? arguments,
+  ]) async {
     final Map<String, Object?>? flags = await channel
-        .invokeMapMethod<String, Object?>(method);
+        .invokeMapMethod<String, Object?>(method, arguments);
     return AndroidReminderPermissionState(
       notificationsAllowed: flags?['notifications_allowed'] == true,
       exactAlarmsAllowed: flags?['exact_alarms_allowed'] == true,
+      notificationsEnabled: flags?['notifications_enabled'] != false,
+      exactAlarmsEnabled: flags?['exact_alarms_enabled'] != false,
     );
   }
 }

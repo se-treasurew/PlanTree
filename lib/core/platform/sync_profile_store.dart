@@ -202,6 +202,25 @@ class SyncProfileStore {
     return _vault.write(_savedPasswordKey(server, trimmed), password);
   }
 
+  /// Only the hash appears in the marker path. The credential remains in the
+  /// secure vault while a failed removal is pending.
+  Future<bool> isSavedPasswordBlocked(Uri server, String identifier) =>
+      _blockedPasswordMarker(server, identifier).exists();
+
+  Future<void> blockSavedPassword(Uri server, String identifier) async {
+    await _blockedPasswordMarker(server, identifier).create(recursive: true);
+  }
+
+  Future<void> unblockSavedPassword(Uri server, String identifier) async {
+    final File marker = _blockedPasswordMarker(server, identifier);
+    if (await marker.exists()) await marker.delete();
+  }
+
+  File _blockedPasswordMarker(Uri server, String identifier) => File(
+    '${_file.path}.blocked-passwords${Platform.pathSeparator}'
+    '${_passwordDigest(server, identifier.trim())}',
+  );
+
   String _credentialKey(SyncAccount account) =>
       'plantree.${environment.profile}.sync.${_digest(account)}';
 

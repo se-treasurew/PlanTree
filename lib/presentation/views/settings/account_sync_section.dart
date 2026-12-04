@@ -31,7 +31,6 @@ class _AccountSyncSectionState extends ConsumerState<AccountSyncSection> {
   bool _running = false;
   String? _error;
   String? _notice;
-
   Future<void> _run(Future<void> Function() action) async {
     if (_running) return;
     setState(() {
@@ -76,18 +75,12 @@ class _AccountSyncSectionState extends ConsumerState<AccountSyncSection> {
   }
 
   Future<void> _changePassword(AccountSyncController controller) async {
-    final bool? ok = await showDialog<bool>(
+    setState(() => _error = _notice = null);
+    await showDialog<void>(
       context: context,
       builder: (_) => AccountChangePasswordDialog(controller: controller),
     );
-    if (ok == true && mounted) {
-      setState(() {
-        _error = null;
-        _notice = '密码已修改，所有设备均已退出登录，请使用新密码重新登录。';
-      });
-    }
   }
-
   Future<void> _bindEmail(AccountSyncController controller) async {
     final bool? ok = await showDialog<bool>(
       context: context,
@@ -134,6 +127,14 @@ class _AccountSyncSectionState extends ConsumerState<AccountSyncSection> {
     final SyncAccount? account = state.account;
     final bool online = account != null;
     final bool busy = state.changing || _running;
+    final AccountPasswordChange? passwordChange = state.passwordChange;
+    final bool needsSignIn =
+        passwordChange == AccountPasswordChange.requiresSignIn;
+    final String? notice = accountPasswordChangeText(passwordChange) ?? _notice;
+    final bool warning =
+        _error != null ||
+        (passwordChange != null &&
+            passwordChange != AccountPasswordChange.signedOut);
     final int conflictCount = online
         ? ref.watch(accountSyncConflictsProvider).value?.length ?? 0
         : 0;
@@ -177,7 +178,7 @@ class _AccountSyncSectionState extends ConsumerState<AccountSyncSection> {
                 AccountSyncButton(
                   key: const ValueKey<String>('account_sync_change_password'),
                   label: '修改密码',
-                  onTap: busy
+                  onTap: busy || needsSignIn
                       ? null
                       : () => unawaited(_changePassword(controller)),
                 ),
@@ -188,17 +189,17 @@ class _AccountSyncSectionState extends ConsumerState<AccountSyncSection> {
               ],
             ],
           ),
-          footer: busy || _error != null || _notice != null
+          footer: busy || _error != null || notice != null
               ? Semantics(
                   liveRegion: true,
                   child: Text(
-                    _error ?? _notice ?? '正在处理账号操作…',
+                    _error ?? notice ?? '正在处理账号操作…',
                     style: textTheme.bodySmall?.copyWith(
-                      color: _error != null
+                      color: warning
                           ? tokens.semanticOverdue
-                          : (_notice != null
-                                ? tokens.semanticDone
-                                : tokens.textSecondary),
+                          : notice != null
+                          ? tokens.semanticDone
+                          : tokens.textSecondary,
                     ),
                   ),
                 )

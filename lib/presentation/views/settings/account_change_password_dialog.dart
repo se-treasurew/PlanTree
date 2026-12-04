@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../domain/repositories/account_sync_controller.dart';
+import '../../../domain/repositories/sync_backend.dart';
 import '../../widgets/password_text_field.dart';
 import 'account_sync_button.dart';
 import 'account_sync_dialog_frame.dart';
@@ -28,6 +29,7 @@ class _AccountChangePasswordDialogState
   final TextEditingController _confirm = TextEditingController();
   final GlobalKey<FormState> _form = GlobalKey<FormState>();
   bool _submitting = false;
+  bool _passwordChanged = false;
   String? _error;
 
   @override
@@ -39,7 +41,11 @@ class _AccountChangePasswordDialogState
   }
 
   Future<void> _submit() async {
-    if (_submitting || !(_form.currentState?.validate() ?? false)) return;
+    if (_submitting ||
+        _passwordChanged ||
+        !(_form.currentState?.validate() ?? false)) {
+      return;
+    }
     setState(() {
       _submitting = true;
       _error = null;
@@ -49,9 +55,20 @@ class _AccountChangePasswordDialogState
         currentPassword: _current.text,
         newPassword: _next.text,
       );
-      if (mounted) Navigator.of(context).pop(true);
+      if (mounted) Navigator.of(context).pop();
     } catch (error) {
-      if (mounted) setState(() => _error = accountSyncErrorText(error));
+      if (mounted) {
+        setState(() {
+          _passwordChanged =
+              error is SyncRemoteException && error.code == 'password_changed';
+          _error = _passwordChanged
+              ? accountPasswordChangeText(
+                      widget.controller.state.passwordChange,
+                    ) ??
+                    accountSyncErrorText(error)
+              : accountSyncErrorText(error);
+        });
+      }
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -61,20 +78,21 @@ class _AccountChangePasswordDialogState
   Widget build(BuildContext context) {
     final AppTokens tokens = context.tokens;
     final TextTheme textTheme = Theme.of(context).textTheme;
+    final bool editable = !_submitting && !_passwordChanged;
     return Form(
       key: _form,
       child: AccountSyncDialogFrame(
         title: '修改密码',
         actions: <Widget>[
           AccountSyncButton(
-            label: '取消',
+            label: _passwordChanged ? '关闭' : '取消',
             onTap: _submitting ? null : () => Navigator.of(context).pop(),
           ),
           AccountSyncButton(
             key: const ValueKey<String>('change_pw_submit'),
             label: _submitting ? '提交中…' : '确认修改',
             isPrimary: true,
-            onTap: _submitting ? null : () => unawaited(_submit()),
+            onTap: editable ? () => unawaited(_submit()) : null,
           ),
         ],
         children: <Widget>[
@@ -93,7 +111,7 @@ class _AccountChangePasswordDialogState
             fieldKey: const ValueKey<String>('change_pw_current'),
             toggleKey: const ValueKey<String>('change_pw_current_toggle'),
             controller: _current,
-            enabled: !_submitting,
+            enabled: editable,
             labelText: '当前密码',
             textInputAction: TextInputAction.next,
             validator: (String? v) =>
@@ -103,7 +121,7 @@ class _AccountChangePasswordDialogState
             fieldKey: const ValueKey<String>('change_pw_next'),
             toggleKey: const ValueKey<String>('change_pw_next_toggle'),
             controller: _next,
-            enabled: !_submitting,
+            enabled: editable,
             labelText: '新密码',
             helperText: '至少 8 位，包含字母、数字、符号中的至少两种',
             textInputAction: TextInputAction.next,
@@ -120,7 +138,7 @@ class _AccountChangePasswordDialogState
             fieldKey: const ValueKey<String>('change_pw_confirm'),
             toggleKey: const ValueKey<String>('change_pw_confirm_toggle'),
             controller: _confirm,
-            enabled: !_submitting,
+            enabled: editable,
             labelText: '确认新密码',
             validator: (String? v) => v != _next.text ? '两次输入的新密码不一致。' : null,
             onFieldSubmitted: (_) => unawaited(_submit()),

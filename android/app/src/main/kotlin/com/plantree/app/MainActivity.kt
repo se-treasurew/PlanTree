@@ -35,9 +35,24 @@ class MainActivity : FlutterActivity() {
                         }
                         "permission" -> result.success(ReminderSchedule.permission(this))
                         "requestPermission" -> requestReminderPermission(result)
+                        "setPreferences" -> {
+                            val notificationsEnabled = call.argument<Boolean>("notifications_enabled")
+                            val exactAlarmsEnabled = call.argument<Boolean>("exact_alarms_enabled")
+                            result.success(
+                                ReminderSchedule.setPreferences(
+                                    this,
+                                    notificationsEnabled,
+                                    exactAlarmsEnabled,
+                                )
+                            )
+                        }
+                        "notificationSettings" -> {
+                            startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+                            result.success(null)
+                        }
                         "exactAlarmSettings" -> {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                                !ReminderSchedule.exactAlarmsAllowed(this)) {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                                 startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
                                     Uri.fromParts("package", packageName, null)))
                             }

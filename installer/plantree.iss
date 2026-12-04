@@ -3,7 +3,7 @@
 ; Or directly: ISCC.exe /DMyAppVersion=2.0.0 installer\plantree.iss
 
 #ifndef MyAppVersion
-  #define MyAppVersion "2.0.4"
+  #define MyAppVersion "2.0.5"
 #endif
 
 #ifndef ReleaseDir

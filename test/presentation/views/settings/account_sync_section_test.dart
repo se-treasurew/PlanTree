@@ -442,27 +442,58 @@ void main() {
       expect(find.text('在线模式 · new_planner'), findsOneWidget);
 
       // Change password signs out this device and shows re-login guidance.
-      await tester.tap(
-        find.byKey(const ValueKey<String>('account_sync_change_password')),
-      );
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const ValueKey<String>('change_pw_current')),
-        'Plan2026',
-      );
-      await tester.enterText(
-        find.byKey(const ValueKey<String>('change_pw_next')),
-        'NextPass99',
-      );
-      await tester.enterText(
-        find.byKey(const ValueKey<String>('change_pw_confirm')),
-        'NextPass99',
-      );
-      await tester.tap(find.byKey(const ValueKey<String>('change_pw_submit')));
-      await tester.pumpAndSettle();
+      await _submitPasswordChange(tester);
       expect(controller.passwordChanges, 1);
       expect(find.text('离线模式'), findsOneWidget);
       expect(find.textContaining('密码已修改，所有设备均已退出登录'), findsOneWidget);
+    },
+  );
+
+  testWidgets('shows explicit recovery after remote password change', (
+    tester,
+  ) async {
+    final _Controller controller = _Controller()
+      ..setOnline()
+      ..passwordChangeResult = AccountPasswordChange.requiresSignIn;
+    addTearDown(controller.dispose);
+    await _open(tester, controller);
+    await _submitPasswordChange(tester);
+
+    const String guidance = '密码已修改，请使用新密码重新登录或切回离线。';
+    expect(find.text(guidance), findsAtLeastNWidgets(1));
+    expect(find.text('同步操作未完成，请稍后重试。'), findsNothing);
+    expect(find.text('internal credential error'), findsNothing);
+    final Finder submit = find.byKey(
+      const ValueKey<String>('change_pw_submit'),
+    );
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(controller.passwordChanges, 1);
+
+    await tester.tap(find.text('关闭'));
+    await tester.pumpAndSettle();
+    expect(find.text(guidance), findsOneWidget);
+    expect(find.text('重新登录'), findsOneWidget);
+    expect(find.text('切回离线'), findsOneWidget);
+  });
+
+  testWidgets(
+    'shows credential warning after the settings workspace is rebuilt',
+    (tester) async {
+      final _Controller controller = _Controller()
+        ..setOnline()
+        ..passwordChangeResult =
+            AccountPasswordChange.signedOutWithCredentialWarning;
+      addTearDown(controller.dispose);
+      await _open(tester, controller);
+      await _submitPasswordChange(tester);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _open(tester, controller);
+      expect(find.text('离线模式'), findsOneWidget);
+      expect(find.text('连接服务器'), findsOneWidget);
+      expect(find.textContaining('部分已保存凭据暂时无法清除'), findsOneWidget);
+      expect(find.text('修改密码'), findsNothing);
     },
   );
 
@@ -544,6 +575,27 @@ Future<void> _enterCredentialsAndSubmit(
   await tester.pumpAndSettle();
 }
 
+Future<void> _submitPasswordChange(WidgetTester tester) async {
+  await tester.tap(
+    find.byKey(const ValueKey<String>('account_sync_change_password')),
+  );
+  await tester.pumpAndSettle();
+  await tester.enterText(
+    find.byKey(const ValueKey<String>('change_pw_current')),
+    'Plan2026',
+  );
+  await tester.enterText(
+    find.byKey(const ValueKey<String>('change_pw_next')),
+    'NextPass99',
+  );
+  await tester.enterText(
+    find.byKey(const ValueKey<String>('change_pw_confirm')),
+    'NextPass99',
+  );
+  await tester.tap(find.byKey(const ValueKey<String>('change_pw_submit')));
+  await tester.pumpAndSettle();
+}
+
 Future<void> _open(
   WidgetTester tester,
   _Controller controller, {
@@ -594,6 +646,7 @@ class _Controller implements AccountSyncController {
   int checks = 0;
   int disconnections = 0;
   int passwordChanges = 0;
+  AccountPasswordChange passwordChangeResult = AccountPasswordChange.signedOut;
   String? restored;
   Object? offlineCountError;
   Object? connectError;
@@ -687,8 +740,23 @@ class _Controller implements AccountSyncController {
     required String newPassword,
   }) async {
     passwordChanges++;
-    state = const AccountSyncState();
+    state = passwordChangeResult == AccountPasswordChange.requiresSignIn
+        ? AccountSyncState(
+            account: state.account,
+            sync: const SyncStatus(
+              phase: SyncPhase.needsAttention,
+              error: 'internal credential error',
+            ),
+            passwordChange: passwordChangeResult,
+          )
+        : AccountSyncState(passwordChange: passwordChangeResult);
     _changes.add(state);
+    if (passwordChangeResult != AccountPasswordChange.signedOut) {
+      throw const SyncRemoteException(
+        'password_changed',
+        'internal credential error',
+      );
+    }
   }
 
   @override

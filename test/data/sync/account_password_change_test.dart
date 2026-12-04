@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -29,6 +30,8 @@ void main() {
   late AccountWorkspace offline;
   late AccountWorkspace current;
   late Uri server;
+  late File metadata;
+  late _Vault vault;
   late bool failWorkspace;
   late String serverPassword;
 
@@ -45,6 +48,25 @@ void main() {
     currentPassword: oldPassword,
     newPassword: newPassword,
   );
+
+  Future<void> initializeManager() async {
+    final AccountSessionManager instance = AccountSessionManager(
+      environment: environment,
+      store: store,
+      offline: offline,
+      openDatabase: (_) => AppDatabase(NativeDatabase.memory()),
+      onWorkspace: (AccountWorkspace next) async {
+        if (failWorkspace && identical(next, offline)) {
+          throw StateError('injected workspace publication failure');
+        }
+        current = next;
+      },
+    );
+    addTearDown(instance.close);
+    manager = instance;
+    current = await instance.initialize();
+    await instance.setNetworkActive(false);
+  }
 
   setUp(() async {
     final Directory temp = await Directory.systemTemp.createTemp('pt_pw_test_');
@@ -99,26 +121,11 @@ void main() {
       LocalSettingsRepository(database),
     );
     failWorkspace = false;
-    store = _FaultyProfileStore(
-      File('${temp.path}${Platform.pathSeparator}profile.json'),
-      environment,
-    );
-    manager = AccountSessionManager(
-      environment: environment,
-      store: store,
-      offline: offline,
-      openDatabase: (_) => AppDatabase(NativeDatabase.memory()),
-      onWorkspace: (AccountWorkspace next) async {
-        if (failWorkspace && identical(next, offline)) {
-          throw StateError('injected workspace publication failure');
-        }
-        current = next;
-      },
-    );
-    addTearDown(manager.close);
-    current = await manager.initialize();
+    metadata = File('${temp.path}${Platform.pathSeparator}profile.json');
+    vault = _Vault();
+    store = _FaultyProfileStore(metadata, environment, vault);
     // The fake server handles authentication only. Resume is tested below.
-    await manager.setNetworkActive(false);
+    await initializeManager();
     await signIn(oldPassword);
     await current.tasks.createTask(
       const CreateTaskInput(
@@ -154,6 +161,10 @@ void main() {
         expect(await current.tasks.getAllLive(), hasLength(1));
         expect(manager.state.account?.userId, account.userId);
         expect(manager.state.sync.phase, SyncPhase.needsAttention);
+        expect(
+          manager.state.passwordChange,
+          AccountPasswordChange.requiresSignIn,
+        );
         expect(manager.savedRememberPassword, isFalse);
         expect(
           (await store.loadOrCreate()).activeAccount?.userId,
@@ -178,6 +189,7 @@ void main() {
 
         await signIn(newPassword);
         expect(current, same(online));
+        expect(manager.state.passwordChange, isNull);
         expect(await current.tasks.getAllLive(), hasLength(1));
         expect(await store.readRefresh(account), 'refresh-token');
         expect(
@@ -193,13 +205,17 @@ void main() {
     () async {
       final SyncAccount account = manager.state.account!;
       store.failRefreshDelete = true;
-      store.failPasswordDeleteFor = username;
+      store.failPasswordDeletes.add(username);
 
       await expectLater(changePassword(), throwsA(isA<SyncRemoteException>()));
       expect(serverPassword, newPassword);
       expect(current, same(offline));
       expect(manager.state.account, isNull);
       expect(manager.state.sync.phase, SyncPhase.offline);
+      expect(
+        manager.state.passwordChange,
+        AccountPasswordChange.signedOutWithCredentialWarning,
+      );
       expect((await store.loadOrCreate()).activeAccount, isNull);
       expect(await store.readRefresh(account), 'refresh-token');
       expect(await store.readSavedPassword(server, email), isNull);
@@ -213,15 +229,83 @@ void main() {
       expect(store.refreshReads, readsBeforeResume);
     },
   );
+
+  test(
+    'a late password lookup cannot return a password deleted by a change',
+    () async {
+      final pause = (started: Completer<void>(), release: Completer<void>());
+      addTearDown(() {
+        if (!pause.release.isCompleted) pause.release.complete();
+      });
+      store.passwordReadPause = pause;
+      final Future<String?> lookup = manager.loadSavedPassword(
+        server: server,
+        identifier: username,
+      );
+      await pause.started.future;
+
+      await changePassword();
+      expect(manager.state.passwordChange, AccountPasswordChange.signedOut);
+      expect(await store.isSavedPasswordBlocked(server, username), isFalse);
+      pause.release.complete();
+      expect(await lookup, isNull);
+    },
+  );
+
+  test('failed deletions block both aliases across a new manager', () async {
+    await store.writeSavedPassword(server, 'other', 'OtherPass000!');
+    store.failPasswordDeletes.addAll(<String>[username, email]);
+    failWorkspace = true;
+    await expectLater(changePassword(), throwsA(isA<SyncRemoteException>()));
+    expect(manager.state.passwordChange, AccountPasswordChange.requiresSignIn);
+
+    // An explicit return to the offline workspace clears the live-session
+    // guard independently of the saved-password blocks.
+    failWorkspace = false;
+    await manager.disconnect();
+    expect(manager.state.account, isNull);
+    expect(
+      manager.state.passwordChange,
+      AccountPasswordChange.signedOutWithCredentialWarning,
+    );
+    expect(await store.readSavedPassword(server, username), oldPassword);
+    expect(await store.readSavedPassword(server, email), oldPassword);
+    await manager.close();
+
+    store = _FaultyProfileStore(metadata, environment, vault);
+    await initializeManager();
+    expect(current, same(offline));
+    for (final String alias in <String>[' PLANNER ', 'PLANNER@EXAMPLE.COM']) {
+      expect(await store.isSavedPasswordBlocked(server, alias), isTrue);
+      expect(
+        await manager.loadSavedPassword(server: server, identifier: alias),
+        isNull,
+      );
+    }
+    expect(
+      await manager.loadSavedPassword(server: server, identifier: 'other'),
+      'OtherPass000!',
+    );
+
+    await signIn(newPassword);
+    for (final String alias in <String>[username, email]) {
+      expect(await store.isSavedPasswordBlocked(server, alias), isFalse);
+      expect(
+        await manager.loadSavedPassword(server: server, identifier: alias),
+        newPassword,
+      );
+    }
+  });
 }
 
 class _FaultyProfileStore extends SyncProfileStore {
-  _FaultyProfileStore(File metadata, AppEnvironment environment)
-    : super(metadata: metadata, environment: environment, vault: _Vault());
+  _FaultyProfileStore(File metadata, AppEnvironment environment, _Vault vault)
+    : super(metadata: metadata, environment: environment, vault: vault);
 
   bool failOfflineSave = false;
   bool failRefreshDelete = false;
-  String? failPasswordDeleteFor;
+  final Set<String> failPasswordDeletes = <String>{};
+  ({Completer<void> started, Completer<void> release})? passwordReadPause;
   int refreshReads = 0;
 
   @override
@@ -252,10 +336,22 @@ class _FaultyProfileStore extends SyncProfileStore {
     String identifier,
     String? password,
   ) async {
-    if (password == null && identifier == failPasswordDeleteFor) {
+    if (password == null && failPasswordDeletes.contains(identifier)) {
       throw StateError('injected password deletion failure');
     }
     await super.writeSavedPassword(server, identifier, password);
+  }
+
+  @override
+  Future<String?> readSavedPassword(Uri server, String identifier) async {
+    final String? password = await super.readSavedPassword(server, identifier);
+    final pause = passwordReadPause;
+    if (pause != null) {
+      passwordReadPause = null;
+      pause.started.complete();
+      await pause.release.future;
+    }
+    return password;
   }
 }
 
