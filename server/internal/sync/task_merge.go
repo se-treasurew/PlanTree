@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"maps"
 	"math"
+	"slices"
 	"strings"
 )
 
@@ -18,11 +19,12 @@ const (
 	FieldStatus   = "status"
 	FieldSort     = "sort_order"
 	FieldDeleted  = "deleted_at"
+	FieldColor    = "color_key"
 )
 
 var taskGroups = []string{
 	FieldTitle, FieldNote, FieldParent, FieldPeriod,
-	FieldSchedule, FieldStatus, FieldSort, FieldDeleted,
+	FieldSchedule, FieldStatus, FieldSort, FieldDeleted, FieldColor,
 }
 
 func MergeTask(existing *TaskState, mutation TaskMutation, deviceID string) (TaskResult, bool, error) {
@@ -39,7 +41,8 @@ func MergeTask(existing *TaskState, mutation TaskMutation, deviceID string) (Tas
 		return TaskResult{}, false, err
 	}
 	if existing == nil {
-		if mutation.BaseVersion != 0 || len(groups) != len(taskGroups) {
+		legacyCreation := len(groups) == len(taskGroups)-1 && !slices.Contains(groups, FieldColor)
+		if mutation.BaseVersion != 0 || (len(groups) != len(taskGroups) && !legacyCreation) {
 			return TaskResult{}, false, invalid("task creation requires base version zero and a complete snapshot")
 		}
 		result := TaskState{
@@ -70,6 +73,10 @@ func MergeTask(existing *TaskState, mutation TaskMutation, deviceID string) (Tas
 	nextClock := Clock{existing.ServerVersion + 1, incoming.UpdatedAt, deviceID}
 	changed := false
 	for _, group := range groups {
+		if group == FieldColor && len(mutation.Fields) == 0 && incoming.ColorKey == nil {
+			// A legacy base-version-zero retry never carried a color edit.
+			continue
+		}
 		if group == FieldSort && incoming.PeriodKey != result.PeriodKey {
 			// The sender reordered the task among a different set of neighbors.
 			continue
@@ -79,6 +86,10 @@ func MergeTask(existing *TaskState, mutation TaskMutation, deviceID string) (Tas
 			continue
 		}
 		previous := storedClock(existing.Clocks, group, existing.ServerVersion, existing.UpdatedAt, existing.LastModifiedBy)
+		if _, recorded := existing.Clocks[group]; group == FieldColor && !recorded {
+			// Existing tasks from the previous schema have never edited this field.
+			previous = Clock{}
+		}
 		concurrent := previous.Version > mutation.BaseVersion
 		if group == FieldPeriod && !concurrent && existing.DeletedAt == nil &&
 			incoming.DeferCount > existing.DeferCount && incoming.PeriodKey <= existing.PeriodKey {
@@ -168,6 +179,8 @@ func sameTaskGroup(left, right Task, group string) bool {
 		return left.SortOrder == right.SortOrder
 	case FieldDeleted:
 		return sameValue(left.DeletedAt, right.DeletedAt)
+	case FieldColor:
+		return sameValue(left.ColorKey, right.ColorKey)
 	}
 	panic("validated task field is not implemented")
 }
@@ -194,6 +207,8 @@ func applyTaskGroup(task *Task, incoming Task, group string) {
 		task.SortOrder = incoming.SortOrder
 	case FieldDeleted:
 		task.DeletedAt = incoming.DeletedAt
+	case FieldColor:
+		task.ColorKey = incoming.ColorKey
 	}
 }
 

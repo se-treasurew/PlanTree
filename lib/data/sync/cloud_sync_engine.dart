@@ -3,6 +3,7 @@ import 'dart:async';
 import '../../domain/repositories/sync_backend.dart';
 import '../../domain/services/sync_engine.dart';
 import 'sync_pull_runner.dart';
+import 'sync_record.dart';
 
 /// Coordinates one active account. Push receipts only acknowledge their batch.
 /// Pull commits are the sole source of cursor advancement.
@@ -13,6 +14,7 @@ class CloudSyncEngine implements SyncEngine {
     required this._deviceId,
     this._pollInterval = const Duration(seconds: 60),
     this._debounce = const Duration(seconds: 2),
+    this.onTaskColorSupport,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
@@ -22,7 +24,12 @@ class CloudSyncEngine implements SyncEngine {
     local: _local,
     remote: _remote,
     isCancelled: () => _closed,
+    onTaskColorSupport: (bool supported) {
+      _taskColorsSupported = supported;
+      onTaskColorSupport?.call(supported);
+    },
   );
+  final void Function(bool)? onTaskColorSupport;
   final String _deviceId;
   final Duration _pollInterval;
   final Duration _debounce;
@@ -39,6 +46,7 @@ class CloudSyncEngine implements SyncEngine {
   bool _started = false;
   bool _closed = false;
   bool _rerun = false;
+  bool _taskColorsSupported = false;
   int _reconnectSeconds = 2;
 
   @override
@@ -111,7 +119,11 @@ class CloudSyncEngine implements SyncEngine {
       _report(SyncPhase.syncing, pending);
       String? epoch = await _pullRunner.pull();
       for (int round = 0; round < 16 && !_closed && epoch != null; round++) {
-        final SyncJson? request = await _local.preparePush(epoch, _deviceId);
+        final SyncJson? request = await _local.preparePush(
+          epoch,
+          _deviceId,
+          taskColorsSupported: _taskColorsSupported,
+        );
         if (_closed || request == null) break;
         try {
           final SyncJson response = await _remote.push(request);
@@ -124,6 +136,15 @@ class CloudSyncEngine implements SyncEngine {
             continue;
           }
           if (!_isRejectedBatch(error)) rethrow;
+          if (error.code == 'invalid_sync' && pushRequiresTaskColors(request)) {
+            // A proxy or restore can replace the peer after a successful Pull.
+            // Recheck before the normal rejection path can remove the draft.
+            await _pullRunner.pull();
+            if (_closed) return;
+            if (!_taskColorsSupported) {
+              throw const SyncRemoteException(taskColorsUpgradeRequiredCode);
+            }
+          }
           await _local.rejectPush(request, error.toString());
           rejected = true;
         }
@@ -141,10 +162,14 @@ class CloudSyncEngine implements SyncEngine {
       );
       if (pending > 0) _schedule(_debounce);
     } on SyncRemoteException catch (error) {
+      final bool upgradeRequired = error.code == taskColorsUpgradeRequiredCode;
       _report(
-        error.status == 401 ? SyncPhase.needsAttention : SyncPhase.offline,
+        upgradeRequired || error.status == 401
+            ? SyncPhase.needsAttention
+            : SyncPhase.offline,
         pending,
         error: error.toString(),
+        taskColorsUpgradeRequired: upgradeRequired,
       );
     } on Object catch (error) {
       _report(SyncPhase.needsAttention, pending, error: error.toString());
@@ -156,13 +181,19 @@ class CloudSyncEngine implements SyncEngine {
       error.code == 'batch_id_reused' ||
       error.status == 413;
 
-  void _report(SyncPhase phase, int pending, {String? error}) {
+  void _report(
+    SyncPhase phase,
+    int pending, {
+    String? error,
+    bool taskColorsUpgradeRequired = false,
+  }) {
     if (_closed) return;
     _current = SyncStatus(
       phase: phase,
       pending: pending,
       error: error,
       lastSyncedAt: _lastSync,
+      taskColorsUpgradeRequired: taskColorsUpgradeRequired,
     );
     _status.add(_current);
   }

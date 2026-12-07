@@ -5,6 +5,7 @@ import 'package:plantree/data/local/app_database.dart';
 import 'package:plantree/data/repositories/local_task_repository.dart';
 import 'package:plantree/domain/models/domain_exception.dart';
 import 'package:plantree/domain/models/granularity.dart';
+import 'package:plantree/domain/models/task_color.dart';
 import 'package:plantree/domain/models/task_item.dart';
 import 'package:plantree/domain/models/task_status.dart';
 import 'package:plantree/domain/repositories/task_repository.dart';
@@ -376,6 +377,7 @@ void main() {
       final TaskItem d1 = await repo.createTask(
         CreateTaskInput(
           title: '任务 A',
+          color: TaskColor.blue,
           parentId: week.id,
           granularity: Granularity.day,
           periodKey: '2026-11-29',
@@ -423,6 +425,7 @@ void main() {
       expect(deferred.originalPeriodKey, '2026-11-29');
       expect(deferred.deferCount, 1);
       expect(deferred.parentId, week.id);
+      expect(deferred.color, TaskColor.blue);
 
       // Copy deferred task to 2026-12-02 -> resets deferCount & originalPeriodKey
       final TaskItem copy = await repo.copyTaskToPeriod(
@@ -437,6 +440,7 @@ void main() {
       expect(copy.startMinute, 540);
       expect(copy.endMinute, 570);
       expect(copy.remindOffsetMinutes, 10);
+      expect(copy.color, TaskColor.blue);
 
       // Catch-up complete d2 (still on 2026-11-29)
       final TaskItem done = await repo.setTaskStatus(
@@ -462,6 +466,7 @@ void main() {
       final TaskItem day = await repo.createTask(
         CreateTaskInput(
           title: '子日任务',
+          color: TaskColor.orange,
           parentId: year.id,
           granularity: Granularity.day,
           periodKey: '2026-11-30',
@@ -526,6 +531,8 @@ void main() {
       final TaskItem restoredDay = (await freshRepo.getById(day.id))!;
       expect(restoredDay.parentId, year.id);
       expect(restoredDay.notifiedAtUtcMs, isNull);
+      expect(restoredDay.color, TaskColor.orange);
+      expect((await freshRepo.getById(year.id))?.color, isNull);
 
       // Non-empty DB rejects second restore
       await expectLater(
@@ -667,5 +674,63 @@ void main() {
       final List<TaskItem> remaining = await emptyRepo.getAllLive();
       expect(remaining, isEmpty);
     });
+  });
+
+  test('checks color keys and leaves other fields intact on edit', () async {
+    final TaskItem task = await repo.createTask(
+      const CreateTaskInput(
+        title: '标记任务',
+        color: TaskColor.red,
+        granularity: Granularity.day,
+        periodKey: '2026-11-30',
+        startMinute: 540,
+        endMinute: 600,
+        remindOffsetMinutes: 15,
+      ),
+    );
+    await expectLater(
+      db.customStatement('UPDATE tasks SET color_key = ?', <Object>['pink']),
+      throwsA(isA<SqliteException>()),
+    );
+    await expectLater(
+      repo.updateTask(UpdateTaskInput(taskId: task.id, color: 'pink')),
+      throwsA(isA<DomainValidationException>()),
+    );
+    await repo.updateTask(UpdateTaskInput(taskId: task.id, title: '保留色标'));
+    expect((await repo.getById(task.id))?.color, TaskColor.red);
+    final TaskItem cleared = await repo.updateTask(
+      UpdateTaskInput(taskId: task.id, color: null),
+    );
+    expect(cleared.color, isNull);
+    expect(cleared.startMinute, task.startMinute);
+    expect(cleared.endMinute, task.endMinute);
+    expect(cleared.remindOffsetMinutes, task.remindOffsetMinutes);
+  });
+
+  test('rejects invalid backup color before writing any rows', () async {
+    final TaskItem colored = await repo.createTask(
+      const CreateTaskInput(
+        title: '标记任务',
+        color: TaskColor.yellow,
+        granularity: Granularity.day,
+        periodKey: '2026-11-30',
+      ),
+    );
+    final Map<String, dynamic> payload = await repo.exportBackupPayload();
+    final List<dynamic> entries = payload['tasks'] as List<dynamic>;
+    final Map<String, dynamic> row = entries.single as Map<String, dynamic>;
+    expect(row['color_key'], colored.color?.key);
+
+    final AppDatabase freshDb = AppDatabase(NativeDatabase.memory());
+    addTearDown(freshDb.close);
+    final LocalTaskRepository freshRepo = LocalTaskRepository(freshDb);
+    for (final Object invalid in <Object>['pink', 1]) {
+      row['color_key'] = invalid;
+      await expectLater(
+        freshRepo.restoreFromBackupPayload(payload),
+        throwsA(isA<BackupValidationException>()),
+      );
+      expect(await freshRepo.getAllLive(), isEmpty);
+    }
   });
 }

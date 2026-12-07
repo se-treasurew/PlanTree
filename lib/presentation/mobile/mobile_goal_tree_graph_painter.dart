@@ -136,6 +136,18 @@ class _TreeScenePainter extends CustomPainter {
       );
       canvas.drawRRect(strip, stripe);
 
+      final color = task.color;
+      if (color != null) {
+        final double side = (tokens.space2 / scale).clamp(tokens.space2, tokens.space4);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(rect.right - side - tokens.space1, rect.top + tokens.space1, side, side),
+            Radius.circular(tokens.radiusSm),
+          ),
+          fill..color = tokens.taskColor(color).withValues(alpha: alpha),
+        );
+      }
+
       final bool drawLabel =
           showSemanticTier ||
           node.depth == 0 ||

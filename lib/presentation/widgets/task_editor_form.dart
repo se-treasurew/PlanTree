@@ -3,16 +3,18 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../domain/models/granularity.dart';
 import '../../domain/models/parent_candidate.dart';
+import '../../domain/models/task_color.dart';
 import '../../domain/models/task_item.dart';
 import '../../domain/services/task_relation_service.dart';
 import 'period_picker_dialog.dart';
 import 'reparent_task_dialog.dart';
+import 'task_editor_color_field.dart';
 import 'task_editor_fields.dart';
 import 'task_editor_layout.dart';
 import 'task_editor_period_field.dart';
+import 'task_editor_text_fields.dart';
 import 'task_schedule_fields.dart';
 
-/// Shared task fields and validation for both editor presentations.
 class TaskEditorForm extends StatefulWidget {
   const TaskEditorForm({
     super.key,
@@ -27,6 +29,7 @@ class TaskEditorForm extends StatefulWidget {
     required this.initialStartMinute,
     required this.initialEndMinute,
     this.onSave,
+    this.taskColorUnavailableReason,
   });
 
   final bool fullScreen;
@@ -38,6 +41,7 @@ class TaskEditorForm extends StatefulWidget {
   final String? initialParentId;
   final int? initialStartMinute, initialEndMinute;
   final Future<bool> Function(BuildContext, TaskEditorResult)? onSave;
+  final String? taskColorUnavailableReason;
 
   @override
   State<TaskEditorForm> createState() => _TaskEditorFormState();
@@ -51,6 +55,7 @@ class _TaskEditorFormState extends State<TaskEditorForm> {
   late Granularity _granularity;
   late String _periodKey;
   String? _parentId, _errorText;
+  TaskColor? _color;
   int? _startMinute, _endMinute, _remindOffsetMinutes;
   bool _saving = false;
   bool get _isEditing => widget.existingTask != null;
@@ -67,6 +72,7 @@ class _TaskEditorFormState extends State<TaskEditorForm> {
     _granularity = widget.initialGranularity;
     _periodKey = widget.initialPeriodKey;
     _parentId = widget.initialParentId;
+    _color = widget.existingTask?.color;
     _startMinute = widget.initialStartMinute;
     _endMinute = widget.initialEndMinute;
     _remindOffsetMinutes = widget.existingTask?.remindOffsetMinutes;
@@ -149,6 +155,7 @@ class _TaskEditorFormState extends State<TaskEditorForm> {
       endMinute: _endMinute,
       remindOffsetMinutes: _remindOffsetMinutes,
       clearedSchedule: hadSchedule && _startMinute == null,
+      color: _color,
     );
     final onSave = widget.onSave;
     if (onSave != null) {
@@ -166,7 +173,6 @@ class _TaskEditorFormState extends State<TaskEditorForm> {
   @override
   Widget build(BuildContext context) {
     final AppTokens tokens = context.tokens;
-    final TextTheme textTheme = Theme.of(context).textTheme;
     final ParentCandidateCatalog parentCatalog = _buildParentCatalog();
     final ParentCandidateEntry? selectedParent = parentCatalog.currentSelection;
 
@@ -192,30 +198,24 @@ class _TaskEditorFormState extends State<TaskEditorForm> {
           onPick: _pickPeriod,
         ),
         SizedBox(height: tokens.space3),
-        TextField(
-          key: const ValueKey<String>('editor_title_input'),
-          controller: _titleController,
-          focusNode: _titleFocus,
+        TaskEditorTextFields(
+          titleController: _titleController,
+          noteController: _noteController,
+          titleFocus: _titleFocus,
           autofocus: !widget.fullScreen || !_isEditing,
-          textInputAction: widget.fullScreen ? TextInputAction.next : null,
-          style: textTheme.bodyMedium,
-          decoration: InputDecoration(
-            hintText: '任务标题（必填）',
-            errorText: _errorText,
-          ),
-          onChanged: (_) {
+          titleError: _errorText,
+          titleAction: widget.fullScreen ? TextInputAction.next : null,
+          onTitleChanged: (_) {
             if (_errorText != null) setState(() => _errorText = null);
           },
-          onSubmitted: widget.fullScreen ? null : (_) => _submit(),
+          onTitleSubmitted: widget.fullScreen ? null : (_) => _submit(),
         ),
         SizedBox(height: tokens.space3),
-        TextField(
-          key: const ValueKey<String>('editor_note_input'),
-          controller: _noteController,
-          maxLines: 3,
-          minLines: 2,
-          style: textTheme.bodySmall?.copyWith(color: tokens.textPrimary),
-          decoration: const InputDecoration(hintText: '备注（可选）'),
+        TaskEditorColorField(
+          color: _color,
+          unavailableReason: widget.taskColorUnavailableReason,
+          touchTarget: widget.fullScreen,
+          onChanged: (TaskColor? color) => setState(() => _color = color),
         ),
         if (_granularity != Granularity.year) ...<Widget>[
           SizedBox(height: tokens.space3),

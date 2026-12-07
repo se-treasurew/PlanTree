@@ -5,7 +5,9 @@ import '../../domain/models/granularity.dart';
 import '../../domain/models/schedule_overlap.dart';
 import '../../domain/models/task_item.dart';
 import '../../domain/models/task_status.dart';
+import '../../domain/repositories/account_sync_controller.dart';
 import '../../domain/repositories/task_repository.dart';
+import '../providers/account_sync_providers.dart';
 import '../providers/day_view_providers.dart';
 import 'period_formatters.dart';
 import 'period_picker_dialog.dart';
@@ -32,6 +34,14 @@ class TaskWorkflowHelper {
   final bool fullScreenEditor;
 
   TaskActionsController get _actions => ref.read(taskActionsProvider);
+
+  String? get _taskColorUnavailableReason {
+    final AccountSyncState? account = ref.read(accountSyncControllerProvider)?.state;
+    if (account?.taskColorsAvailable ?? true) return null;
+    return account?.taskColorsSupported == false
+        ? '升级同步服务后可编辑任务色标。'
+        : '连接服务器确认色标支持后可编辑。';
+  }
 
   Future<void> runAction(
     Future<void> Function() op, {
@@ -199,6 +209,7 @@ class TaskWorkflowHelper {
       initialStartMinute: initialStartMinute,
       initialEndMinute: initialEndMinute,
       fullScreen: fullScreenEditor,
+      taskColorUnavailableReason: _taskColorUnavailableReason,
       onSave: (BuildContext editorContext, TaskEditorResult result) async {
         final CreateTaskInput input = CreateTaskInput(
           title: result.title,
@@ -209,6 +220,7 @@ class TaskWorkflowHelper {
           startMinute: result.startMinute,
           endMinute: result.endMinute,
           remindOffsetMinutes: result.remindOffsetMinutes,
+          color: result.color,
         );
         return await _commitScheduleAction(
               (approval) =>
@@ -230,6 +242,7 @@ class TaskWorkflowHelper {
       allLiveTasks: allLive,
       existingTask: task,
       fullScreen: fullScreenEditor,
+      taskColorUnavailableReason: _taskColorUnavailableReason,
       onSave: (BuildContext editorContext, TaskEditorResult result) =>
           _saveEdit(editorContext, task, result),
     );
@@ -244,6 +257,7 @@ class TaskWorkflowHelper {
     final bool noteChanged = (result.note ?? '') != (task.note?.trim() ?? '');
     final bool parentChanged = result.parentId != task.parentId;
     final bool periodChanged = result.periodKey != task.periodKey;
+    final bool colorChanged = result.color != task.color;
     final bool scheduleChanged =
         result.clearedSchedule ||
         result.startMinute != task.startMinute ||
@@ -253,6 +267,7 @@ class TaskWorkflowHelper {
         !noteChanged &&
         !parentChanged &&
         !periodChanged &&
+        !colorChanged &&
         !scheduleChanged) {
       return true;
     }
@@ -272,6 +287,7 @@ class TaskWorkflowHelper {
           ? result.remindOffsetMinutes
           : unsetField,
       clearSchedule: result.clearedSchedule,
+      color: colorChanged ? result.color : unsetField,
       expectedSchedule: guardSchedule ? task : null,
       expectedParentId: parentChanged ? task.parentId : unsetField,
     );

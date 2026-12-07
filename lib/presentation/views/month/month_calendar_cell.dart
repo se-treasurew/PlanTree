@@ -4,6 +4,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/task_item.dart';
 import '../../widgets/task_context_menu.dart';
+import 'month_task_pill.dart';
 
 /// Single day cell in the classic 7-column Month calendar grid.
 class MonthCalendarCell extends StatefulWidget {
@@ -167,7 +168,7 @@ class _MonthCalendarCellState extends State<MonthCalendarCell> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             for (int i = 0; i < visibleCount; i++) ...<Widget>[
-              _MonthTaskPill(
+              MonthTaskPill(
                 task: widget.tasks[i],
                 isOverdue: widget.isPastDay && widget.tasks[i].isTodo,
                 onTap: () => widget.onTapTask(widget.tasks[i]),
@@ -189,64 +190,6 @@ class _MonthCalendarCellState extends State<MonthCalendarCell> {
           ],
         );
       },
-    );
-  }
-}
-
-class _MonthTaskPill extends StatelessWidget {
-  const _MonthTaskPill({
-    required this.task,
-    required this.isOverdue,
-    required this.onTap,
-    this.menuCallbacks,
-  });
-
-  final TaskItem task;
-  final bool isOverdue;
-  final VoidCallback onTap;
-  final TaskContextMenuCallbacks? menuCallbacks;
-
-  @override
-  Widget build(BuildContext context) {
-    final AppTokens tokens = context.tokens;
-    final bool muted = task.isDone || task.isCancelled;
-
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      onSecondaryTapUp: menuCallbacks == null
-          ? null
-          : (TapUpDetails details) {
-              showTaskContextMenu(
-                context: context,
-                globalPosition: details.globalPosition,
-                task: task,
-                callbacks: menuCallbacks!,
-              );
-            },
-      child: Container(
-        height: 18,
-        padding: const EdgeInsets.symmetric(horizontal: 5),
-        alignment: Alignment.centerLeft,
-        decoration: BoxDecoration(
-          color: isOverdue
-              ? tokens.semanticOverdueBg
-              : (muted ? tokens.bgCanvas : tokens.bgSelected),
-          borderRadius: BorderRadius.circular(tokens.radiusSm),
-        ),
-        child: Text(
-          task.title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: muted
-                    ? tokens.textMuted
-                    : (isOverdue ? tokens.semanticOverdue : tokens.textPrimary),
-                decoration:
-                    muted ? TextDecoration.lineThrough : TextDecoration.none,
-              ),
-        ),
-      ),
     );
   }
 }

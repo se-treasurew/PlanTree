@@ -182,11 +182,9 @@ class _TimelineBlock extends StatelessWidget {
 
   final TaskItem task;
   final bool selected;
-  final VoidCallback onSelect;
+  final VoidCallback onSelect, onFinish;
   final ValueChanged<LongPressStartDetails> onHold;
   final ValueChanged<double> onMove;
-  final VoidCallback onFinish;
-
   @override
   Widget build(BuildContext context) {
     final AppTokens tokens = context.tokens;
@@ -194,8 +192,10 @@ class _TimelineBlock extends StatelessWidget {
       task.startMinute!,
       task.endMinute!,
     );
+    final taskColor = task.color;
+    final String colorLabel = taskColor == null ? '' : '，色标：${taskColorName(taskColor)}';
     return Semantics(
-      label: '${task.title}，$range，${task.status.label}',
+      label: '${task.title}，$range，${task.status.label}$colorLabel',
       button: true,
       selected: selected,
       onTap: onSelect,
@@ -225,8 +225,9 @@ class _TimelineBlock extends StatelessWidget {
                 alignment: Alignment.centerLeft,
                 child: Padding(
                   padding: EdgeInsets.symmetric(horizontal: tokens.space1),
-                  child: Text(
+                  child: TaskColorText(
                     task.title,
+                    color: taskColor,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(

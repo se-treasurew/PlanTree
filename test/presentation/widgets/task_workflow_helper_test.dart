@@ -7,6 +7,7 @@ import 'package:plantree/core/theme/app_theme.dart';
 import 'package:plantree/data/local/app_database.dart';
 import 'package:plantree/data/repositories/local_task_repository.dart';
 import 'package:plantree/domain/models/granularity.dart';
+import 'package:plantree/domain/models/task_color.dart';
 import 'package:plantree/domain/models/task_item.dart';
 import 'package:plantree/domain/models/task_status.dart';
 import 'package:plantree/domain/repositories/task_repository.dart';
@@ -21,6 +22,7 @@ _openEditor(
   WidgetTester tester, {
   required bool fullScreen,
   bool loadParents = true,
+  TaskColor? color,
 }) async {
   final AppDatabase database = AppDatabase(
     DatabaseConnection(
@@ -57,6 +59,7 @@ _openEditor(
       startMinute: 540,
       endMinute: 570,
       remindOffsetMinutes: 10,
+      color: color,
     ),
   );
   final DateTime today = DateTime(2026, 11, 30);
@@ -97,6 +100,7 @@ _openEditor(
 }
 
 Future<void> _save(WidgetTester tester) async {
+  await tester.ensureVisible(_key('editor_save_button'));
   await tester.tap(_key('editor_save_button'));
   await tester.pumpAndSettle();
 }
@@ -104,6 +108,30 @@ Future<void> _save(WidgetTester tester) async {
 void main() {
   for (final bool fullScreen in <bool>[false, true]) {
     final String mode = fullScreen ? 'full-screen' : 'dialog';
+    testWidgets(
+      '$mode clears the selected color without changing the schedule',
+      (WidgetTester tester) async {
+        final env = await _openEditor(
+          tester,
+          fullScreen: fullScreen,
+          color: TaskColor.blue,
+        );
+        final Finder picker = _key('editor_color_picker');
+        await tester.ensureVisible(picker);
+        expect(tester.widget<DropdownButton<String>>(picker).value, 'blue');
+        await tester.tap(picker);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('无颜色').last);
+        await tester.pumpAndSettle();
+        await _save(tester);
+
+        final TaskItem result = (await env.repository.getById(env.task.id))!;
+        expect(result.color, isNull);
+        expect(result.hasSameSchedulingState(env.task), isTrue);
+        expect(result.sortOrder, env.task.sortOrder);
+      },
+    );
+
     testWidgets('$mode keeps the draft when overlap confirmation is canceled', (
       WidgetTester tester,
     ) async {
@@ -151,6 +179,7 @@ void main() {
           startMinute: 600,
           endMinute: 645,
           remindOffsetMinutes: 30,
+          color: TaskColor.purple,
         ),
       );
       await env.repository.setTaskStatus(
@@ -169,6 +198,7 @@ void main() {
       expect(result.startMinute, 600);
       expect(result.endMinute, 645);
       expect(result.remindOffsetMinutes, 30);
+      expect(result.color, TaskColor.purple);
       expect(result.status, TaskStatus.done);
     });
 

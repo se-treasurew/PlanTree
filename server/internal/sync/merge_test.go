@@ -34,6 +34,7 @@ func TestValidateTaskPeriodScheduleAndStatus(t *testing.T) {
 		{"negative defer counter", func(task *Task) { task.DeferCount = -1 }},
 		{"parent is self", func(task *Task) { task.ParentID = &task.ID }},
 		{"empty title", func(task *Task) { task.Title = "　 " }},
+		{"unknown color", func(task *Task) { task.ColorKey = ptr("cyan") }},
 		{"nonfinite weight", func(task *Task) { task.SortOrder = math.Inf(1) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -70,6 +71,36 @@ func TestMergeTaskDisjointGroupsKeepBothEditsAndOldRequestDoesNotTouchOthers(t *
 		len(combined.Conflicts) != 0 || combined.ServerVersion != 3 ||
 		combined.Clocks[FieldTitle].Version != 2 || combined.Clocks[FieldNote].Version != 3 {
 		t.Fatalf("did not merge independent edits: %+v", combined)
+	}
+}
+
+func TestMergeTaskColorSupportsLegacyFieldsAndExplicitClear(t *testing.T) {
+	legacyGroups := []string{FieldTitle, FieldNote, FieldParent, FieldPeriod,
+		FieldSchedule, FieldStatus, FieldSort, FieldDeleted}
+	base := apply(t, nil, sampleTask(), 0, "device-a", legacyGroups...).TaskState
+	// A migrated task does not have a color clock yet.
+	delete(base.Clocks, FieldColor)
+	legacyEdit := base.Task
+	legacyEdit.Title, legacyEdit.UpdatedAt = "Legacy title", 400
+	renamed := apply(t, &base, legacyEdit, 1, "device-a", FieldTitle)
+
+	colored := base.Task
+	colored.ColorKey, colored.UpdatedAt = ptr("purple"), 200
+	result := apply(t, &renamed.TaskState, colored, 1, "device-b", FieldColor)
+	if result.Title != legacyEdit.Title || !sameValue(result.ColorKey, colored.ColorKey) || result.Resolution != "merged" {
+		t.Fatalf("first color and concurrent legacy title did not merge: %+v", result)
+	}
+
+	legacyRetry := sampleTask()
+	replayed, _, err := MergeTask(&result.TaskState, TaskMutation{Task: legacyRetry}, "device-a")
+	if err != nil || !sameValue(replayed.ColorKey, colored.ColorKey) {
+		t.Fatalf("implicit fields from a legacy creation cleared the color: %+v, %v", replayed, err)
+	}
+	cleared := result.Task
+	cleared.ColorKey, cleared.UpdatedAt = nil, 500
+	final := apply(t, &result.TaskState, cleared, result.ServerVersion, "device-b", FieldColor)
+	if final.ColorKey != nil || final.Title != legacyEdit.Title || final.Clocks[FieldColor].Version != final.ServerVersion {
+		t.Fatalf("explicit color clear was not applied: %+v", final)
 	}
 }
 

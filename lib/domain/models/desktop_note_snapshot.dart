@@ -1,3 +1,4 @@
+import 'task_color.dart';
 import 'task_status.dart';
 
 /// Display layout mode for the Desktop Note companion window.
@@ -30,6 +31,7 @@ class DesktopNoteTaskEntry {
     this.startMinute,
     this.endMinute,
     this.parentTitle,
+    this.color,
   });
 
   final String id;
@@ -39,6 +41,7 @@ class DesktopNoteTaskEntry {
   final int? startMinute;
   final int? endMinute;
   final String? parentTitle;
+  final TaskColor? color;
 
   bool get isScheduled => startMinute != null && endMinute != null;
   bool get isDone => status == TaskStatus.done;
@@ -53,6 +56,7 @@ class DesktopNoteTaskEntry {
       'startMinute': startMinute,
       'endMinute': endMinute,
       'parentTitle': parentTitle,
+      if (color != null) 'colorKey': color!.key,
     };
   }
 
@@ -65,6 +69,7 @@ class DesktopNoteTaskEntry {
       startMinute: (raw['startMinute'] as num?)?.toInt(),
       endMinute: (raw['endMinute'] as num?)?.toInt(),
       parentTitle: raw['parentTitle'] as String?,
+      color: TaskColor.tryParse(raw['colorKey'] as String?),
     );
   }
 }

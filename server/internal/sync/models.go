@@ -31,6 +31,8 @@ type Task struct {
 	UpdatedAt           int64   `json:"updated_at"`
 	CompletedAt         *int64  `json:"completed_at"`
 	DeletedAt           *int64  `json:"deleted_at"`
+	// Omitting an unset color preserves the digest of pre-color push requests.
+	ColorKey *string `json:"color_key,omitempty"`
 }
 
 // TaskMutation includes a complete local snapshot. Fields specifies which
@@ -113,8 +115,9 @@ type Commit struct {
 }
 
 type PullResponse struct {
-	Commits []Commit `json:"commits"`
-	NextSeq int64    `json:"next_seq"`
-	HasMore bool     `json:"has_more"`
-	Epoch   string   `json:"epoch"`
+	Commits    []Commit `json:"commits"`
+	NextSeq    int64    `json:"next_seq"`
+	HasMore    bool     `json:"has_more"`
+	Epoch      string   `json:"epoch"`
+	TaskColors bool     `json:"task_colors"`
 }

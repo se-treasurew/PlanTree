@@ -2,6 +2,8 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../domain/models/task_color.dart';
+
 /// PlanTree Linear Crisp Light design tokens.
 ///
 /// Widgets must read colors, radii, borders, and spacing from this extension
@@ -79,6 +81,16 @@ class AppTokens extends ThemeExtension<AppTokens> {
   final Color semanticOverdue;
   final Color semanticOverdueBg;
   final Color semanticDone;
+
+  /// Task labels use their own palette so status colors retain their meaning.
+  Color taskColor(TaskColor color) => switch (color) {
+    TaskColor.red => const Color(0xFFB63A4E),
+    TaskColor.orange => const Color(0xFFB95D23),
+    TaskColor.yellow => const Color(0xFF9B740D),
+    TaskColor.green => const Color(0xFF358151),
+    TaskColor.blue => const Color(0xFF3569B7),
+    TaskColor.purple => const Color(0xFF7950B0),
+  };
 
   /// Badges and checkboxes (4px).
   final double radiusSm;

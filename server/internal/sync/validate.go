@@ -23,6 +23,13 @@ func ValidateTask(task Task) error {
 	if task.Note != nil && (!utf8.ValidString(*task.Note) || strings.ContainsRune(*task.Note, 0)) {
 		return invalid("task note is invalid")
 	}
+	if task.ColorKey != nil {
+		switch *task.ColorKey {
+		case "red", "orange", "yellow", "green", "blue", "purple":
+		default:
+			return invalid("invalid task color_key")
+		}
+	}
 	if !validPeriod(task.Granularity, task.PeriodKey) || !validPeriod(task.Granularity, task.OriginalPeriodKey) {
 		return invalid("period does not match task granularity")
 	}

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_tokens.dart';
 import '../../domain/models/task_item.dart';
+import 'task_color_mark.dart';
 import 'task_tile_parts.dart';
 
 /// Shared task title, note preview, and metadata badges with unified status
@@ -43,8 +44,9 @@ class TaskTextContent extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Text(
+        TaskColorText(
           task.title,
+          color: task.color,
           maxLines: titleMaxLines,
           overflow: titleMaxLines == null ? null : TextOverflow.ellipsis,
           style: textTheme.bodyMedium?.copyWith(

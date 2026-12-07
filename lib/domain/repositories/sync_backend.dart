@@ -12,7 +12,11 @@ class SyncPosition {
 abstract interface class LocalSyncBackend {
   Future<SyncPosition> position();
 
-  Future<SyncJson?> preparePush(String epoch, String deviceId);
+  Future<SyncJson?> preparePush(
+    String epoch,
+    String deviceId, {
+    bool taskColorsSupported = true,
+  });
 
   Future<void> acknowledge(SyncJson request, SyncJson response);
 
@@ -21,8 +25,9 @@ abstract interface class LocalSyncBackend {
   Future<void> replaceBaseline(
     String epoch,
     List<SyncJson> commits,
-    int nextSeq,
-  );
+    int nextSeq, {
+    bool taskColorsSupported = true,
+  });
 
   Future<void> rejectPush(SyncJson request, String reason);
 
@@ -51,3 +56,6 @@ class SyncRemoteException implements Exception {
   @override
   String toString() => message ?? code;
 }
+
+/// An older server cannot safely accept or overwrite the local task colors.
+const String taskColorsUpgradeRequiredCode = 'task_colors_upgrade_required';

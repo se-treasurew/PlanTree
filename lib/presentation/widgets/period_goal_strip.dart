@@ -4,6 +4,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../domain/models/task_item.dart';
 import 'linear_surface_button.dart';
+import 'task_color_mark.dart';
 import 'task_context_menu.dart';
 import 'task_tile_parts.dart';
 
@@ -178,8 +179,9 @@ class _GoalChipState extends State<_GoalChip> {
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: widget.onEdit,
-                child: Text(
+                child: TaskColorText(
                   task.title,
+                  color: task.color,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(

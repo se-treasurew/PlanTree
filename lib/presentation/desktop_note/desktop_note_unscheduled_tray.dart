@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../domain/models/desktop_note_snapshot.dart';
+import '../widgets/task_color_mark.dart';
 import '../widgets/threshold_draggable.dart';
 import 'desktop_note_chrome.dart';
 
@@ -152,8 +153,9 @@ class _UnscheduledChipState extends State<_UnscheduledChip> {
             ),
             const SizedBox(width: 2),
             Flexible(
-              child: Text(
+              child: TaskColorText(
                 widget.task.title,
+                color: widget.task.color,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: baseLabel.copyWith(
@@ -188,8 +190,9 @@ class _UnscheduledChipState extends State<_UnscheduledChip> {
                 width: tokens.borderWidth,
               ),
             ),
-            child: Text(
+            child: TaskColorText(
               widget.task.title,
+              color: widget.task.color,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: baseLabel.copyWith(

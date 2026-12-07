@@ -26,6 +26,14 @@ printf 'AdminNew123!' | docker compose exec -T plantree plantree-server set-admi
 printf 'UserPass123!' | docker compose exec -T plantree plantree-server add-user my_plan
 ```
 
+## 升级至 v2.0.6 使用任务色标
+
+1. 从正在运行的服务下载 SQLite 热备，或使用下面的备份命令，并将备份留在数据卷之外。[备份与恢复](#保存和恢复服务器数据库)
+2. 将服务端源码更新到 `v2.0.6`。在 `server/` 目录沿用现有 `.env` 与数据卷，执行 `docker compose up --build -d --wait`。服务启动时迁移同步库，保留已有任务、同步历史与批次回执。
+3. 请求 `/api/v1/health`，确认 `capabilities.task_colors` 为 `true`。Windows 和 Android 客户端连接服务后即可编辑并同步任务色标。
+
+旧版客户端仍可使用新版服务器。旧服务能同步未使用色标的工作区。带色标的工作区连到旧服务时会暂停同步并保留本地数据与待发修改。升级后重新同步即可继续处理。
+
 ## 对外提供 HTTPS 与反代限流
 
 把同一台宿主机上的反向代理设为 `https://plan.example.com`，上游指向 `http://127.0.0.1:8080`，并在 `.env` 中设置 `TRUSTED_PROXY_CIDRS=127.0.0.1/32`（Docker 桥接反代可包含 `172.16.0.0/12`），服务端会自动提取真实访客 IP 进行限流：

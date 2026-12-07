@@ -116,6 +116,7 @@ String accountSyncErrorText(Object error) {
     'redirect_not_allowed' => '服务器地址发生重定向，请填写最终地址。',
     'rate_limited' => '请求过于频繁，请稍后重试。',
     'account_mismatch' => '该账号与本机缓存的账号身份不一致。',
+    'task_colors_unsupported' => '服务器暂不支持任务色标，请升级服务端后再合并离线任务。',
     _ => '同步操作未完成，请稍后重试。',
   };
 }
@@ -137,3 +138,14 @@ String accountSyncPhaseLabel(SyncStatus sync) => switch (sync.phase) {
   SyncPhase.synced => '已同步',
   SyncPhase.needsAttention => '同步需要处理',
 };
+
+String? accountSyncStatusDescription(AccountSyncState state) {
+  final List<String> details = <String>[
+    if (state.sync.taskColorsUpgradeRequired)
+      '服务器版本不支持当前工作区的任务色标。已保留本地数据，升级服务端后可继续同步。'
+    else if (state.taskColorsSupported == false)
+      '升级同步服务后可编辑任务色标。',
+    if (state.sync.pending > 0) '待上传 ${state.sync.pending} 条',
+  ];
+  return details.isEmpty ? null : details.join('\n');
+}

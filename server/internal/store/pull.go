@@ -38,7 +38,7 @@ func (store *Store) Pull(ctx context.Context, userID, requestedEpoch string, sin
 	if since > latest {
 		return sync.PullResponse{}, ErrEpochMismatch
 	}
-	response := sync.PullResponse{Epoch: epoch, NextSeq: since, Commits: make([]sync.Commit, 0)}
+	response := sync.PullResponse{Epoch: epoch, NextSeq: since, Commits: make([]sync.Commit, 0), TaskColors: true}
 	if since < latest {
 		if err := readPage(ctx, tx, userID, limit, &response); err != nil {
 			return sync.PullResponse{}, err

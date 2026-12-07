@@ -25,7 +25,7 @@ class AppDatabase extends _$AppDatabase {
     : super(driftDatabase(name: name, native: native));
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -88,6 +88,11 @@ class AppDatabase extends _$AppDatabase {
         final Set<String> existingIndexes = await _schemaObjects('index');
         if (!existingIndexes.contains('idx_sync_outbox_entity')) {
           await migrator.createIndex(idxSyncOutboxEntity);
+        }
+      }
+      if (from < 4) {
+        if (!(await _tableColumns('tasks')).contains('color_key')) {
+          await migrator.addColumn(tasks, tasks.colorKey);
         }
         await installSyncCapture(this);
       }

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/task_item.dart';
+import '../../widgets/task_color_mark.dart';
 import '../../widgets/task_context_menu.dart';
 import '../../widgets/task_tile_parts.dart';
 
@@ -169,8 +170,9 @@ class _YearMonthCardState extends State<YearMonthCard> {
                                   child: GestureDetector(
                                     behavior: HitTestBehavior.opaque,
                                     onTap: () => widget.onEdit(task),
-                                    child: Text(
+                                    child: TaskColorText(
                                       task.title,
+                                      color: task.color,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: textTheme.bodySmall?.copyWith(

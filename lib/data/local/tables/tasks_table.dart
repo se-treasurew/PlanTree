@@ -79,6 +79,21 @@ class Tasks extends Table {
   TextColumn get lastModifiedBy =>
       text().named('last_modified_by').nullable()();
 
+  TextColumn get colorKey => text()
+      .named('color_key')
+      .nullable()
+      .check(
+        // ignore: recursive_getters
+        colorKey.isIn(const <String>[
+          'red',
+          'orange',
+          'yellow',
+          'green',
+          'blue',
+          'purple',
+        ]),
+      )();
+
   @override
   Set<Column<Object>> get primaryKey => <Column<Object>>{id};
 

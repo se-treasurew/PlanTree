@@ -208,9 +208,7 @@ class _AccountSyncSectionState extends ConsumerState<AccountSyncSection> {
         if (online)
           SettingsActionRow(
             label: accountSyncPhaseLabel(state.sync),
-            description: state.sync.pending == 0
-                ? null
-                : '待上传 ${state.sync.pending} 条',
+            description: accountSyncStatusDescription(state),
             trailing: Wrap(
               spacing: tokens.space2,
               runSpacing: tokens.space2,

@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:plantree/core/theme/app_theme.dart';
+import 'package:plantree/domain/models/task_color.dart';
 import 'package:plantree/domain/models/task_item.dart';
 import 'package:plantree/presentation/widgets/task_editor_dialog.dart';
 
@@ -17,6 +18,7 @@ Future<void> _openEditorRoute(
   required Size viewport,
   int? keyboardHeight,
   bool fullScreen = true,
+  String? taskColorUnavailableReason,
   Future<bool> Function(BuildContext, TaskEditorResult)? onSave,
   required ValueChanged<TaskEditorResult?> onComplete,
 }) async {
@@ -46,6 +48,7 @@ Future<void> _openEditorRoute(
                 initialStartMinute: 1411,
                 initialEndMinute: 1435,
                 fullScreen: fullScreen,
+                taskColorUnavailableReason: taskColorUnavailableReason,
                 onSave: onSave,
               ),
             ),
@@ -64,6 +67,48 @@ Future<void> _openEditorRoute(
 }
 
 void main() {
+  testWidgets('chooses a named color on a narrow phone', (
+    WidgetTester tester,
+  ) async {
+    TaskEditorResult? result;
+    await _openEditorRoute(
+      tester,
+      viewport: const Size(360, 720),
+      onComplete: (TaskEditorResult? value) => result = value,
+    );
+    await tester.enterText(find.byKey(_title), '颜色测试');
+    final Finder picker = find.byKey(
+      const ValueKey<String>('editor_color_picker'),
+    );
+    await tester.ensureVisible(picker);
+    await tester.tap(picker);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('黄色').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(_saveTask));
+    await tester.pumpAndSettle();
+    expect(result?.color, TaskColor.yellow);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('shows upgrade guidance and disables unavailable color options', (
+    WidgetTester tester,
+  ) async {
+    const String reason = '升级同步服务后可编辑任务色标。';
+    await _openEditorRoute(
+      tester,
+      viewport: const Size(360, 720),
+      taskColorUnavailableReason: reason,
+      onComplete: (_) {},
+    );
+    final Finder picker = find.byKey(
+      const ValueKey<String>('editor_color_picker'),
+    );
+    await tester.ensureVisible(picker);
+    expect(tester.widget<DropdownButton<String>>(picker).onChanged, isNull);
+    expect(find.text(reason), findsOneWidget);
+  });
+
   testWidgets('submits typed off-grid minutes with the field still focused', (
     WidgetTester tester,
   ) async {

@@ -1,6 +1,7 @@
 import '../../core/utils/minute_utils.dart';
 import '../models/domain_exception.dart';
 import '../models/granularity.dart';
+import '../models/task_color.dart';
 import '../models/task_item.dart';
 import '../models/task_status.dart';
 
@@ -95,6 +96,7 @@ class BackupValidatorService {
       'id': task.id,
       'title': task.title,
       'note': task.note,
+      if (task.color case final TaskColor color) 'color_key': color.key,
       'parent_id': task.parentId,
       'granularity': task.granularity.dbValue,
       'period_key': task.periodKey,
@@ -116,6 +118,11 @@ class BackupValidatorService {
     final String id = _requireNonEmptyString(map, 'id', index);
     final String rawTitle = _requireNonEmptyString(map, 'title', index);
     final String? note = _optionalString(map, 'note', index);
+    final String? colorKey = _optionalString(map, 'color_key', index);
+    final TaskColor? color = TaskColor.tryParse(colorKey);
+    if (colorKey != null && color == null) {
+      throw BackupValidationException('tasks[$index].color_key 不是支持的任务色标。');
+    }
     final String? parentId = _optionalString(map, 'parent_id', index);
     if (parentId != null && parentId.trim().isEmpty) {
       throw BackupValidationException('tasks[$index].parent_id 不能为空白字符串。');
@@ -190,6 +197,7 @@ class BackupValidatorService {
       id: id,
       title: rawTitle.trim(),
       note: note,
+      color: color,
       parentId: parentId,
       granularity: granularity,
       periodKey: periodKey,

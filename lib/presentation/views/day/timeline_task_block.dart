@@ -9,6 +9,7 @@ import '../../widgets/period_formatters.dart';
 import '../../widgets/task_context_menu.dart';
 import '../../widgets/task_drag_data.dart';
 import '../../widgets/threshold_draggable.dart';
+import 'timeline_task_card.dart';
 
 /// Single positioned scheduled task block on [DayTimelinePane].
 ///
@@ -61,7 +62,6 @@ class TimelineTaskBlock extends StatefulWidget {
 
 class _TimelineTaskBlockState extends State<TimelineTaskBlock> {
   final DragGrabOffset _grabOffset = DragGrabOffset();
-  bool _hovered = false;
   double _resizeStartGlobalDy = 0;
   TimelineSlotRange? _activeResizeRange;
 
@@ -115,76 +115,18 @@ class _TimelineTaskBlockState extends State<TimelineTaskBlock> {
     final TimelineSlotRange range = widget.displayRange;
     final bool isMicro = widget.blockHeight < 15.0;
     final bool isSingleLine = !isMicro && widget.blockHeight < 44.0;
-    final bool muted = task.isDone || task.isCancelled;
     final String rangeText = PeriodFormatters.formatScheduleRange(
       range.startMinute,
       range.endMinute,
     );
 
-    final Widget blockCard = MouseRegion(
-      cursor: widget.allowDirectDrag
-          ? SystemMouseCursors.grab
-          : SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: AnimatedContainer(
-        duration: tokens.hoverDuration,
-        decoration: BoxDecoration(
-          color: isMicro
-              ? (muted
-                  ? tokens.borderStrong
-                  : (_hovered
-                      ? tokens.accentPrimary
-                      : tokens.accentPrimary.withValues(alpha: 0.78)))
-              : (_hovered
-                  ? tokens.bgSelected
-                  : (muted ? tokens.bgCanvas : tokens.bgSurface)),
-          borderRadius: BorderRadius.circular(
-            isMicro ? tokens.radiusSm : tokens.radiusMd,
-          ),
-          border: isMicro
-              ? null
-              : Border.all(
-                  color: _hovered ? tokens.accentPrimary : tokens.borderStrong,
-                  width: tokens.borderWidth,
-                ),
-        ),
-        child: isMicro
-            ? const SizedBox.expand()
-            : ClipRRect(
-                borderRadius: BorderRadius.circular(tokens.radiusMd - 1),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    Container(
-                      width: 3,
-                      color: muted ? tokens.textMuted : tokens.accentPrimary,
-                    ),
-                    Expanded(
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: tokens.space2,
-                          vertical: isSingleLine ? 0 : 4,
-                        ),
-                        child: isSingleLine
-                            ? _buildSingleLineBody(
-                                textTheme,
-                                tokens,
-                                muted,
-                                rangeText,
-                              )
-                            : _buildMultiLineBody(
-                                textTheme,
-                                tokens,
-                                muted,
-                                rangeText,
-                              ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-      ),
+    final Widget blockCard = TimelineTaskCard(
+      task: task,
+      rangeText: rangeText,
+      isMicro: isMicro,
+      isSingleLine: isSingleLine,
+      allowDirectDrag: widget.allowDirectDrag,
+      onOpenTree: widget.onOpenTree,
     );
 
     final Widget interactiveCard = Listener(
@@ -272,116 +214,6 @@ class _TimelineTaskBlockState extends State<TimelineTaskBlock> {
         body,
         if (showResize) _buildResizeHandle(isTop: true),
         if (showResize) _buildResizeHandle(isTop: false),
-      ],
-    );
-  }
-
-  Widget _buildSingleLineBody(
-    TextTheme textTheme,
-    AppTokens tokens,
-    bool muted,
-    String rangeText,
-  ) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: <Widget>[
-        Expanded(
-          child: Text(
-            widget.task.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: textTheme.labelSmall?.copyWith(
-              fontWeight: FontWeight.w600,
-              height: 1.0,
-              color: muted ? tokens.textMuted : tokens.textPrimary,
-              decoration:
-                  muted ? TextDecoration.lineThrough : TextDecoration.none,
-            ),
-          ),
-        ),
-        SizedBox(width: tokens.space1),
-        Text(
-          rangeText,
-          maxLines: 1,
-          style: AppTheme.tabular(
-            textTheme.labelSmall!.copyWith(
-              fontSize: 10,
-              height: 1.0,
-              color: tokens.textSecondary,
-            ),
-          ),
-        ),
-        if (widget.onOpenTree != null) ...<Widget>[
-          SizedBox(width: tokens.space1),
-          GestureDetector(
-            key: ValueKey<String>('timeline_tree_${widget.task.id}'),
-            behavior: HitTestBehavior.opaque,
-            onTap: widget.onOpenTree,
-            child: Icon(
-              Icons.account_tree_outlined,
-              size: 11,
-              color: _hovered ? tokens.accentPrimary : tokens.textMuted,
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-
-  Widget _buildMultiLineBody(
-    TextTheme textTheme,
-    AppTokens tokens,
-    bool muted,
-    String rangeText,
-  ) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        Row(
-          children: <Widget>[
-            Expanded(
-              child: Text(
-                widget.task.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: textTheme.bodySmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: muted ? tokens.textMuted : tokens.textPrimary,
-                  decoration:
-                      muted ? TextDecoration.lineThrough : TextDecoration.none,
-                ),
-              ),
-            ),
-            if (widget.onOpenTree != null) ...<Widget>[
-              SizedBox(width: tokens.space1),
-              GestureDetector(
-                key: ValueKey<String>('timeline_tree_${widget.task.id}'),
-                behavior: HitTestBehavior.opaque,
-                onTap: widget.onOpenTree,
-                child: Tooltip(
-                  message: '查看关联树',
-                  child: Icon(
-                    Icons.account_tree_outlined,
-                    size: 12,
-                    color: _hovered ? tokens.accentPrimary : tokens.textMuted,
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-        Text(
-          rangeText,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: AppTheme.tabular(
-            textTheme.labelSmall!.copyWith(
-              fontSize: 11,
-              color: tokens.textSecondary,
-            ),
-          ),
-        ),
       ],
     );
   }

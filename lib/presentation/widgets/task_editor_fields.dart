@@ -4,6 +4,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../domain/models/granularity.dart';
 import '../../domain/models/parent_candidate.dart';
+import '../../domain/models/task_color.dart';
 import 'linear_surface_button.dart';
 import 'parent_picker_option_row.dart';
 import 'period_formatters.dart';
@@ -21,6 +22,7 @@ class TaskEditorResult {
     required this.endMinute,
     required this.remindOffsetMinutes,
     required this.clearedSchedule,
+    this.color,
   });
 
   final String title;
@@ -32,6 +34,7 @@ class TaskEditorResult {
   final int? endMinute;
   final int? remindOffsetMinutes;
   final bool clearedSchedule;
+  final TaskColor? color;
 }
 
 /// Granularity selector (Create) or immutable badge (Edit) inside task editor.

@@ -6,6 +6,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/minute_utils.dart';
 import '../../domain/models/desktop_note_snapshot.dart';
+import '../widgets/task_color_mark.dart';
 import '../widgets/threshold_draggable.dart';
 import 'desktop_note_chrome.dart';
 import 'desktop_note_timeline_parts.dart';
@@ -126,8 +127,9 @@ class _DesktopNoteTaskRowState extends State<DesktopNoteTaskRow> {
                             ),
                           ),
                         Expanded(
-                          child: Text(
+                          child: TaskColorText(
                             task.title,
+                            color: task.color,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: textTheme.bodyMedium?.copyWith(

@@ -22,6 +22,7 @@ class SyncServerHealth {
     required this.allowRegistration,
     required this.requireEmailVerification,
     this.emailEnabled = false,
+    this.taskColorsSupported = false,
   });
 
   final String serverVersion;
@@ -29,4 +30,5 @@ class SyncServerHealth {
   final bool allowRegistration;
   final bool requireEmailVerification;
   final bool emailEnabled;
+  final bool taskColorsSupported;
 }

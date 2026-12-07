@@ -4,6 +4,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/task_item.dart';
 import '../../widgets/period_formatters.dart';
+import '../../widgets/task_color_mark.dart';
 import '../../widgets/task_context_menu.dart';
 import '../../widgets/task_tile_parts.dart';
 
@@ -97,8 +98,9 @@ class _WeekTaskCardState extends State<WeekTaskCard> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    Text(
+                    TaskColorText(
                       task.title,
+                      color: task.color,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: textTheme.bodySmall?.copyWith(

@@ -123,6 +123,7 @@ func (api *API) health(w http.ResponseWriter, r *http.Request) {
 			"allow_registration":         rt.AllowRegistration,
 			"require_email_verification": rt.RequireEmailVerification,
 			"email_enabled":              rt.SMTP.Configured(),
+			"task_colors":                true,
 		},
 	})
 }

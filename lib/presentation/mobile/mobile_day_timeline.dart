@@ -15,11 +15,11 @@ import '../views/day/timeline_grid_painter.dart';
 import '../views/day/timeline_overlays.dart';
 import '../widgets/period_formatters.dart';
 import '../widgets/task_action_dialogs.dart';
+import '../widgets/task_color_mark.dart';
 
 part 'mobile_day_timeline_content.dart';
 part 'mobile_day_timeline_controls.dart';
 part 'mobile_day_timeline_drag.dart';
-
 class MobileDayTimeline extends ConsumerStatefulWidget {
   const MobileDayTimeline({
     super.key,

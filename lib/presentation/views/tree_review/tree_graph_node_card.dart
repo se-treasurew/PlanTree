@@ -7,6 +7,7 @@ import '../../../domain/services/task_relation_service.dart';
 import '../../../domain/services/tree_graph_layout_service.dart';
 import '../../widgets/period_formatters.dart';
 import '../../widgets/period_range_tooltip.dart';
+import '../../widgets/task_color_mark.dart';
 import '../../widgets/task_context_menu.dart';
 import '../../widgets/task_tile_parts.dart';
 import '../../widgets/threshold_draggable.dart';
@@ -222,8 +223,9 @@ class _TreeGraphNodeCardState extends State<TreeGraphNodeCard> {
               TaskStatusCheckbox(status: task.status, onTap: () => widget.menuCallbacks.onToggleDone?.call()),
               SizedBox(width: tokens.space2),
               Expanded(
-                child: Text(
+                child: TaskColorText(
                   task.title,
+                  color: task.color,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: textTheme.bodyMedium?.copyWith(

@@ -6,11 +6,13 @@ class SyncPullRunner {
     required this.local,
     required this.remote,
     this.isCancelled,
+    this.onTaskColorSupport,
   });
 
   final LocalSyncBackend local;
   final SyncRemote remote;
   final bool Function()? isCancelled;
+  final void Function(bool)? onTaskColorSupport;
 
   bool get _cancelled => isCancelled?.call() ?? false;
 
@@ -32,6 +34,7 @@ class SyncPullRunner {
       if (position.epoch != null && position.epoch != page.epoch) {
         return recoverBaseline();
       }
+      onTaskColorSupport?.call(page.taskColorsSupported);
       await local.applyPull(page.body);
       if (!page.hasMore) return page.epoch;
       position = SyncPosition(page.epoch, page.sequence);
@@ -54,7 +57,13 @@ class SyncPullRunner {
       }
       commits.addAll(page.commits);
       if (!page.hasMore) {
-        await local.replaceBaseline(page.epoch, commits, page.sequence);
+        onTaskColorSupport?.call(page.taskColorsSupported);
+        await local.replaceBaseline(
+          page.epoch,
+          commits,
+          page.sequence,
+          taskColorsSupported: page.taskColorsSupported,
+        );
         return page.epoch;
       }
       position = SyncPosition(page.epoch, page.sequence);
@@ -95,4 +104,6 @@ class _PullPage {
   final int sequence;
   final bool hasMore;
   final List<SyncJson> commits;
+
+  bool get taskColorsSupported => body['task_colors'] == true;
 }

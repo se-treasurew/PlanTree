@@ -241,6 +241,25 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _colorKeyMeta = const VerificationMeta(
+    'colorKey',
+  );
+  @override
+  late final GeneratedColumn<String> colorKey = GeneratedColumn<String>(
+    'color_key',
+    aliasedName,
+    true,
+    check: () => colorKey.isIn(const <String>[
+      'red',
+      'orange',
+      'yellow',
+      'green',
+      'blue',
+      'purple',
+    ]),
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -264,6 +283,7 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
     serverVersion,
     syncDirty,
     lastModifiedBy,
+    colorKey,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -435,6 +455,12 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
         ),
       );
     }
+    if (data.containsKey('color_key')) {
+      context.handle(
+        _colorKeyMeta,
+        colorKey.isAcceptableOrUnknown(data['color_key']!, _colorKeyMeta),
+      );
+    }
     return context;
   }
 
@@ -528,6 +554,10 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
         DriftSqlType.string,
         data['${effectivePrefix}last_modified_by'],
       ),
+      colorKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}color_key'],
+      ),
     );
   }
 
@@ -559,6 +589,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
   final int serverVersion;
   final int syncDirty;
   final String? lastModifiedBy;
+  final String? colorKey;
   const TaskRow({
     required this.id,
     required this.title,
@@ -581,6 +612,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     required this.serverVersion,
     required this.syncDirty,
     this.lastModifiedBy,
+    this.colorKey,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -624,6 +656,9 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     if (!nullToAbsent || lastModifiedBy != null) {
       map['last_modified_by'] = Variable<String>(lastModifiedBy);
     }
+    if (!nullToAbsent || colorKey != null) {
+      map['color_key'] = Variable<String>(colorKey);
+    }
     return map;
   }
 
@@ -666,6 +701,9 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
       lastModifiedBy: lastModifiedBy == null && nullToAbsent
           ? const Value.absent()
           : Value(lastModifiedBy),
+      colorKey: colorKey == null && nullToAbsent
+          ? const Value.absent()
+          : Value(colorKey),
     );
   }
 
@@ -698,6 +736,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
       serverVersion: serializer.fromJson<int>(json['serverVersion']),
       syncDirty: serializer.fromJson<int>(json['syncDirty']),
       lastModifiedBy: serializer.fromJson<String?>(json['lastModifiedBy']),
+      colorKey: serializer.fromJson<String?>(json['colorKey']),
     );
   }
   @override
@@ -725,6 +764,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
       'serverVersion': serializer.toJson<int>(serverVersion),
       'syncDirty': serializer.toJson<int>(syncDirty),
       'lastModifiedBy': serializer.toJson<String?>(lastModifiedBy),
+      'colorKey': serializer.toJson<String?>(colorKey),
     };
   }
 
@@ -750,6 +790,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     int? serverVersion,
     int? syncDirty,
     Value<String?> lastModifiedBy = const Value.absent(),
+    Value<String?> colorKey = const Value.absent(),
   }) => TaskRow(
     id: id ?? this.id,
     title: title ?? this.title,
@@ -776,6 +817,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     lastModifiedBy: lastModifiedBy.present
         ? lastModifiedBy.value
         : this.lastModifiedBy,
+    colorKey: colorKey.present ? colorKey.value : this.colorKey,
   );
   TaskRow copyWithCompanion(TasksCompanion data) {
     return TaskRow(
@@ -818,6 +860,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
       lastModifiedBy: data.lastModifiedBy.present
           ? data.lastModifiedBy.value
           : this.lastModifiedBy,
+      colorKey: data.colorKey.present ? data.colorKey.value : this.colorKey,
     );
   }
 
@@ -844,7 +887,8 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
           ..write('deletedAt: $deletedAt, ')
           ..write('serverVersion: $serverVersion, ')
           ..write('syncDirty: $syncDirty, ')
-          ..write('lastModifiedBy: $lastModifiedBy')
+          ..write('lastModifiedBy: $lastModifiedBy, ')
+          ..write('colorKey: $colorKey')
           ..write(')'))
         .toString();
   }
@@ -872,6 +916,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     serverVersion,
     syncDirty,
     lastModifiedBy,
+    colorKey,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -897,7 +942,8 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
           other.deletedAt == this.deletedAt &&
           other.serverVersion == this.serverVersion &&
           other.syncDirty == this.syncDirty &&
-          other.lastModifiedBy == this.lastModifiedBy);
+          other.lastModifiedBy == this.lastModifiedBy &&
+          other.colorKey == this.colorKey);
 }
 
 class TasksCompanion extends UpdateCompanion<TaskRow> {
@@ -922,6 +968,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
   final Value<int> serverVersion;
   final Value<int> syncDirty;
   final Value<String?> lastModifiedBy;
+  final Value<String?> colorKey;
   final Value<int> rowid;
   const TasksCompanion({
     this.id = const Value.absent(),
@@ -945,6 +992,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     this.serverVersion = const Value.absent(),
     this.syncDirty = const Value.absent(),
     this.lastModifiedBy = const Value.absent(),
+    this.colorKey = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   TasksCompanion.insert({
@@ -969,6 +1017,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     this.serverVersion = const Value.absent(),
     this.syncDirty = const Value.absent(),
     this.lastModifiedBy = const Value.absent(),
+    this.colorKey = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        title = Value(title),
@@ -999,6 +1048,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     Expression<int>? serverVersion,
     Expression<int>? syncDirty,
     Expression<String>? lastModifiedBy,
+    Expression<String>? colorKey,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1024,6 +1074,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
       if (serverVersion != null) 'server_version': serverVersion,
       if (syncDirty != null) 'sync_dirty': syncDirty,
       if (lastModifiedBy != null) 'last_modified_by': lastModifiedBy,
+      if (colorKey != null) 'color_key': colorKey,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1050,6 +1101,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     Value<int>? serverVersion,
     Value<int>? syncDirty,
     Value<String?>? lastModifiedBy,
+    Value<String?>? colorKey,
     Value<int>? rowid,
   }) {
     return TasksCompanion(
@@ -1074,6 +1126,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
       serverVersion: serverVersion ?? this.serverVersion,
       syncDirty: syncDirty ?? this.syncDirty,
       lastModifiedBy: lastModifiedBy ?? this.lastModifiedBy,
+      colorKey: colorKey ?? this.colorKey,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1144,6 +1197,9 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     if (lastModifiedBy.present) {
       map['last_modified_by'] = Variable<String>(lastModifiedBy.value);
     }
+    if (colorKey.present) {
+      map['color_key'] = Variable<String>(colorKey.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1174,6 +1230,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
           ..write('serverVersion: $serverVersion, ')
           ..write('syncDirty: $syncDirty, ')
           ..write('lastModifiedBy: $lastModifiedBy, ')
+          ..write('colorKey: $colorKey, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -2872,6 +2929,7 @@ typedef $$TasksTableCreateCompanionBuilder = TasksCompanion Function({
   Value<int> serverVersion,
   Value<int> syncDirty,
   Value<String?> lastModifiedBy,
+  Value<String?> colorKey,
   Value<int> rowid,
 });
 typedef $$TasksTableUpdateCompanionBuilder = TasksCompanion Function({
@@ -2896,6 +2954,7 @@ typedef $$TasksTableUpdateCompanionBuilder = TasksCompanion Function({
   Value<int> serverVersion,
   Value<int> syncDirty,
   Value<String?> lastModifiedBy,
+  Value<String?> colorKey,
   Value<int> rowid,
 });
 
@@ -3026,6 +3085,11 @@ class $$TasksTableFilterComposer extends Composer<_$AppDatabase, $TasksTable> {
 
   ColumnFilters<String> get lastModifiedBy => $composableBuilder(
     column: $table.lastModifiedBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get colorKey => $composableBuilder(
+    column: $table.colorKey,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3162,6 +3226,11 @@ class $$TasksTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get colorKey => $composableBuilder(
+    column: $table.colorKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$TasksTableOrderingComposer get parentId {
     final $$TasksTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -3273,6 +3342,9 @@ class $$TasksTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get colorKey =>
+      $composableBuilder(column: $table.colorKey, builder: (column) => column);
+
   $$TasksTableAnnotationComposer get parentId {
     final $$TasksTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -3346,6 +3418,7 @@ class $$TasksTableTableManager
                 Value<int> serverVersion = const Value.absent(),
                 Value<int> syncDirty = const Value.absent(),
                 Value<String?> lastModifiedBy = const Value.absent(),
+                Value<String?> colorKey = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => TasksCompanion(
                 id: id,
@@ -3369,6 +3442,7 @@ class $$TasksTableTableManager
                 serverVersion: serverVersion,
                 syncDirty: syncDirty,
                 lastModifiedBy: lastModifiedBy,
+                colorKey: colorKey,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -3394,6 +3468,7 @@ class $$TasksTableTableManager
                 Value<int> serverVersion = const Value.absent(),
                 Value<int> syncDirty = const Value.absent(),
                 Value<String?> lastModifiedBy = const Value.absent(),
+                Value<String?> colorKey = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => TasksCompanion.insert(
                 id: id,
@@ -3417,6 +3492,7 @@ class $$TasksTableTableManager
                 serverVersion: serverVersion,
                 syncDirty: syncDirty,
                 lastModifiedBy: lastModifiedBy,
+                colorKey: colorKey,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

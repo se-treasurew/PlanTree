@@ -9,6 +9,7 @@ import 'package:plantree/data/sync/local_sync_backend.dart';
 import 'package:plantree/data/sync/sync_account_actions.dart';
 import 'package:plantree/domain/models/domain_exception.dart';
 import 'package:plantree/domain/models/granularity.dart';
+import 'package:plantree/domain/models/task_color.dart';
 import 'package:plantree/domain/models/task_item.dart';
 import 'package:plantree/domain/models/task_status.dart';
 import 'package:plantree/domain/repositories/account_sync_controller.dart';
@@ -36,8 +37,9 @@ void main() {
     await tasks.restoreFromBackupPayload(_backup(<TaskItem>[historicalParent]));
     await sync.initializeAccount('account-A');
     final List<TaskItem> backup = <TaskItem>[
-      _task('overlap', Granularity.year),
-      _task('child-detached', Granularity.day, parent: 'overlap'),
+      _task('overlap', Granularity.year).copyWith(color: TaskColor.purple),
+      _task('child-detached', Granularity.day, parent: 'overlap')
+          .copyWith(color: TaskColor.orange),
       _task('other-parent', Granularity.month),
       _task(
         'other-history',
@@ -70,6 +72,7 @@ void main() {
       'Online version',
     );
     expect((await tasks.getById('child-detached'))?.parentId, isNull);
+    expect((await tasks.getById('child-detached'))?.color, TaskColor.orange);
     expect(
       (await tasks.getById('other-history', includeDeleted: true))?.parentId,
       'other-parent',
@@ -90,13 +93,10 @@ void main() {
     await actions.resolveConflict(conflict.id, restore: true);
     expect(await actions.conflicts(), isEmpty);
     expect(await tasks.getById('overlap'), isNull);
-    expect(
-      (await tasks.getAllLive())
-          .where((TaskItem task) => task.title == 'Task overlap')
-          .single
-          .id,
-      isNot('overlap'),
-    );
+    final TaskItem recovered = (await tasks.getAllLive())
+        .singleWhere((TaskItem task) => task.title == 'Task overlap');
+    expect(recovered.id, isNot('overlap'));
+    expect(recovered.color, TaskColor.purple);
     expect(await sync.pendingCount(), 4);
   });
 

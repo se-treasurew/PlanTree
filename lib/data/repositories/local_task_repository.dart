@@ -5,6 +5,7 @@ import '../../core/utils/period_key_utils.dart';
 import '../../domain/models/domain_exception.dart';
 import '../../domain/models/granularity.dart';
 import '../../domain/models/schedule_overlap.dart';
+import '../../domain/models/task_color.dart';
 import '../../domain/models/task_item.dart';
 import '../../domain/models/task_status.dart';
 import '../../domain/repositories/task_repository.dart';
@@ -161,6 +162,7 @@ class LocalTaskRepository implements TaskRepository {
         id: _idGenerator(),
         title: title,
         note: input.note,
+        color: input.color,
         parentId: input.parentId,
         granularity: input.granularity,
         periodKey: input.periodKey,
@@ -212,6 +214,16 @@ class LocalTaskRepository implements TaskRepository {
       final String? nextNote = identical(input.note, unsetField)
           ? existing.note
           : input.note as String?;
+
+      final Object? colorInput = input.color;
+      final TaskColor? nextColor;
+      if (identical(colorInput, unsetField)) {
+        nextColor = existing.color;
+      } else if (colorInput == null || colorInput is TaskColor) {
+        nextColor = colorInput as TaskColor?;
+      } else {
+        throw const DomainValidationException('任务色标无效。');
+      }
 
       final String? nextParentId = identical(input.parentId, unsetField)
           ? existing.parentId
@@ -278,6 +290,7 @@ class LocalTaskRepository implements TaskRepository {
       final TaskItem updated = existing.copyWith(
         title: nextTitle,
         note: nextNote,
+        color: nextColor,
         parentId: nextParentId,
         periodKey: nextPeriodKey,
         startMinute: nextStartMinute,
@@ -300,6 +313,7 @@ class LocalTaskRepository implements TaskRepository {
         TasksCompanion(
           title: Value<String>(updated.title),
           note: Value<String?>(updated.note),
+          colorKey: Value<String?>(updated.color?.key),
           parentId: Value<String?>(updated.parentId),
           periodKey: Value<String>(updated.periodKey),
           startMinute: Value<int?>(updated.startMinute),
@@ -758,6 +772,7 @@ class LocalTaskRepository implements TaskRepository {
       id: row.id,
       title: row.title,
       note: row.note,
+      color: TaskColor.tryParse(row.colorKey),
       parentId: row.parentId,
       granularity: Granularity.fromDbValue(row.granularity),
       periodKey: row.periodKey,
@@ -781,6 +796,7 @@ class LocalTaskRepository implements TaskRepository {
       id: item.id,
       title: item.title,
       note: Value<String?>(item.note),
+      colorKey: Value<String?>(item.color?.key),
       parentId: Value<String?>(item.parentId),
       granularity: item.granularity.dbValue,
       periodKey: item.periodKey,

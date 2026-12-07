@@ -218,7 +218,11 @@ class _Local implements LocalSyncBackend {
   Future<SyncPosition> position() async => cursor;
 
   @override
-  Future<SyncJson?> preparePush(String epoch, String deviceId) async {
+  Future<SyncJson?> preparePush(
+    String epoch,
+    String deviceId, {
+    bool taskColorsSupported = true,
+  }) async {
     if (!pending) return null;
     return batch ??= <String, Object?>{
       'batch_id': 'first',
@@ -236,8 +240,9 @@ class _Local implements LocalSyncBackend {
   Future<void> replaceBaseline(
     String epoch,
     List<SyncJson> commits,
-    int nextSeq,
-  ) async {
+    int nextSeq, {
+    bool taskColorsSupported = true,
+  }) async {
     cursor = SyncPosition(epoch, nextSeq);
     baseline = commits;
     batch = null;

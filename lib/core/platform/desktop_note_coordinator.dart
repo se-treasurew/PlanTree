@@ -220,6 +220,7 @@ class DesktopNoteCoordinator {
         DesktopNoteTaskEntry(
           id: task.id,
           title: task.title,
+          color: task.color,
           status: task.status,
           deferCount: task.deferCount,
           startMinute: task.startMinute,

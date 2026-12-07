@@ -170,6 +170,7 @@ class SyncAccountActions {
       CreateTaskInput(
         title: offline.title,
         note: offline.note,
+        color: offline.color,
         parentId: parent?.id,
         granularity: offline.granularity,
         periodKey: offline.periodKey,

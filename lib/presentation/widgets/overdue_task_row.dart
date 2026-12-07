@@ -4,6 +4,7 @@ import '../../core/theme/app_tokens.dart';
 import '../../domain/models/task_item.dart';
 import '../../domain/models/task_status.dart';
 import 'linear_surface_button.dart';
+import 'task_color_mark.dart';
 import 'task_context_menu.dart';
 
 /// Compact overdue item row with one-click and right-click catch-up actions.
@@ -36,8 +37,9 @@ class OverdueTaskRow extends StatelessWidget {
       ),
       child: Align(
         alignment: Alignment.centerLeft,
-        child: Text(
+        child: TaskColorText(
           task.title,
+          color: task.color,
           maxLines: touchTarget ? 2 : 1,
           overflow: TextOverflow.ellipsis,
           style: textTheme.bodyMedium?.copyWith(

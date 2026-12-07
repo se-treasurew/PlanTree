@@ -10,11 +10,12 @@ import 'package:plantree/data/repositories/local_settings_repository.dart';
 import 'package:plantree/data/repositories/local_task_repository.dart';
 import 'package:plantree/domain/models/app_settings.dart';
 import 'package:plantree/domain/models/granularity.dart';
+import 'package:plantree/domain/models/task_color.dart';
 import 'package:plantree/domain/models/task_item.dart';
 import 'package:plantree/domain/repositories/task_repository.dart';
 
 void main() {
-  for (final int version in <int>[1, 2]) {
+  for (final int version in <int>[1, 2, 3]) {
     test(
       'migrates the published v$version snapshot and retains data',
       () async {
@@ -22,7 +23,7 @@ void main() {
         final QueryRow userVersion = await database
             .customSelect('PRAGMA user_version')
             .getSingle();
-        expect(userVersion.read<int>('user_version'), 3);
+        expect(userVersion.read<int>('user_version'), 4);
         final TaskRow child = await (database.select(
           database.tasks,
         )..where((t) => t.id.equals('child'))).getSingle();
@@ -31,6 +32,7 @@ void main() {
         expect(child.serverVersion, 0);
         expect(child.syncDirty, 0);
         expect(child.lastModifiedBy, isNull);
+        expect(child.colorKey, isNull);
         expect(
           await database.customSelect('PRAGMA foreign_key_check').get(),
           isEmpty,
@@ -50,9 +52,13 @@ void main() {
         await LocalTaskRepository(database).updateTask(
           const UpdateTaskInput(taskId: 'child', title: 'Migrated task'),
         );
-        final SyncOutboxRow update = await database
-            .select(database.syncOutbox)
-            .getSingle();
+        final List<SyncOutboxRow> outbox = await _outbox(database);
+        expect(outbox, hasLength(version == 3 ? 2 : 1));
+        if (version == 3) {
+          expect(outbox.first.payload, '{"id":"child","title":"Pending v3 edit"}');
+          expect(jsonDecode(outbox.first.fields), <String>['title']);
+        }
+        final SyncOutboxRow update = outbox.last;
         expect(jsonDecode(update.fields), <String>['title']);
         expect(update.baseVersion, 0);
         expect(_payload(update)['title'], 'Migrated task');
@@ -112,6 +118,7 @@ void main() {
           'updated_at',
           'completed_at',
           'deleted_at',
+          'color_key',
         ]),
       );
       expect(await _dirty(database, task.id), 1);
@@ -187,6 +194,39 @@ void main() {
     },
   );
 
+  test('captures setting and clearing color without another field', () async {
+    final AppDatabase database = AppDatabase(NativeDatabase.memory());
+    addTearDown(database.close);
+    final LocalTaskRepository tasks = LocalTaskRepository(database);
+    final TaskItem task = await tasks.createTask(
+      const CreateTaskInput(
+        title: 'Task with color',
+        granularity: Granularity.day,
+        periodKey: '2026-12-07',
+      ),
+    );
+    await _enableSync(database);
+
+    expect(
+      (await tasks.updateTask(
+        UpdateTaskInput(taskId: task.id, color: TaskColor.purple),
+      )).color,
+      TaskColor.purple,
+    );
+    expect(
+      (await tasks.updateTask(UpdateTaskInput(taskId: task.id, color: null)))
+          .color,
+      isNull,
+    );
+    final List<SyncOutboxRow> changes = await _outbox(database);
+    expect(changes, hasLength(2));
+    for (final SyncOutboxRow change in changes) {
+      expect(jsonDecode(change.fields), <String>['color_key']);
+    }
+    expect(_payload(changes.first)['color_key'], 'purple');
+    expect(_payload(changes.last)['color_key'], isNull);
+  });
+
   test('capture uses preference groups and JSON Boolean defaults', () async {
     final AppDatabase database = AppDatabase(NativeDatabase.memory());
     addTearDown(database.close);
@@ -228,7 +268,7 @@ void main() {
   });
 
   test(
-    'recovers cleanly when user_version was rolled back to 2 while v3 schema already exists',
+    'recovers cleanly when user_version was rolled back to 2 while v4 schema already exists',
     () async {
       final bool previousDontWarn =
           driftRuntimeOptions.dontWarnAboutMultipleDatabases;
@@ -244,20 +284,25 @@ void main() {
         '${directory.path}${Platform.pathSeparator}downgraded.db',
       );
 
-      // Step 1: Create a v2 database and migrate it to v3.
+      // Step 1: Create a v2 database and migrate it to v4.
       final AppDatabase first = AppDatabase(
         NativeDatabase(file, setup: (raw) => _seedPublishedV2(raw)),
       );
       expect(
         (await first.customSelect('PRAGMA user_version').getSingle())
             .read<int>('user_version'),
-        3,
+        4,
       );
       await LocalSettingsRepository(first).setDesktopNoteEnabled(false);
+      await _enableSync(first);
+      final LocalTaskRepository firstTasks = LocalTaskRepository(first);
+      await firstTasks.updateTask(
+        const UpdateTaskInput(taskId: 'child', color: TaskColor.green),
+      );
       await first.close();
 
       // Step 2: Simulate opening the file in V1.0.1 (schemaVersion=2), which
-      // resets PRAGMA user_version back to 2 while keeping all v3 columns,
+      // resets PRAGMA user_version back to 2 while keeping all v4 columns,
       // sync tables, indexes, and triggers intact.
       final AppDatabase reopened = AppDatabase(
         NativeDatabase(
@@ -272,7 +317,7 @@ void main() {
       final QueryRow versionRow = await reopened
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(versionRow.read<int>('user_version'), 3);
+      expect(versionRow.read<int>('user_version'), 4);
       expect(
         await reopened.customSelect('PRAGMA foreign_key_check').get(),
         isEmpty,
@@ -282,6 +327,7 @@ void main() {
       final LocalTaskRepository taskRepo = LocalTaskRepository(reopened);
       final List<TaskItem> liveTasks = await taskRepo.getAllLive();
       expect(liveTasks.map((TaskItem t) => t.id), containsAll(<String>['parent', 'child']));
+      expect((await taskRepo.getById('child'))?.color, TaskColor.green);
 
       // Device settings (including desktop note toggle via AccountSettingsRepository)
       // work cleanly after recovery.
@@ -299,14 +345,15 @@ void main() {
       expect((await combinedSettings.getSettings()).desktopNoteEnabled, isTrue);
 
       // Sync triggers remain active and record edits cleanly.
-      await _enableSync(reopened);
       await taskRepo.updateTask(
         const UpdateTaskInput(taskId: 'child', title: 'Recovered title'),
       );
-      final SyncOutboxRow outboxRow = await reopened
-          .select(reopened.syncOutbox)
-          .getSingle();
-      expect(_payload(outboxRow)['title'], 'Recovered title');
+      final List<SyncOutboxRow> rows = await _outbox(reopened);
+      expect(rows, hasLength(2));
+      expect(jsonDecode(rows.first.fields), ['color_key']);
+      expect(_payload(rows.first)['color_key'], 'green');
+      expect(jsonDecode(rows.last.fields), ['title']);
+      expect(_payload(rows.last)['title'], 'Recovered title');
     },
   );
 }
@@ -385,10 +432,18 @@ Future<AppDatabase> _openPublishedDatabase(int version) async {
                 '2026-12-01', '2026-12-01', 540, 600, 15, 3000, 2000, 2000)
       ''');
         raw.execute("INSERT INTO app_settings VALUES ('week_view_enabled', 0)");
-        if (version == 2) {
+        if (version >= 2) {
           raw.execute(
             "INSERT INTO app_settings VALUES ('timeline_drag_lock_threshold_percent', 58)",
           );
+        }
+        if (version == 3) {
+          raw.execute('''
+          INSERT INTO sync_outbox
+            (entity_type, entity_id, base_version, payload, fields, updated_at)
+          VALUES ('task', 'child', 0, '{"id":"child","title":"Pending v3 edit"}',
+                  '["title"]', 3000)
+        ''');
         }
         raw.execute('PRAGMA user_version = $version');
       },

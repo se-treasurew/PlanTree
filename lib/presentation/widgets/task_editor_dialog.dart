@@ -21,6 +21,7 @@ Future<TaskEditorResult?> showTaskEditorDialog(
   int? initialStartMinute,
   int? initialEndMinute,
   bool fullScreen = false,
+  String? taskColorUnavailableReason,
   Future<bool> Function(BuildContext, TaskEditorResult)? onSave,
 }) {
   final Widget editor = TaskEditorForm(
@@ -37,6 +38,7 @@ Future<TaskEditorResult?> showTaskEditorDialog(
     initialParentId: existingTask?.parentId ?? initialParentId,
     initialStartMinute: existingTask?.startMinute ?? initialStartMinute,
     initialEndMinute: existingTask?.endMinute ?? initialEndMinute,
+    taskColorUnavailableReason: taskColorUnavailableReason,
     onSave: onSave,
   );
   if (fullScreen) {

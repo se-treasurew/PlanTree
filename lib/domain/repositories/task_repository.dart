@@ -1,5 +1,6 @@
 import '../models/granularity.dart';
 import '../models/schedule_overlap.dart';
+import '../models/task_color.dart';
 import '../models/task_item.dart';
 import '../models/task_status.dart';
 
@@ -12,6 +13,7 @@ class CreateTaskInput {
   const CreateTaskInput({
     required this.title,
     this.note,
+    this.color,
     this.parentId,
     required this.granularity,
     required this.periodKey,
@@ -22,6 +24,7 @@ class CreateTaskInput {
 
   final String title;
   final String? note;
+  final TaskColor? color;
   final String? parentId;
   final Granularity granularity;
   final String periodKey;
@@ -37,6 +40,7 @@ class UpdateTaskInput {
     required this.taskId,
     this.title,
     this.note = unsetField,
+    this.color = unsetField,
     this.parentId = unsetField,
     this.periodKey,
     this.startMinute = unsetField,
@@ -50,6 +54,9 @@ class UpdateTaskInput {
   final String taskId;
   final String? title;
   final Object? note;
+
+  /// [TaskColor] selects a marker, null clears it, and [unsetField] keeps it.
+  final Object? color;
   final Object? parentId;
   final String? periodKey;
   final Object? startMinute;

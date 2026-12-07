@@ -16,12 +16,17 @@ class AccountSyncState {
     this.sync = const SyncStatus(phase: SyncPhase.offline),
     this.changing = false,
     this.passwordChange,
+    this.taskColorsSupported,
   });
 
   final SyncAccount? account;
   final SyncStatus sync;
   final bool changing;
   final AccountPasswordChange? passwordChange;
+  final bool? taskColorsSupported;
+
+  bool get taskColorsAvailable =>
+      account == null || taskColorsSupported == true;
 }
 
 class SyncConflictItem {

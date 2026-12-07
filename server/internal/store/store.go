@@ -15,7 +15,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 1
+const schemaVersion = 2
 
 //go:embed schema.sql
 var schema string
@@ -93,6 +93,15 @@ func New(ctx context.Context, db *sql.DB) (*Store, error) {
 			return nil, err
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO sync_schema_migrations VALUES (1, ?)`, time.Now().UnixMilli()); err != nil {
+			return nil, err
+		}
+	}
+	if version < 2 {
+		if _, err := tx.ExecContext(ctx, `ALTER TABLE tasks ADD COLUMN color_key TEXT
+			CHECK (color_key IN ('red', 'orange', 'yellow', 'green', 'blue', 'purple'))`); err != nil {
+			return nil, fmt.Errorf("add task colors: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO sync_schema_migrations VALUES (2, ?)`, time.Now().UnixMilli()); err != nil {
 			return nil, err
 		}
 	}

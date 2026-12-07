@@ -68,29 +68,36 @@ class DriftSyncBackend implements LocalSyncBackend {
   }
 
   @override
-  Future<SyncJson?> preparePush(String epoch, String deviceId) =>
-      _remoteTransaction(() async {
-        if (epoch != await _readMeta(_epochKey)) {
-          throw StateError('A pull must establish the current sync epoch.');
-        }
-        final _PushBatch? current = await _inFlight();
-        if (current != null) {
-          if (current.request['epoch'] != epoch ||
-              current.request['device_id'] != deviceId) {
-            throw StateError('The stored batch belongs to another session.');
-          }
-          return current.request;
-        }
-        final int limit = await _readMeta(_oneAtATimeKey) == null
-            ? _normalBatchRows
-            : 1;
-        final _PushBatch? batch = await _createBatch(epoch, deviceId, limit);
-        if (batch == null) {
-          return null;
-        }
-        await _writeMeta(_batchKey, batch.encode());
-        return batch.request;
-      });
+  Future<SyncJson?> preparePush(
+    String epoch,
+    String deviceId, {
+    bool taskColorsSupported = true,
+  }) => _remoteTransaction(() async {
+    if (epoch != await _readMeta(_epochKey)) {
+      throw StateError('A pull must establish the current sync epoch.');
+    }
+    final _PushBatch? current = await _inFlight();
+    await _requireCompatibleTaskColors(taskColorsSupported);
+    if (current != null) {
+      if (current.request['epoch'] != epoch ||
+          current.request['device_id'] != deviceId) {
+        throw StateError('The stored batch belongs to another session.');
+      }
+      if (!taskColorsSupported && pushRequiresTaskColors(current.request)) {
+        throw const SyncRemoteException(taskColorsUpgradeRequiredCode);
+      }
+      return current.request;
+    }
+    final int limit = await _readMeta(_oneAtATimeKey) == null
+        ? _normalBatchRows
+        : 1;
+    final _PushBatch? batch = await _createBatch(epoch, deviceId, limit);
+    if (batch == null) {
+      return null;
+    }
+    await _writeMeta(_batchKey, batch.encode());
+    return batch.request;
+  });
 
   @override
   Future<void> acknowledge(SyncJson request, SyncJson response) =>
@@ -175,6 +182,7 @@ class DriftSyncBackend implements LocalSyncBackend {
     if (initial.epoch != null && epoch != initial.epoch) {
       throw const FormatException('Pull page has a different epoch.');
     }
+    await _requireCompatibleTaskColors(page['task_colors'] == true);
     final int next = page['next_seq']! as int;
     await _applyCommits(readObjects(page['commits']), initial.sequence, next);
     await _writeMeta(_epochKey, epoch);
@@ -185,8 +193,10 @@ class DriftSyncBackend implements LocalSyncBackend {
   Future<void> replaceBaseline(
     String epoch,
     List<SyncJson> commits,
-    int nextSeq,
-  ) => _remoteTransaction(() async {
+    int nextSeq, {
+    bool taskColorsSupported = true,
+  }) => _remoteTransaction(() async {
+    await _requireCompatibleTaskColors(taskColorsSupported);
     final List<TaskRow> existing = await _db.select(_db.tasks).get();
     // A parent may have historical children. Remove those references before
     // clearing authoritative rows, with change capture suppressed.
@@ -346,11 +356,32 @@ class DriftSyncBackend implements LocalSyncBackend {
         if (fields.isNotEmpty) 'fields': fields,
       };
     }
+    if (payload['color_key'] == null ||
+        (fields.isNotEmpty && !fields.contains('color_key'))) {
+      // Null is implicit on creation and on an explicit color group clear.
+      payload.remove('color_key');
+    }
     return <String, Object?>{
       ...payload,
       'base_version': baseVersion,
       if (fields.isNotEmpty) 'fields': fields,
     };
+  }
+
+  Future<void> _requireCompatibleTaskColors(bool supported) async {
+    if (supported) return;
+    final QueryRow? protected = await _db.customSelect('''
+      SELECT 1 FROM tasks WHERE color_key IS NOT NULL
+      UNION ALL
+      SELECT 1 FROM sync_outbox WHERE entity_type = 'task' AND (
+        json_extract(payload, '\$.color_key') IS NOT NULL OR
+        EXISTS (SELECT 1 FROM json_each(fields) WHERE value = 'color_key')
+      )
+      LIMIT 1
+    ''').getSingleOrNull();
+    if (protected != null) {
+      throw const SyncRemoteException(taskColorsUpgradeRequiredCode);
+    }
   }
 
   Future<void> _recordRejected(SyncOutboxRow row, String reason) async {

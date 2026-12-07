@@ -10,6 +10,7 @@ import '../providers/day_view_providers.dart';
 import '../providers/repository_providers.dart';
 import '../providers/shell_navigation_provider.dart';
 import '../widgets/period_formatters.dart';
+import '../widgets/task_color_mark.dart';
 import 'mobile_period_details.dart';
 
 class MobilePeriodChildren extends ConsumerWidget {
@@ -132,6 +133,7 @@ class _ChildPeriod extends StatelessWidget {
     final String title = day
         ? '${PeriodFormatters.formatMonthDay(anchor)}  ${PeriodFormatters.weekdayZh(anchor.weekday)}'
         : '${anchor.month}月';
+    final TextStyle? previewStyle = type.bodySmall?.copyWith(color: tokens.textSecondary);
     return Padding(
       padding: EdgeInsets.only(bottom: tokens.space1),
       child: Material(
@@ -166,16 +168,21 @@ class _ChildPeriod extends StatelessWidget {
                       ),
                       if (tasks.isNotEmpty) ...<Widget>[
                         const SizedBox(height: 2),
-                        Text(
-                          tasks
-                              .take(2)
-                              .map((TaskItem task) => task.title)
-                              .join(' · '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: type.bodySmall?.copyWith(
-                            color: tokens.textSecondary,
-                          ),
+                        Row(
+                          children: <Widget>[
+                            for (final (index, task) in tasks.take(2).indexed) ...<Widget>[
+                              if (index > 0) Text(' · ', style: previewStyle),
+                              Flexible(
+                                child: TaskColorText(
+                                  task.title,
+                                  color: task.color,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: previewStyle,
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                       ],
                     ],

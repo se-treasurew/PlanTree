@@ -22,6 +22,7 @@ import 'cloud_sync_engine.dart';
 import 'local_sync_backend.dart';
 import 'sync_account_actions.dart';
 import 'sync_pull_runner.dart';
+import 'sync_record.dart' show readObjects;
 
 class AccountWorkspace {
   AccountWorkspace(
@@ -71,6 +72,7 @@ class AccountSessionManager implements AccountSyncController {
   bool _syncRequiresSignIn = false;
   int _savedPasswordRevocation = 0;
   AccountPasswordChange? _passwordChange;
+  bool? _taskColorsSupported;
   Future<void> _lifecycle = Future<void>.value();
 
   @override
@@ -79,6 +81,9 @@ class AccountSessionManager implements AccountSyncController {
     sync: _status,
     changing: _operation != null,
     passwordChange: _passwordChange,
+    taskColorsSupported: _profile.activeAccount == null
+        ? null
+        : _taskColorsSupported,
   );
 
   @override
@@ -466,6 +471,12 @@ class AccountSessionManager implements AccountSyncController {
     );
     final bool persistedInsecureHttp =
         canonical.scheme == 'http' && allowInsecureHttp;
+    final Map<String, dynamic>? snapshot =
+        importChoice == OfflineImportChoice.merge
+        ? await offline.tasks.exportBackupPayload()
+        : null;
+    final bool includesColors = readObjects(snapshot?['tasks'])
+        .any((SyncJson task) => task['color_key'] != null);
     final SyncAccount? oldAccount = _profile.activeAccount;
     final AccountWorkspace? oldWorkspace = _online;
     // Do not let an earlier session persist a rotated credential while login
@@ -474,6 +485,7 @@ class AccountSessionManager implements AccountSyncController {
     SyncAccount? binding;
     String? token;
     AccountWorkspace? candidate;
+    bool? importedTaskColorSupport;
     bool installed = false;
     final HttpSyncClient client = _client(
       canonical,
@@ -488,6 +500,9 @@ class AccountSessionManager implements AccountSyncController {
       },
     );
     try {
+      if (includesColors && !(await client.health()).taskColorsSupported) {
+        throw const SyncRemoteException('task_colors_unsupported');
+      }
       final SyncSession session = register
           ? await client.register(
               username: username,
@@ -518,10 +533,17 @@ class AccountSessionManager implements AccountSyncController {
           oldAccount?.server != account.server ||
           oldAccount?.userId != account.userId;
       candidate = replacing ? await _open(account) : oldWorkspace!;
-      if (importChoice == OfflineImportChoice.merge) {
-        await SyncPullRunner(local: candidate.backend!, remote: client).pull();
-        final Map<String, dynamic> snapshot = await offline.tasks
-            .exportBackupPayload();
+      if (snapshot != null) {
+        await SyncPullRunner(
+          local: candidate.backend!,
+          remote: client,
+          onTaskColorSupport: (bool supported) {
+            importedTaskColorSupport = supported;
+            if (!supported && includesColors) {
+              throw const SyncRemoteException('task_colors_unsupported');
+            }
+          },
+        ).pull();
         await SyncAccountActions(candidate.database).importOfflineBackup(
           snapshot,
           beforeImport: () =>
@@ -555,6 +577,9 @@ class AccountSessionManager implements AccountSyncController {
       }
       _profile = next;
       _online = candidate;
+      if (replacing || importedTaskColorSupport != null) {
+        _taskColorsSupported = importedTaskColorSupport;
+      }
       _syncRequiresSignIn = false;
       _passwordChange = null;
       _attach(candidate, client);
@@ -723,6 +748,7 @@ class AccountSessionManager implements AccountSyncController {
       local: workspace.backend!,
       remote: client,
       deviceId: _profile.deviceId,
+      onTaskColorSupport: _updateTaskColorSupport,
     );
     _engine = engine;
     _status = engine.currentStatus;
@@ -732,6 +758,12 @@ class AccountSessionManager implements AccountSyncController {
       _emit();
     });
     if (start && _networkActive) engine.start();
+  }
+
+  void _updateTaskColorSupport(bool supported) {
+    if (_taskColorsSupported == supported) return;
+    _taskColorsSupported = supported;
+    _emit();
   }
 
   Future<void> _stopSync() async {

@@ -9,6 +9,7 @@ import 'package:plantree/data/repositories/local_task_repository.dart';
 import 'package:plantree/data/sync/cloud_sync_engine.dart';
 import 'package:plantree/data/sync/local_sync_backend.dart';
 import 'package:plantree/domain/models/granularity.dart';
+import 'package:plantree/domain/models/task_color.dart';
 import 'package:plantree/domain/models/task_item.dart';
 import 'package:plantree/domain/repositories/sync_backend.dart';
 import 'package:plantree/domain/repositories/task_repository.dart';
@@ -43,6 +44,7 @@ void main() {
       );
       addTearDown(firstHttp.dispose);
       addTearDown(secondHttp.dispose);
+      expect((await firstHttp.health()).taskColorsSupported, isTrue);
       final SyncSession session = await firstHttp.register(
         username: username,
         password: password,
@@ -92,6 +94,7 @@ void main() {
           granularity: Granularity.day,
           periodKey: '2026-12-02',
           parentId: parent.id,
+          color: TaskColor.blue,
         ),
       );
       await engineA.synchronize();
@@ -116,12 +119,17 @@ void main() {
         reason: engineB.currentStatus.error,
       );
       expect(remotelyCreated?.parentId, parent.id);
+      expect(remotelyCreated?.color, TaskColor.blue);
 
       await tasksA.updateTask(
         UpdateTaskInput(taskId: child.id, title: 'Edited on A'),
       );
       await tasksB.updateTask(
-        UpdateTaskInput(taskId: child.id, note: 'Edited on B'),
+        UpdateTaskInput(
+          taskId: child.id,
+          note: 'Edited on B',
+          color: TaskColor.orange,
+        ),
       );
       await engineA.synchronize();
       await engineB.synchronize();
@@ -133,7 +141,18 @@ void main() {
         final TaskItem? merged = await tasks.getById(child.id);
         expect(merged?.title, 'Edited on A');
         expect(merged?.note, 'Edited on B');
+        expect(merged?.color, TaskColor.orange);
       }
+
+      await tasksA.updateTask(UpdateTaskInput(taskId: child.id, color: null));
+      await engineA.synchronize();
+      await engineB.synchronize();
+      expect((await tasksB.getById(child.id))?.color, isNull);
+      expect(
+        await localA.pendingCount(),
+        0,
+        reason: engineA.currentStatus.error,
+      );
 
       await tasksA.updateTask(
         UpdateTaskInput(taskId: child.id, note: 'Note A'),

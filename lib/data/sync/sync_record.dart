@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 
 import '../../domain/models/app_settings.dart';
+import '../../domain/models/task_color.dart';
 import '../../domain/repositories/sync_backend.dart';
 import '../local/app_database.dart';
 
@@ -18,6 +19,7 @@ const Map<String, List<String>> taskFieldGroups = <String, List<String>>{
   'status': <String>['status', 'completed_at'],
   'sort_order': <String>['sort_order'],
   'deleted_at': <String>['deleted_at'],
+  'color_key': <String>['color_key'],
 };
 
 const Map<String, List<String>> preferenceFieldGroups = <String, List<String>>{
@@ -56,6 +58,10 @@ SyncJson mergeTask(SyncJson? authoritative, SyncOutboxRow draft) {
   final Iterable<String> fields = decodeFields(draft.fields);
   final Set<String> groups = (fields.isEmpty ? taskFieldGroups.keys : fields)
       .toSet();
+  if (fields.isEmpty && local['color_key'] == null) {
+    // An older creation replay did not select the new color field.
+    groups.remove('color_key');
+  }
   final bool changedPeriod = local['period_key'] != authoritative['period_key'];
   if (changedPeriod) {
     if (groups.contains('period')) {
@@ -119,6 +125,11 @@ TasksCompanion toTaskCompanion(
   final String period = task['period_key']! as String;
   final int? start = task['start_minute'] as int?;
   final int? offset = task['remind_offset_minutes'] as int?;
+  final Object? color = task['color_key'];
+  if (color != null &&
+      (color is! String || TaskColor.tryParse(color) == null)) {
+    throw const FormatException('Invalid synchronized task color.');
+  }
   final int? notified =
       previous != null &&
           previous.periodKey == period &&
@@ -129,6 +140,7 @@ TasksCompanion toTaskCompanion(
   return TasksCompanion.insert(
     id: task['id']! as String,
     title: task['title']! as String,
+    colorKey: Value<String?>(color as String?),
     note: Value<String?>(task['note'] as String?),
     parentId: Value<String?>(task['parent_id'] as String?),
     granularity: task['granularity']! as int,
@@ -169,3 +181,10 @@ List<SyncJson> readObjects(Object? value) {
 
 List<String> decodeFields(String json) =>
     (jsonDecode(json) as List<Object?>).cast<String>();
+
+bool pushRequiresTaskColors(SyncJson request) =>
+    readObjects(request['tasks']).any(
+      (SyncJson task) =>
+          task.containsKey('color_key') ||
+          (task['fields'] as List<Object?>?)?.contains('color_key') == true,
+    );

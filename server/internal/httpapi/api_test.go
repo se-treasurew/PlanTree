@@ -84,7 +84,7 @@ func TestAuthenticatedSyncRoundTripIsolatesAccountsAndSupportsReplay(t *testing.
 	var visible, isolated sync.PullResponse
 	call(t, server, http.MethodGet, "/api/v1/sync/pull?since_seq=0&limit=1", observer.AccessToken, nil, http.StatusOK, &visible)
 	call(t, server, http.MethodGet, "/api/v1/sync/pull?since_seq=0&limit=1", separate.AccessToken, nil, http.StatusOK, &isolated)
-	if visible.NextSeq != first.LatestSeq || len(visible.Commits) != 1 ||
+	if !visible.TaskColors || visible.NextSeq != first.LatestSeq || len(visible.Commits) != 1 ||
 		len(visible.Commits[0].Tasks) != 1 || visible.Commits[0].Tasks[0].ID != taskID {
 		t.Fatalf("account pull missing task: %+v", visible)
 	}
@@ -104,7 +104,7 @@ func TestRegistrationGateAndRevocation(t *testing.T) {
 		Capabilities map[string]bool
 	}
 	call(t, server, http.MethodGet, "/api/v1/health", "", nil, http.StatusOK, &health)
-	if health.Status != "ok" || health.Capabilities["allow_registration"] {
+	if health.Status != "ok" || health.Capabilities["allow_registration"] || !health.Capabilities["task_colors"] {
 		t.Fatalf("unexpected health response: %+v", health)
 	}
 	call(t, server, http.MethodPost, "/api/v1/auth/register", "", nil, http.StatusForbidden, nil)

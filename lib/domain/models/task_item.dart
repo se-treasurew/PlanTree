@@ -1,4 +1,5 @@
 import 'granularity.dart';
+import 'task_color.dart';
 import 'task_status.dart';
 
 /// Sentinel object allowing [TaskItem.copyWith] to explicitly set nullable
@@ -11,6 +12,7 @@ class TaskItem {
     required this.id,
     required this.title,
     this.note,
+    this.color,
     this.parentId,
     required this.granularity,
     required this.periodKey,
@@ -31,6 +33,7 @@ class TaskItem {
   final String id;
   final String title;
   final String? note;
+  final TaskColor? color;
   final String? parentId;
   final Granularity granularity;
   final String periodKey;
@@ -82,6 +85,7 @@ class TaskItem {
     String? id,
     String? title,
     Object? note = _unset,
+    Object? color = _unset,
     Object? parentId = _unset,
     Granularity? granularity,
     String? periodKey,
@@ -102,6 +106,7 @@ class TaskItem {
       id: id ?? this.id,
       title: title ?? this.title,
       note: identical(note, _unset) ? this.note : note as String?,
+      color: identical(color, _unset) ? this.color : color as TaskColor?,
       parentId:
           identical(parentId, _unset) ? this.parentId : parentId as String?,
       granularity: granularity ?? this.granularity,
@@ -139,6 +144,7 @@ class TaskItem {
             id == other.id &&
             title == other.title &&
             note == other.note &&
+            color == other.color &&
             parentId == other.parentId &&
             granularity == other.granularity &&
             periodKey == other.periodKey &&
@@ -161,6 +167,7 @@ class TaskItem {
         id,
         title,
         note,
+        color,
         parentId,
         granularity,
         periodKey,

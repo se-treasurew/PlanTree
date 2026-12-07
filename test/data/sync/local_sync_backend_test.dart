@@ -8,6 +8,7 @@ import 'package:plantree/data/repositories/local_settings_repository.dart';
 import 'package:plantree/data/repositories/local_task_repository.dart';
 import 'package:plantree/data/sync/local_sync_backend.dart';
 import 'package:plantree/domain/models/granularity.dart';
+import 'package:plantree/domain/models/task_color.dart';
 import 'package:plantree/domain/models/task_item.dart';
 import 'package:plantree/domain/repositories/sync_backend.dart';
 import 'package:plantree/domain/repositories/task_repository.dart';
@@ -16,6 +17,85 @@ const String _device = 'desktop';
 const String _epoch = 'server-1';
 
 void main() {
+  test(
+    'legacy server can accept an ordinary task without the color key',
+    () async {
+      final AppDatabase db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final DriftSyncBackend backend = await _account(db);
+      await LocalTaskRepository(db).createTask(_newTask('No color'));
+
+      final SyncJson request = (await backend.preparePush(
+        _epoch,
+        _device,
+        taskColorsSupported: false,
+      ))!;
+      expect(_singleMutation(request).containsKey('color_key'), isFalse);
+      await backend.acknowledge(request, _receipt(request, 1));
+      expect(await backend.pendingCount(), 0);
+    },
+  );
+
+  test(
+    'legacy pull cannot erase a color or discard an outstanding clear',
+    () async {
+      final AppDatabase db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final DriftSyncBackend backend = await _account(db);
+      final LocalTaskRepository tasks = LocalTaskRepository(db);
+      final SyncJson serverTask = _remoteTask('colored-task', 1);
+      await backend.applyPull(<String, Object?>{
+        ..._page(<SyncJson>[
+          _commit(1, <SyncJson>[
+            <String, Object?>{...serverTask, 'color_key': 'blue'},
+          ]),
+        ]),
+        'task_colors': true,
+      });
+      final SyncJson legacy = _page(<SyncJson>[
+        _commit(2, <SyncJson>[
+          <String, Object?>{...serverTask, 'server_version': 2},
+        ]),
+      ]);
+      final Matcher upgradeRequired = throwsA(
+        isA<SyncRemoteException>().having(
+          (error) => error.code,
+          'code',
+          taskColorsUpgradeRequiredCode,
+        ),
+      );
+      await expectLater(backend.applyPull(legacy), upgradeRequired);
+      expect((await tasks.getById('colored-task'))!.color, TaskColor.blue);
+      expect((await backend.position()).sequence, 1);
+
+      await tasks.updateTask(
+        const UpdateTaskInput(taskId: 'colored-task', color: null),
+      );
+      final SyncJson pending = (await backend.preparePush(_epoch, _device))!;
+      expect(_singleMutation(pending)['fields'], <String>['color_key']);
+      expect(_singleMutation(pending).containsKey('color_key'), isFalse);
+      await expectLater(
+        backend.preparePush(_epoch, _device, taskColorsSupported: false),
+        upgradeRequired,
+      );
+      await expectLater(
+        backend.replaceBaseline(
+          'restored',
+          <SyncJson>[],
+          0,
+          taskColorsSupported: false,
+        ),
+        upgradeRequired,
+      );
+      expect(await backend.pendingCount(), 1);
+      expect((await backend.position()).epoch, _epoch);
+      expect(await backend.preparePush(_epoch, _device), pending);
+      await backend.acknowledge(pending, _receipt(pending, 2));
+      expect(await backend.pendingCount(), 0);
+      expect((await tasks.getById('colored-task'))!.color, isNull);
+    },
+  );
+
   test(
     'persisted batch survives restart and ACK preserves a newer edit',
     () async {

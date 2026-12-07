@@ -15,6 +15,7 @@ import 'package:plantree/data/repositories/local_task_repository.dart';
 import 'package:plantree/domain/models/app_settings.dart';
 import 'package:plantree/domain/models/desktop_note_snapshot.dart';
 import 'package:plantree/domain/models/granularity.dart';
+import 'package:plantree/domain/models/task_color.dart';
 import 'package:plantree/domain/models/task_item.dart';
 import 'package:plantree/domain/models/task_status.dart';
 import 'package:plantree/domain/repositories/task_repository.dart';
@@ -123,6 +124,7 @@ void main() {
           startMinute: 540,
           endMinute: 570,
           parentTitle: 'Q4 目标',
+          color: TaskColor.orange,
         ),
       ],
       overdueCount: 2,
@@ -148,6 +150,7 @@ void main() {
     expect(decoded.opacityPercent, 92);
     expect(decoded.tasks.length, 1);
     expect(decoded.tasks.first.parentTitle, 'Q4 目标');
+    expect(decoded.tasks.first.color, TaskColor.orange);
     expect(decoded.tasks.first.startMinute, 540);
     expect(decoded.tasks.first.endMinute, 570);
     expect(decoded.tasks.first.deferCount, 1);

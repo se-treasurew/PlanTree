@@ -70,6 +70,7 @@ class HttpSyncClient implements SyncRemote {
         'require_email_verification',
       ),
       emailEnabled: capabilities['email_enabled'] == true,
+      taskColorsSupported: capabilities['task_colors'] == true,
     );
   }
 

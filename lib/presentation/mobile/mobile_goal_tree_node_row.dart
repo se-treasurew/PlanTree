@@ -7,6 +7,7 @@ import '../../domain/models/task_item.dart';
 import '../../domain/models/task_tree_node.dart';
 import '../views/tree_review/tree_graph_parts.dart';
 import '../widgets/period_formatters.dart';
+import '../widgets/task_color_mark.dart';
 import '../widgets/task_tile_parts.dart';
 import '../widgets/task_workflow_helper.dart';
 import 'mobile_task_actions.dart';
@@ -141,8 +142,9 @@ class MobileGoalTreeNodeRow extends ConsumerWidget {
                     ],
                   ),
                   SizedBox(height: tokens.space1),
-                  Text(
+                  TaskColorText(
                     task.title,
+                    color: task.color,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(

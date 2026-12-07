@@ -9,10 +9,10 @@ import '../../core/utils/minute_utils.dart';
 import '../../domain/models/desktop_note_snapshot.dart';
 import '../../domain/services/timeline_layout_service.dart';
 import '../widgets/period_formatters.dart';
+import '../widgets/task_color_mark.dart';
 import '../widgets/threshold_draggable.dart';
 import 'desktop_note_chrome.dart';
 import 'desktop_note_timeline_parts.dart';
-/// Compact scheduled task block rendered inside the Desktop Note timeline.
 class DesktopNoteTimelineBlock extends StatefulWidget {
   const DesktopNoteTimelineBlock({
     super.key,
@@ -91,8 +91,9 @@ class _DesktopNoteTimelineBlockState extends State<DesktopNoteTimelineBlock> {
     final bool isSingleLine = !isMicro && widget.blockHeight < 38.0;
     final bool muted = task.isDone || task.isCancelled;
     final String rangeText = PeriodFormatters.formatScheduleRange(range.startMinute, range.endMinute);
-
-    final Widget card = MouseRegion(
+    final taskColor = task.color;
+    final Color stripe = taskColor == null ? (muted ? tokens.textMuted : tokens.accentPrimary) : tokens.taskColor(taskColor);
+    final Widget card = Semantics(label: taskColor == null ? null : '色标：${taskColorName(taskColor)}', child: MouseRegion(
       cursor: widget.allowDirectDrag ? SystemMouseCursors.grab : SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
@@ -115,13 +116,13 @@ class _DesktopNoteTimelineBlockState extends State<DesktopNoteTimelineBlock> {
                 ),
         ),
         child: isMicro
-            ? const SizedBox.expand()
+            ? (taskColor == null ? const SizedBox.expand() : Align(alignment: AlignmentDirectional.centerStart, child: Container(width: 3, color: stripe)))
             : ClipRRect(
                 borderRadius: BorderRadius.circular(tokens.radiusMd - 1),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
-                    Container(width: 3, color: muted ? tokens.textMuted : tokens.accentPrimary),
+                    Container(width: 3, color: stripe),
                     Expanded(
                       child: Padding(
                         padding: EdgeInsets.symmetric(horizontal: 6, vertical: isSingleLine ? 0 : 3),
@@ -132,8 +133,7 @@ class _DesktopNoteTimelineBlockState extends State<DesktopNoteTimelineBlock> {
                 ),
               ),
       ),
-    );
-
+    ));
     final Widget interactive = Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: (PointerDownEvent e) => _grabOffset.localY = e.localPosition.dy,

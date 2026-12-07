@@ -9,12 +9,12 @@ import '../views/tree_review/tree_drag_widgets.dart';
 import '../views/tree_review/tree_graph_parts.dart';
 import 'period_formatters.dart';
 import 'period_range_tooltip.dart';
+import 'task_color_mark.dart';
 import 'task_context_menu.dart';
 import 'task_tile_parts.dart';
 import 'threshold_draggable.dart';
 
-/// Width-agnostic attribution tree node row reused across [RelationTreeDrawer]
-/// and [TreeReviewView]'s list mode, with optional drag-to-reparent support.
+/// Tree node row with optional drag-to-reparent support.
 class TreeNodeRow extends StatefulWidget {
   const TreeNodeRow({
     super.key,
@@ -141,8 +141,9 @@ class _TreeNodeRowState extends State<TreeNodeRow> {
                     ],
                   ),
                   const SizedBox(height: 3),
-                  Text(
+                  TaskColorText(
                     task.title,
+                    color: task.color,
                     style: textTheme.bodyMedium?.copyWith(
                       fontWeight: widget.isFocused ? FontWeight.w600 : FontWeight.w500,
                       color: muted ? tokens.textMuted : tokens.textPrimary,
@@ -224,7 +225,6 @@ class _TreeNodeRowState extends State<TreeNodeRow> {
     );
   }
 }
-
 class _TinyIconAction extends StatelessWidget {
   const _TinyIconAction({super.key, required this.icon, required this.tooltip, required this.onTap});
 

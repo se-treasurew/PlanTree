@@ -18,6 +18,7 @@ const Map<String, List<String>> _taskGroups = <String, List<String>>{
   'status': <String>['status', 'completed_at'],
   'sort_order': <String>['sort_order'],
   'deleted_at': <String>['deleted_at'],
+  'color_key': <String>['color_key'],
 };
 const List<String> _taskIdentity = <String>[
   'id',

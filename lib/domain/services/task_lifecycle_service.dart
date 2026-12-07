@@ -269,6 +269,7 @@ class TaskLifecycleService {
       id: newId,
       title: source.title,
       note: source.note,
+      color: source.color,
       parentId: keepParentId ? source.parentId : null,
       granularity: source.granularity,
       periodKey: targetPeriodKey,
