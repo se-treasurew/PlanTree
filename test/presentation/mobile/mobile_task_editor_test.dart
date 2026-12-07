@@ -9,11 +9,15 @@ const ValueKey<String> _saveTask = ValueKey<String>('editor_save_button');
 const ValueKey<String> _title = ValueKey<String>('editor_title_input');
 const ValueKey<String> _start = ValueKey<String>('editor_开始_minute');
 const ValueKey<String> _end = ValueKey<String>('editor_结束_minute');
+const ValueKey<String> _startInput = ValueKey<String>('editor_开始_input');
+const ValueKey<String> _endInput = ValueKey<String>('editor_结束_input');
 
-Future<void> _openFullScreenEditor(
+Future<void> _openEditorRoute(
   WidgetTester tester, {
   required Size viewport,
   int? keyboardHeight,
+  bool fullScreen = true,
+  Future<bool> Function(BuildContext, TaskEditorResult)? onSave,
   required ValueChanged<TaskEditorResult?> onComplete,
 }) async {
   tester.view.physicalSize = viewport;
@@ -41,7 +45,8 @@ Future<void> _openFullScreenEditor(
                 allLiveTasks: const <TaskItem>[],
                 initialStartMinute: 1411,
                 initialEndMinute: 1435,
-                fullScreen: true,
+                fullScreen: fullScreen,
+                onSave: onSave,
               ),
             ),
             child: const Text('打开'),
@@ -59,11 +64,77 @@ Future<void> _openFullScreenEditor(
 }
 
 void main() {
+  testWidgets('submits typed off-grid minutes with the field still focused', (
+    WidgetTester tester,
+  ) async {
+    TaskEditorResult? result;
+    await _openEditorRoute(
+      tester,
+      viewport: const Size(800, 760),
+      fullScreen: false,
+      onComplete: (TaskEditorResult? value) => result = value,
+    );
+    await tester.enterText(find.byKey(_title), '键盘录入');
+    await tester.enterText(find.byKey(_startInput), '9:15');
+    await tester.enterText(find.byKey(_endInput), '917');
+    await tester.tap(find.byKey(_saveTask));
+    await tester.pumpAndSettle();
+
+    expect(result?.startMinute, 555);
+    expect(result?.endMinute, 557);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('validates draft and keeps it after save is declined', (
+    WidgetTester tester,
+  ) async {
+    TaskEditorResult? result;
+    int attempts = 0;
+    await _openEditorRoute(
+      tester,
+      viewport: const Size(360, 720),
+      keyboardHeight: 300,
+      onSave: (_, _) async => ++attempts > 1,
+      onComplete: (TaskEditorResult? value) => result = value,
+    );
+    final Finder save = find.byKey(_saveTask);
+    final Finder start = find.byKey(_startInput);
+    final Finder end = find.byKey(_endInput);
+    await tester.enterText(find.byKey(_title), '保留任务草稿');
+    await tester.ensureVisible(start);
+    await tester.enterText(start, '2400');
+    await tester.ensureVisible(end);
+    await tester.enterText(end, '0000');
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(find.text('请输入 00:00–23:59'), findsOneWidget);
+    expect(find.text('请输入 00:01–24:00'), findsOneWidget);
+    expect(attempts, 0);
+
+    await tester.ensureVisible(start);
+    await tester.enterText(start, '2359');
+    await tester.ensureVisible(end);
+    await tester.enterText(end, '2400');
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(find.text('2359'), findsOneWidget);
+    expect(find.text('2400'), findsOneWidget);
+    expect(attempts, 1);
+    expect(result, isNull);
+
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(result?.title, '保留任务草稿');
+    expect(result?.startMinute, 1439);
+    expect(result?.endMinute, 1440);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'fixes validation and save above the keyboard on a narrow phone',
     (WidgetTester tester) async {
       TaskEditorResult? result;
-      await _openFullScreenEditor(
+      await _openEditorRoute(
         tester,
         viewport: const Size(360, 720),
         keyboardHeight: 300,
@@ -91,7 +162,7 @@ void main() {
     'keeps actions visible with a landscape keyboard and handles back',
     (WidgetTester tester) async {
       bool closed = false;
-      await _openFullScreenEditor(
+      await _openEditorRoute(
         tester,
         viewport: const Size(700, 360),
         keyboardHeight: 240,
@@ -129,7 +200,7 @@ void main() {
   testWidgets(
     'preserves off-grid values and allows a final quarter ending at 24:00',
     (WidgetTester tester) async {
-      await _openFullScreenEditor(
+      await _openEditorRoute(
         tester,
         viewport: const Size(360, 720),
         onComplete: (_) {},

@@ -59,7 +59,6 @@ class MonthView extends ConsumerWidget {
       list.sort(_compareTasks);
     }
 
-    final TaskActionsController actions = ref.read(taskActionsProvider);
     final TaskWorkflowHelper workflow = TaskWorkflowHelper(
       context: context,
       ref: ref,
@@ -121,7 +120,7 @@ class MonthView extends ConsumerWidget {
               initialPeriodKey: monthKey,
             ),
             onToggleDone: (TaskItem task) =>
-                workflow.runAction(() => actions.toggleDone(task)),
+                workflow.toggleDone(task),
             onEdit: workflow.openEditDialog,
             onOpenTree: openTree,
             onDelete: workflow.handleSafeDelete,

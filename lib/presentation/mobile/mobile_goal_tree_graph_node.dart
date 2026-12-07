@@ -7,7 +7,6 @@ import '../../core/theme/app_tokens.dart';
 import '../../domain/models/granularity.dart';
 import '../../domain/models/task_item.dart';
 import '../../domain/services/tree_graph_layout_service.dart';
-import '../providers/day_view_providers.dart';
 import '../views/tree_review/tree_graph_parts.dart';
 import '../widgets/period_formatters.dart';
 import '../widgets/task_tile_parts.dart';
@@ -161,10 +160,7 @@ class MobileGoalTreeGraphNode extends ConsumerWidget {
                     expandTouchTarget: true,
                     onTap: task.isCancelled
                         ? null
-                        : () => workflow.runAction(
-                            () =>
-                                ref.read(taskActionsProvider).toggleDone(task),
-                          ),
+                        : () => workflow.toggleDone(task),
                   ),
                   Expanded(
                     child: _MobileTreeTitleTarget(

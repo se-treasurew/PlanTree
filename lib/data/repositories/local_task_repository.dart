@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../../core/utils/period_key_utils.dart';
 import '../../domain/models/domain_exception.dart';
 import '../../domain/models/granularity.dart';
+import '../../domain/models/schedule_overlap.dart';
 import '../../domain/models/task_item.dart';
 import '../../domain/models/task_status.dart';
 import '../../domain/repositories/task_repository.dart';
@@ -123,7 +124,11 @@ class LocalTaskRepository implements TaskRepository {
   }
 
   @override
-  Future<TaskItem> createTask(CreateTaskInput input) {
+  Future<TaskItem> createTask(
+    CreateTaskInput input, {
+    bool checkScheduleOverlap = false,
+    ScheduleOverlapApproval? overlapApproval,
+  }) {
     return _db.transaction(() async {
       final String title =
           lifecycleService.validateAndNormalizeTitle(input.title);
@@ -173,13 +178,20 @@ class LocalTaskRepository implements TaskRepository {
         deletedAtUtcMs: null,
       );
 
+      if (checkScheduleOverlap) {
+        await _checkScheduleOverlap(created, overlapApproval);
+      }
       await _db.into(_db.tasks).insert(_toInsertCompanion(created));
       return created;
     });
   }
 
   @override
-  Future<TaskItem> updateTask(UpdateTaskInput input) {
+  Future<TaskItem> updateTask(
+    UpdateTaskInput input, {
+    bool checkScheduleOverlap = false,
+    ScheduleOverlapApproval? overlapApproval,
+  }) {
     return _db.transaction(() async {
       final TaskItem existing = await _requireLiveTask(input.taskId);
       final Object? expectedParentId = input.expectedParentId;
@@ -275,6 +287,13 @@ class LocalTaskRepository implements TaskRepository {
         updatedAtUtcMs: nowMs,
       );
 
+      if (checkScheduleOverlap &&
+          (overlapApproval != null ||
+              updated.periodKey != existing.periodKey ||
+              updated.startMinute != existing.startMinute ||
+              updated.endMinute != existing.endMinute)) {
+        await _checkScheduleOverlap(updated, overlapApproval);
+      }
       await (_db.update(_db.tasks)
             ..where(($TasksTable t) => t.id.equals(existing.id)))
           .write(
@@ -298,6 +317,8 @@ class LocalTaskRepository implements TaskRepository {
   Future<TaskItem> deferTask({
     required String taskId,
     required String targetPeriodKey,
+    bool checkScheduleOverlap = false,
+    ScheduleOverlapApproval? overlapApproval,
   }) {
     return _db.transaction(() async {
       final TaskItem existing = await _requireLiveTask(taskId);
@@ -312,6 +333,9 @@ class LocalTaskRepository implements TaskRepository {
         nowUtc: _clockUtc(),
       );
 
+      if (checkScheduleOverlap) {
+        await _checkScheduleOverlap(deferred, overlapApproval);
+      }
       await (_db.update(_db.tasks)
             ..where(($TasksTable t) => t.id.equals(existing.id)))
           .write(
@@ -331,6 +355,8 @@ class LocalTaskRepository implements TaskRepository {
   Future<TaskItem> setTaskStatus({
     required String taskId,
     required TaskStatus status,
+    bool checkScheduleOverlap = false,
+    ScheduleOverlapApproval? overlapApproval,
   }) {
     return _db.transaction(() async {
       final TaskItem existing = await _requireLiveTask(taskId);
@@ -340,6 +366,11 @@ class LocalTaskRepository implements TaskRepository {
         nowUtc: _clockUtc(),
       );
 
+      if (checkScheduleOverlap &&
+          (overlapApproval != null ||
+              (existing.isCancelled && !updated.isCancelled))) {
+        await _checkScheduleOverlap(updated, overlapApproval);
+      }
       await (_db.update(_db.tasks)
             ..where(($TasksTable t) => t.id.equals(existing.id)))
           .write(
@@ -452,6 +483,8 @@ class LocalTaskRepository implements TaskRepository {
   Future<TaskItem> copyTaskToPeriod({
     required String sourceTaskId,
     required String targetPeriodKey,
+    bool checkScheduleOverlap = false,
+    ScheduleOverlapApproval? overlapApproval,
   }) {
     return _db.transaction(() async {
       final TaskItem source = await _requireLiveTask(sourceTaskId);
@@ -478,6 +511,9 @@ class LocalTaskRepository implements TaskRepository {
         nowUtc: _clockUtc(),
       );
 
+      if (checkScheduleOverlap) {
+        await _checkScheduleOverlap(copied, overlapApproval);
+      }
       await _db.into(_db.tasks).insert(_toInsertCompanion(copied));
       return copied;
     });
@@ -598,6 +634,52 @@ class LocalTaskRepository implements TaskRepository {
       throw TaskNotFoundException(taskId);
     }
     return task;
+  }
+
+  Future<void> _checkScheduleOverlap(
+    TaskItem candidate,
+    ScheduleOverlapApproval? approval,
+  ) async {
+    if (approval != null && !approval.matchesSchedule(candidate)) {
+      throw const DomainValidationException('待保存的排期已变化，请重新查看后再操作。');
+    }
+    final int? start = candidate.startMinute;
+    final int? end = candidate.endMinute;
+    if (candidate.granularity != Granularity.day ||
+        candidate.isCancelled ||
+        start == null ||
+        end == null) {
+      return;
+    }
+    final SimpleSelectStatement<$TasksTable, TaskRow> overlaps =
+        _db.select(_db.tasks)
+          ..where(
+            ($TasksTable t) =>
+                t.deletedAt.isNull() &
+                t.granularity.equals(Granularity.day.dbValue) &
+                t.periodKey.equals(candidate.periodKey) &
+                t.id.equals(candidate.id).not() &
+                t.status.equals(TaskStatus.cancelled.dbValue).not() &
+                t.startMinute.isSmallerThanValue(end) &
+                t.endMinute.isBiggerThanValue(start),
+          )
+          ..orderBy(<OrderingTerm Function($TasksTable)>[
+            ($TasksTable t) => OrderingTerm.asc(t.startMinute),
+            ($TasksTable t) => OrderingTerm.asc(t.endMinute),
+            ($TasksTable t) => OrderingTerm.asc(t.id),
+          ]);
+    final List<TaskItem> conflicts = (await overlaps.get())
+        .map(_toDomain)
+        .toList();
+    if (conflicts.isEmpty || (approval?.includesConflicts(conflicts) ?? false)) {
+      return;
+    }
+    throw ScheduleOverlapException(
+      periodKey: candidate.periodKey,
+      startMinute: start,
+      endMinute: end,
+      conflicts: conflicts,
+    );
   }
 
   Future<double> _nextTailSortOrder(

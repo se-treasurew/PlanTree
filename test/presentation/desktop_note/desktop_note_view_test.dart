@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -5,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:plantree/core/theme/app_theme.dart';
 import 'package:plantree/domain/models/desktop_note_snapshot.dart';
 import 'package:plantree/domain/models/task_status.dart';
+import 'package:plantree/presentation/desktop_note/desktop_note_app.dart';
 import 'package:plantree/presentation/desktop_note/desktop_note_timeline_canvas.dart';
 import 'package:plantree/presentation/desktop_note/desktop_note_view.dart';
 
@@ -67,8 +70,10 @@ Widget _wrapNote({
         onSelectViewMode: (DesktopNoteViewMode m) =>
             events.add('mode:${m.wireValue}'),
         onQuickAdd: (String title) => events.add('add:$title'),
-        onCreateScheduledTask: (String title, int s, int e) =>
-            events.add('createSched:$title:$s-$e'),
+        onCreateScheduledTask: (String title, int s, int e) async {
+          events.add('createSched:$title:$s-$e');
+          return true;
+        },
         onScheduleTask: (String id, int s, int e) =>
             events.add('sched:$id:$s-$e'),
         onUnscheduleTask: (String id) => events.add('unsched:$id'),
@@ -88,6 +93,72 @@ Widget _wrapNote({
 }
 
 void main() {
+  testWidgets('note confirms overlap and keeps the draft after cancel', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(260, 300);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const MethodChannel channel = MethodChannel('com.plantree.app/desktop_note_client');
+    final TestDefaultBinaryMessenger messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final List<Map<String, Object?>> actions = <Map<String, Object?>>[];
+    messenger.setMockMethodCallHandler(channel, (MethodCall call) async {
+      if (call.method == 'dispatchActionJson') {
+        actions.add(jsonDecode(call.arguments as String) as Map<String, Object?>);
+      }
+      return true;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final DesktopNoteSnapshot base = _buildSampleSnapshot(viewMode: DesktopNoteViewMode.timeline);
+
+    Future<void> push({DesktopNoteScheduleFeedback? feedback}) async {
+      final Map<String, Object?> snapshot = <String, Object?>{
+        ...base.toMap(),
+        'todayKey': '2026-12-07',
+        'scheduleScopeId': 'workspace',
+        'scheduleFeedback': ?feedback?.toMap(),
+      };
+      await messenger.handlePlatformMessage(
+        channel.name,
+        const StandardMethodCodec().encodeMethodCall(MethodCall('onSnapshotJson', jsonEncode(snapshot))),
+        (_) {},
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(const DesktopNoteApp());
+    await push();
+    final Rect existing = tester.getRect(find.byKey(const ValueKey<String>('note_timeline_block_t_sched')));
+    await tester.tapAt(Offset(existing.center.dx, existing.top - 12));
+    await tester.pump();
+    const ValueKey<String> inputKey = ValueKey<String>('note_timeline_create_input');
+    await tester.enterText(find.byKey(inputKey), '保留这份草稿');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    final String requestId = actions.last['requestId']! as String;
+    expect(actions.last['action'], 'createScheduledTask');
+    await push(feedback: DesktopNoteScheduleFeedback(
+      requestId: requestId,
+      overlap: DesktopNoteScheduleOverlap(
+        confirmationId: 'confirmation',
+        periodKey: base.effectiveDateKey,
+        startMinute: 540,
+        endMinute: 570,
+        conflicts: base.scheduledTasks,
+      ),
+    ));
+    expect(find.text('日程重叠'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('返回调整'));
+    await tester.pump();
+    expect(actions.last['confirmed'], isFalse);
+    await push(feedback: DesktopNoteScheduleFeedback(requestId: requestId));
+    expect(find.text('日程重叠'), findsNothing);
+    expect(find.text('保留这份草稿'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets(
     'DesktopNoteView renders cleanly at min size 260x300 with date nav & task actions',
     (WidgetTester tester) async {

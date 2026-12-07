@@ -2,12 +2,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/models/granularity.dart';
+import '../../domain/models/schedule_overlap.dart';
 import '../../domain/models/task_item.dart';
 import '../../domain/models/task_status.dart';
 import '../../domain/repositories/task_repository.dart';
 import '../providers/day_view_providers.dart';
 import 'period_formatters.dart';
 import 'period_picker_dialog.dart';
+import 'schedule_overlap_dialog.dart';
 import 'task_action_dialogs.dart';
 import 'task_context_menu.dart';
 import 'task_editor_dialog.dart';
@@ -60,64 +62,120 @@ class TaskWorkflowHelper {
     }
   }
 
-  Future<void> scheduleTaskWithUndo(
+  Future<TaskItem?> _commitScheduleAction(
+    Future<TaskItem> Function(ScheduleOverlapApproval?) op, {
+    BuildContext? confirmContext,
+    String? successMessage,
+    ValueChanged<TaskItem>? onUndo,
+  }) async {
+    final BuildContext promptContext = confirmContext ?? context;
+    ScheduleOverlapApproval? approval;
+    try {
+      while (context.mounted && promptContext.mounted) {
+        try {
+          final TaskItem committed = await op(approval);
+          if (successMessage != null && context.mounted) {
+            showTaskActionFeedback(
+              context,
+              successMessage,
+              touchTarget: fullScreenEditor,
+              actionLabel: onUndo == null ? null : '撤销',
+              onAction: onUndo == null ? null : () => onUndo(committed),
+            );
+          }
+          return committed;
+        } on ScheduleOverlapException catch (overlap) {
+          if (!promptContext.mounted) return null;
+          final bool proceed = await showScheduleOverlapDialog(
+            promptContext,
+            periodKey: overlap.periodKey,
+            startMinute: overlap.startMinute,
+            endMinute: overlap.endMinute,
+            conflicts: <ScheduleOverlapEntry>[
+              for (final TaskItem task in overlap.conflicts)
+                (
+                  title: task.title,
+                  startMinute: task.startMinute!,
+                  endMinute: task.endMinute!,
+                ),
+            ],
+            touchTarget: fullScreenEditor,
+          );
+          if (!proceed) return null;
+          approval = overlap.approval;
+        }
+      }
+    } on Object catch (error) {
+      if (context.mounted) {
+        showTaskActionFeedback(
+          context,
+          describeActionError(error),
+          isError: true,
+          touchTarget: fullScreenEditor,
+        );
+      }
+    }
+    return null;
+  }
+
+  Future<bool> scheduleTaskWithUndo(
     TaskItem task,
     int startMinute,
-    int endMinute,
-  ) {
-    final int? prevStart = task.startMinute;
-    final int? prevEnd = task.endMinute;
-    final int? prevRemind = task.remindOffsetMinutes;
-    final String rangeText =
-        PeriodFormatters.formatScheduleRange(startMinute, endMinute);
-    final String prefix = prevStart == null ? '已排期至' : '已移至';
-    return runAction(
-      () => _actions.scheduleTask(
-        taskId: task.id,
-        startMinute: startMinute,
-        endMinute: endMinute,
+    int endMinute, {
+    Object? reminder = unsetField,
+    BuildContext? confirmContext,
+  }) async {
+    final String rangeText = PeriodFormatters.formatScheduleRange(
+      startMinute,
+      endMinute,
+    );
+    final String prefix = task.isScheduled ? '已移至' : '已排期至';
+    final TaskItem? committed = await _commitScheduleAction(
+      (approval) => _actions.updateTask(
+        UpdateTaskInput(
+          taskId: task.id,
+          startMinute: startMinute,
+          endMinute: endMinute,
+          remindOffsetMinutes: reminder,
+          expectedSchedule: task,
+        ),
+        overlapApproval: approval,
       ),
+      confirmContext: confirmContext,
       successMessage: '$prefix $rangeText',
-      actionLabel: '撤销',
-      onAction: () {
-        if (prevStart != null && prevEnd != null) {
-          runAction(
-            () => _actions.updateTask(
-              UpdateTaskInput(
-                taskId: task.id,
-                startMinute: prevStart,
-                endMinute: prevEnd,
-                remindOffsetMinutes: prevRemind,
-              ),
-            ),
-          );
-        } else {
-          runAction(() => _actions.unscheduleTask(task.id));
-        }
-      },
+      onUndo: (TaskItem saved) => _undoSchedule(task, saved),
+    );
+    return committed != null;
+  }
+
+  Future<void> unscheduleTaskWithUndo(TaskItem task) async {
+    await _commitScheduleAction(
+      (approval) => _actions.updateTask(
+        UpdateTaskInput(
+          taskId: task.id,
+          clearSchedule: true,
+          expectedSchedule: task,
+        ),
+        overlapApproval: approval,
+      ),
+      successMessage: '已取消排期',
+      onUndo: task.isScheduled ? (saved) => _undoSchedule(task, saved) : null,
     );
   }
 
-  Future<void> unscheduleTaskWithUndo(TaskItem task) {
-    final int? prevStart = task.startMinute;
-    final int? prevEnd = task.endMinute;
-    final int? prevRemind = task.remindOffsetMinutes;
-    return runAction(
-      () => _actions.unscheduleTask(task.id),
-      successMessage: '已取消排期',
-      actionLabel: (prevStart != null && prevEnd != null) ? '撤销' : null,
-      onAction: (prevStart != null && prevEnd != null)
-          ? () => runAction(
-                () => _actions.updateTask(
-                  UpdateTaskInput(
-                    taskId: task.id,
-                    startMinute: prevStart,
-                    endMinute: prevEnd,
-                    remindOffsetMinutes: prevRemind,
-                  ),
-                ),
-              )
-          : null,
+  Future<void> _undoSchedule(TaskItem original, TaskItem committed) async {
+    await _commitScheduleAction(
+      (approval) => _actions.updateTask(
+        UpdateTaskInput(
+          taskId: original.id,
+          startMinute: original.startMinute,
+          endMinute: original.endMinute,
+          remindOffsetMinutes: original.remindOffsetMinutes,
+          clearSchedule: !original.isScheduled,
+          expectedSchedule: committed,
+        ),
+        overlapApproval: approval,
+      ),
     );
   }
 
@@ -130,7 +188,7 @@ class TaskWorkflowHelper {
   }) async {
     final List<TaskItem> allLive =
         ref.read(allLiveTasksProvider).value ?? const <TaskItem>[];
-    final TaskEditorResult? result = await showTaskEditorDialog(
+    await showTaskEditorDialog(
       context,
       anchorDate: anchorDate,
       today: today,
@@ -141,13 +199,8 @@ class TaskWorkflowHelper {
       initialStartMinute: initialStartMinute,
       initialEndMinute: initialEndMinute,
       fullScreen: fullScreenEditor,
-    );
-    if (result == null || !context.mounted) {
-      return;
-    }
-    await runAction(
-      () => _actions.createTask(
-        CreateTaskInput(
+      onSave: (BuildContext editorContext, TaskEditorResult result) async {
+        final CreateTaskInput input = CreateTaskInput(
           title: result.title,
           note: result.note,
           parentId: result.parentId,
@@ -156,57 +209,77 @@ class TaskWorkflowHelper {
           startMinute: result.startMinute,
           endMinute: result.endMinute,
           remindOffsetMinutes: result.remindOffsetMinutes,
-        ),
-      ),
+        );
+        return await _commitScheduleAction(
+              (approval) =>
+                  _actions.createTask(input, overlapApproval: approval),
+              confirmContext: editorContext,
+            ) !=
+            null;
+      },
     );
   }
 
   Future<void> openEditDialog(TaskItem task) async {
     final List<TaskItem> allLive =
         ref.read(allLiveTasksProvider).value ?? const <TaskItem>[];
-    final TaskEditorResult? result = await showTaskEditorDialog(
+    await showTaskEditorDialog(
       context,
       anchorDate: anchorDate,
       today: today,
       allLiveTasks: allLive,
       existingTask: task,
       fullScreen: fullScreenEditor,
+      onSave: (BuildContext editorContext, TaskEditorResult result) =>
+          _saveEdit(editorContext, task, result),
     );
-    if (result == null || !context.mounted) {
-      return;
-    }
+  }
+
+  Future<bool> _saveEdit(
+    BuildContext editorContext,
+    TaskItem task,
+    TaskEditorResult result,
+  ) async {
     final bool titleChanged = result.title != task.title.trim();
     final bool noteChanged = (result.note ?? '') != (task.note?.trim() ?? '');
     final bool parentChanged = result.parentId != task.parentId;
     final bool periodChanged = result.periodKey != task.periodKey;
-    final bool scheduleChanged = result.clearedSchedule ||
+    final bool scheduleChanged =
+        result.clearedSchedule ||
         result.startMinute != task.startMinute ||
         result.endMinute != task.endMinute ||
         result.remindOffsetMinutes != task.remindOffsetMinutes;
-    if (!titleChanged && !noteChanged && !parentChanged && !periodChanged &&
+    if (!titleChanged &&
+        !noteChanged &&
+        !parentChanged &&
+        !periodChanged &&
         !scheduleChanged) {
-      return;
+      return true;
     }
     // An existing schedule also moves when the user chooses a different day.
-    final bool guardSchedule = scheduleChanged ||
+    final bool guardSchedule =
+        scheduleChanged ||
         (periodChanged && task.granularity == Granularity.day);
-    await runAction(
-      () => _actions.updateTask(
-        UpdateTaskInput(
-          taskId: task.id,
-          title: titleChanged ? result.title : null,
-          note: noteChanged ? result.note : unsetField,
-          parentId: parentChanged ? result.parentId : unsetField,
-          periodKey: periodChanged ? result.periodKey : null,
-          startMinute: scheduleChanged ? result.startMinute : unsetField,
-          endMinute: scheduleChanged ? result.endMinute : unsetField,
-          remindOffsetMinutes: scheduleChanged ? result.remindOffsetMinutes : unsetField,
-          clearSchedule: result.clearedSchedule,
-          expectedSchedule: guardSchedule ? task : null,
-          expectedParentId: parentChanged ? task.parentId : unsetField,
-        ),
-      ),
+    final UpdateTaskInput input = UpdateTaskInput(
+      taskId: task.id,
+      title: titleChanged ? result.title : null,
+      note: noteChanged ? result.note : unsetField,
+      parentId: parentChanged ? result.parentId : unsetField,
+      periodKey: periodChanged ? result.periodKey : null,
+      startMinute: scheduleChanged ? result.startMinute : unsetField,
+      endMinute: scheduleChanged ? result.endMinute : unsetField,
+      remindOffsetMinutes: scheduleChanged
+          ? result.remindOffsetMinutes
+          : unsetField,
+      clearSchedule: result.clearedSchedule,
+      expectedSchedule: guardSchedule ? task : null,
+      expectedParentId: parentChanged ? task.parentId : unsetField,
     );
+    return await _commitScheduleAction(
+          (approval) => _actions.updateTask(input, overlapApproval: approval),
+          confirmContext: editorContext,
+        ) !=
+        null;
   }
 
   Future<void> handleSafeDelete(TaskItem task) async {
@@ -224,8 +297,9 @@ class TaskWorkflowHelper {
     }
     await runAction(
       () => _actions.softDeleteTask(task.id),
-      successMessage:
-          childrenCount > 0 ? '已删除任务并解除 $childrenCount 个子任务挂载' : null,
+      successMessage: childrenCount > 0
+          ? '已删除任务并解除 $childrenCount 个子任务挂载'
+          : null,
     );
   }
 
@@ -241,7 +315,7 @@ class TaskWorkflowHelper {
     if (target == null) {
       return;
     }
-    await runAction(() => _actions.deferTask(task.id, target));
+    await deferTask(task, target);
   }
 
   Future<void> handleCopyPick(TaskItem task) async {
@@ -255,9 +329,41 @@ class TaskWorkflowHelper {
     if (target == null) {
       return;
     }
-    await runAction(
-      () => _actions.copyTaskToPeriod(task.id, target),
+    await copyTask(task, target);
+  }
+
+  Future<void> deferTask(
+    TaskItem task,
+    String target, {
+    String? successMessage,
+  }) async {
+    await _commitScheduleAction(
+      (approval) =>
+          _actions.deferTask(task.id, target, overlapApproval: approval),
+      successMessage: successMessage,
+    );
+  }
+
+  Future<void> copyTask(TaskItem task, String target) async {
+    await _commitScheduleAction(
+      (approval) =>
+          _actions.copyTaskToPeriod(task.id, target, overlapApproval: approval),
       successMessage: '已复制至 $target',
+    );
+  }
+
+  Future<void> toggleDone(TaskItem task) =>
+      changeStatus(task, task.isDone ? TaskStatus.todo : TaskStatus.done);
+
+  Future<void> changeStatus(
+    TaskItem task,
+    TaskStatus status, {
+    String? successMessage,
+  }) async {
+    await _commitScheduleAction(
+      (approval) =>
+          _actions.setStatus(task.id, status, overlapApproval: approval),
+      successMessage: successMessage,
     );
   }
 
@@ -270,30 +376,28 @@ class TaskWorkflowHelper {
     bool? isSubtreeCollapsed,
     VoidCallback? onToggleSubtree,
   }) {
-    final String nextPeriod = task.granularity.shiftPeriodKey(task.periodKey, 1);
+    final String nextPeriod = task.granularity.shiftPeriodKey(
+      task.periodKey,
+      1,
+    );
     return TaskContextMenuCallbacks(
       isSubtreeCollapsed: isSubtreeCollapsed,
       onToggleSubtree: onToggleSubtree,
-      onToggleDone: () => runAction(() => _actions.toggleDone(task)),
+      onToggleDone: () => toggleDone(task),
       onEdit: () => openEditDialog(task),
       onOpenTree: onOpenTree,
       onReparent: onReparent,
       onUnschedule: task.isScheduled
           ? () => runAction(
-                () => _actions.unscheduleTask(task.id),
-                successMessage: '已取消排期',
-              )
+              () => _actions.unscheduleTask(task.id),
+              successMessage: '已取消排期',
+            )
           : null,
-      onDeferNext: () =>
-          runAction(() => _actions.deferTask(task.id, nextPeriod)),
+      onDeferNext: () => deferTask(task, nextPeriod),
       onDeferPick: () => handleDeferPick(task),
-      onCopyNext: () => runAction(
-        () => _actions.copyTaskToPeriod(task.id, nextPeriod),
-        successMessage: '已复制至 $nextPeriod',
-      ),
+      onCopyNext: () => copyTask(task, nextPeriod),
       onCopyPick: () => handleCopyPick(task),
-      onChangeStatus: (TaskStatus s) =>
-          runAction(() => _actions.setStatus(task.id, s)),
+      onChangeStatus: (TaskStatus s) => changeStatus(task, s),
       onDelete: () => handleSafeDelete(task),
     );
   }

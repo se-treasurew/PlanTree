@@ -77,9 +77,7 @@ class MobileTaskRow extends ConsumerWidget {
                   behavior: HitTestBehavior.opaque,
                   onTap: task.isCancelled
                       ? null
-                      : () => workflow.runAction(
-                          () => ref.read(taskActionsProvider).toggleDone(task),
-                        ),
+                      : () => workflow.toggleDone(task),
                   child: Center(child: TaskStatusCheckbox(status: task.status)),
                 ),
               ),

@@ -11,6 +11,20 @@ abstract final class MinuteUtils {
   static const int maxEndMinute = 1440;
   static const int defaultTimelineDurationMinutes = 30;
   static const int minTimelineSlotMinutes = 15;
+  static final RegExp _timeInputPattern = RegExp(r'^([0-9]{1,2}):?([0-9]{2})$');
+
+  /// Accepts `H:mm`, `HH:mm`, and their compact numeric forms.
+  static int? tryParseTimeInput(String input, {bool isEnd = false}) {
+    final RegExpMatch? match = _timeInputPattern.firstMatch(input.trim());
+    if (match == null) return null;
+    final int hour = int.parse(match.group(1)!);
+    final int minute = int.parse(match.group(2)!);
+    if (isEnd && hour == 24 && minute == 0) return maxEndMinute;
+    if (hour > 23 || minute > 59 || (isEnd && hour == 0 && minute == 0)) {
+      return null;
+    }
+    return hour * 60 + minute;
+  }
 
   /// Returns `null` when valid, or a human-readable validation error message.
   static String? validateSchedule({

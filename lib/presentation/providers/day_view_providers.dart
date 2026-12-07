@@ -7,6 +7,7 @@ import '../../core/utils/period_key_utils.dart';
 import '../../domain/models/app_settings.dart';
 import '../../domain/models/granularity.dart';
 import '../../domain/models/overdue_day_page.dart';
+import '../../domain/models/schedule_overlap.dart';
 import '../../domain/models/task_item.dart';
 import '../../domain/models/task_status.dart';
 import '../../domain/repositories/task_repository.dart';
@@ -306,23 +307,45 @@ class TaskActionsController {
     );
   }
 
-  Future<TaskItem> createTask(CreateTaskInput input) => _repo.createTask(input);
+  Future<TaskItem> createTask(
+    CreateTaskInput input, {
+    ScheduleOverlapApproval? overlapApproval,
+  }) => _repo.createTask(
+    input,
+    checkScheduleOverlap: true,
+    overlapApproval: overlapApproval,
+  );
 
-  Future<TaskItem> updateTask(UpdateTaskInput input) => _repo.updateTask(input);
+  Future<TaskItem> updateTask(
+    UpdateTaskInput input, {
+    ScheduleOverlapApproval? overlapApproval,
+  }) => _repo.updateTask(
+    input,
+    checkScheduleOverlap: true,
+    overlapApproval: overlapApproval,
+  );
 
-  Future<TaskItem> toggleDone(TaskItem task) {
-    final TaskStatus next =
-        task.isDone ? TaskStatus.todo : TaskStatus.done;
-    return _repo.setTaskStatus(taskId: task.id, status: next);
-  }
+  Future<TaskItem> setStatus(
+    String taskId,
+    TaskStatus status, {
+    ScheduleOverlapApproval? overlapApproval,
+  }) => _repo.setTaskStatus(
+    taskId: taskId,
+    status: status,
+    checkScheduleOverlap: true,
+    overlapApproval: overlapApproval,
+  );
 
-  Future<TaskItem> setStatus(String taskId, TaskStatus status) {
-    return _repo.setTaskStatus(taskId: taskId, status: status);
-  }
-
-  Future<TaskItem> deferTask(String taskId, String targetPeriodKey) {
-    return _repo.deferTask(taskId: taskId, targetPeriodKey: targetPeriodKey);
-  }
+  Future<TaskItem> deferTask(
+    String taskId,
+    String targetPeriodKey, {
+    ScheduleOverlapApproval? overlapApproval,
+  }) => _repo.deferTask(
+    taskId: taskId,
+    targetPeriodKey: targetPeriodKey,
+    checkScheduleOverlap: true,
+    overlapApproval: overlapApproval,
+  );
 
   Future<TaskItem> reparentTask(
     String taskId,
@@ -336,12 +359,16 @@ class TaskActionsController {
     ),
   );
 
-  Future<TaskItem> copyTaskToPeriod(String sourceTaskId, String targetPeriodKey) {
-    return _repo.copyTaskToPeriod(
-      sourceTaskId: sourceTaskId,
-      targetPeriodKey: targetPeriodKey,
-    );
-  }
+  Future<TaskItem> copyTaskToPeriod(
+    String sourceTaskId,
+    String targetPeriodKey, {
+    ScheduleOverlapApproval? overlapApproval,
+  }) => _repo.copyTaskToPeriod(
+    sourceTaskId: sourceTaskId,
+    targetPeriodKey: targetPeriodKey,
+    checkScheduleOverlap: true,
+    overlapApproval: overlapApproval,
+  );
 
   Future<int> countDirectLiveChildren(String parentId) {
     return _repo.countDirectLiveChildren(parentId);
@@ -349,20 +376,6 @@ class TaskActionsController {
 
   Future<int> softDeleteTask(String taskId) {
     return _repo.softDeleteTask(taskId);
-  }
-
-  Future<TaskItem> scheduleTask({
-    required String taskId,
-    required int startMinute,
-    required int endMinute,
-  }) {
-    return _repo.updateTask(
-      UpdateTaskInput(
-        taskId: taskId,
-        startMinute: startMinute,
-        endMinute: endMinute,
-      ),
-    );
   }
 
   Future<TaskItem> unscheduleTask(String taskId) {

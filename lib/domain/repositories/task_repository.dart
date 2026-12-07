@@ -1,4 +1,5 @@
 import '../models/granularity.dart';
+import '../models/schedule_overlap.dart';
 import '../models/task_item.dart';
 import '../models/task_status.dart';
 
@@ -95,18 +96,32 @@ abstract class TaskRepository {
   /// cross-midnight early reminders around [localNow].
   Future<List<TaskItem>> getPendingReminderCandidates(DateTime localNow);
 
-  Future<TaskItem> createTask(CreateTaskInput input);
+  /// Interactive scheduling callers opt into overlap confirmation. A refused
+  /// attempt leaves the task unchanged and throws a [ScheduleOverlapException].
+  Future<TaskItem> createTask(
+    CreateTaskInput input, {
+    bool checkScheduleOverlap = false,
+    ScheduleOverlapApproval? overlapApproval,
+  });
 
-  Future<TaskItem> updateTask(UpdateTaskInput input);
+  Future<TaskItem> updateTask(
+    UpdateTaskInput input, {
+    bool checkScheduleOverlap = false,
+    ScheduleOverlapApproval? overlapApproval,
+  });
 
   Future<TaskItem> deferTask({
     required String taskId,
     required String targetPeriodKey,
+    bool checkScheduleOverlap = false,
+    ScheduleOverlapApproval? overlapApproval,
   });
 
   Future<TaskItem> setTaskStatus({
     required String taskId,
     required TaskStatus status,
+    bool checkScheduleOverlap = false,
+    ScheduleOverlapApproval? overlapApproval,
   });
 
   Future<TaskItem> reparentTask({
@@ -123,6 +138,8 @@ abstract class TaskRepository {
   Future<TaskItem> copyTaskToPeriod({
     required String sourceTaskId,
     required String targetPeriodKey,
+    bool checkScheduleOverlap = false,
+    ScheduleOverlapApproval? overlapApproval,
   });
 
   Future<int> countDirectLiveChildren(String parentId);

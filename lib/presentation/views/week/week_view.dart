@@ -66,7 +66,6 @@ class WeekView extends ConsumerWidget {
       entry.value.sort(_compareTasks);
     }
 
-    final TaskActionsController actions = ref.read(taskActionsProvider);
     final TaskWorkflowHelper workflow = TaskWorkflowHelper(
       context: context,
       ref: ref,
@@ -114,7 +113,7 @@ class WeekView extends ConsumerWidget {
           initialPeriodKey: dayKey,
         ),
         onToggleDone: (TaskItem task) =>
-            workflow.runAction(() => actions.toggleDone(task)),
+            workflow.toggleDone(task),
         onEdit: workflow.openEditDialog,
         onOpenTree: openTree,
         menuCallbacksBuilder: (TaskItem task) =>
@@ -160,7 +159,7 @@ class WeekView extends ConsumerWidget {
               initialPeriodKey: weekKey,
             ),
             onToggleDone: (TaskItem task) =>
-                workflow.runAction(() => actions.toggleDone(task)),
+                workflow.toggleDone(task),
             onEdit: workflow.openEditDialog,
             onOpenTree: openTree,
             onDelete: workflow.handleSafeDelete,

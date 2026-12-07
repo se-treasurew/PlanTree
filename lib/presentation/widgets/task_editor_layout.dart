@@ -12,6 +12,8 @@ class TaskEditorLayout extends StatelessWidget {
     required this.submitLabel,
     required this.fields,
     required this.onSubmit,
+    required this.formKey,
+    required this.saving,
   });
 
   final bool fullScreen;
@@ -19,6 +21,8 @@ class TaskEditorLayout extends StatelessWidget {
   final String submitLabel;
   final List<Widget> fields;
   final VoidCallback onSubmit;
+  final GlobalKey<FormState> formKey;
+  final bool saving;
 
   Widget _actions(BuildContext context) {
     final AppTokens tokens = context.tokens;
@@ -29,7 +33,7 @@ class TaskEditorLayout extends StatelessWidget {
           key: const ValueKey<String>('editor_cancel_button'),
           label: '取消',
           touchTarget: fullScreen,
-          onTap: () => Navigator.of(context).pop(),
+          onTap: saving ? null : () => Navigator.of(context).pop(),
         ),
         SizedBox(width: tokens.space2),
         LinearSurfaceButton(
@@ -37,14 +41,26 @@ class TaskEditorLayout extends StatelessWidget {
           label: submitLabel,
           isPrimary: true,
           touchTarget: fullScreen,
-          onTap: onSubmit,
+          onTap: saving ? null : onSubmit,
         ),
       ],
     );
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope<Object?>(
+    canPop: !saving,
+    child: AbsorbPointer(
+      absorbing: saving,
+      child: Form(
+        key: formKey,
+        autovalidateMode: AutovalidateMode.onUserInteraction,
+        child: _buildContent(context),
+      ),
+    ),
+  );
+
+  Widget _buildContent(BuildContext context) {
     final AppTokens tokens = context.tokens;
     final TextStyle? titleStyle = Theme.of(context).textTheme.titleLarge;
     if (!fullScreen) {

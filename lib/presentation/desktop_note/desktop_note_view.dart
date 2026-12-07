@@ -42,7 +42,7 @@ class DesktopNoteView extends StatefulWidget {
   final ValueChanged<int> onShiftDate;
   final ValueChanged<DesktopNoteViewMode> onSelectViewMode;
   final ValueChanged<String> onQuickAdd, onUnscheduleTask, onDeferTomorrow, onCancelTask, onDeleteTask;
-  final void Function(String title, int startMinute, int endMinute) onCreateScheduledTask;
+  final Future<bool> Function(String title, int startMinute, int endMinute) onCreateScheduledTask;
   final void Function(String taskId, int startMinute, int endMinute) onScheduleTask;
   final void Function(DesktopNoteTaskEntry task) onToggleDone;
   final void Function({bool jumpToDay, bool openToday}) onOpenMainPanel;

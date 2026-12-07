@@ -269,46 +269,67 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('arranges an unscheduled task and guards stale undo', (
-    WidgetTester tester,
-  ) async {
-    late TaskItem task;
-    final data = await pump(
-      tester,
-      seed: (LocalTaskRepository tasks, _) async {
-        task = await tasks.createTask(
-          const CreateTaskInput(
-            title: '可排期任务',
-            granularity: Granularity.day,
-            periodKey: day,
-          ),
-        );
-      },
-    );
-    await tester.longPress(key('mobile_task_edit_${task.id}'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('安排时间'));
-    await tester.pumpAndSettle();
-    await tester.tap(key('mobile_schedule_save'));
-    await tester.pumpAndSettle();
-    expect((await data.tasks.getById(task.id))?.startMinute, 540);
-    expect(find.text('09:00–09:30'), findsOneWidget);
+  testWidgets(
+    'arranges an unscheduled task with confirmation and guards stale undo',
+    (WidgetTester tester) async {
+      late TaskItem task;
+      final data = await pump(
+        tester,
+        seed: (LocalTaskRepository tasks, _) async {
+          task = await tasks.createTask(
+            const CreateTaskInput(
+              title: '可排期任务',
+              granularity: Granularity.day,
+              periodKey: day,
+            ),
+          );
+          await tasks.createTask(
+            const CreateTaskInput(
+              title: '已有排期',
+              granularity: Granularity.day,
+              periodKey: day,
+              startMinute: 550,
+              endMinute: 560,
+            ),
+          );
+        },
+      );
+      await tester.longPress(key('mobile_task_edit_${task.id}'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('安排时间'));
+      await tester.pumpAndSettle();
+      await tester.enterText(key('editor_开始_input'), '905');
+      await tester.pumpAndSettle();
+      await tester.tap(key('mobile_schedule_save'));
+      await tester.pumpAndSettle();
+      expect(find.text('日程重叠'), findsOneWidget);
+      await tester.tap(key('schedule_overlap_cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('905'), findsOneWidget);
+      expect((await data.tasks.getById(task.id))?.startMinute, isNull);
+      await tester.tap(key('mobile_schedule_save'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('schedule_overlap_save'));
+      await tester.pumpAndSettle();
+      expect((await data.tasks.getById(task.id))?.startMinute, 545);
+      expect(find.text('09:05–09:30'), findsOneWidget);
 
-    await data.tasks.updateTask(
-      UpdateTaskInput(taskId: task.id, startMinute: 600, endMinute: 630),
-    );
-    await tester.pump();
-    await tester.tap(key('snackbar_action_button'));
-    await tester.pumpAndSettle();
-    expect((await data.tasks.getById(task.id))?.startMinute, 600);
-    expect(find.textContaining('排期或状态已变化'), findsOneWidget);
+      await data.tasks.updateTask(
+        UpdateTaskInput(taskId: task.id, startMinute: 600, endMinute: 630),
+      );
+      await tester.pump();
+      await tester.tap(key('snackbar_action_button'));
+      await tester.pumpAndSettle();
+      expect((await data.tasks.getById(task.id))?.startMinute, 600);
+      expect(find.textContaining('排期或状态已变化'), findsOneWidget);
 
-    await data.settings.setDayTimelineEnabled(false);
-    await tester.pumpAndSettle();
-    expect(key('mobile_day_timeline'), findsNothing);
-    expect(find.text('10:00–10:30'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+      await data.settings.setDayTimelineEnabled(false);
+      await tester.pumpAndSettle();
+      expect(key('mobile_day_timeline'), findsNothing);
+      expect(find.text('10:00–10:30'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'keeps quick entry visible while typing over a landscape timeline',

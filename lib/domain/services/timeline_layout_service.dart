@@ -227,7 +227,7 @@ class TimelineLayoutService {
     required int originalDurationMinutes,
   }) {
     final int duration = originalDurationMinutes.clamp(
-      minDurationMinutes,
+      1,
       MinuteUtils.maxEndMinute,
     );
     final int clampedStart = targetStartMinute.clamp(
@@ -247,6 +247,12 @@ class TimelineLayoutService {
     required int snappedNewStartMinute,
   }) {
     final int maxStart = originalEndMinute - minDurationMinutes;
+    if (maxStart < MinuteUtils.minStartMinute) {
+      return TimelineSlotRange(
+        startMinute: originalStartMinute,
+        endMinute: originalEndMinute,
+      );
+    }
     final int clampedStart = snappedNewStartMinute.clamp(
       MinuteUtils.minStartMinute,
       maxStart,
@@ -264,6 +270,12 @@ class TimelineLayoutService {
     required int snappedNewEndMinute,
   }) {
     final int minEnd = originalStartMinute + minDurationMinutes;
+    if (minEnd > MinuteUtils.maxEndMinute) {
+      return TimelineSlotRange(
+        startMinute: originalStartMinute,
+        endMinute: originalEndMinute,
+      );
+    }
     final int clampedEnd = snappedNewEndMinute.clamp(
       minEnd,
       MinuteUtils.maxEndMinute,

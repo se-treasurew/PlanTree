@@ -69,6 +69,80 @@ class DesktopNoteTaskEntry {
   }
 }
 
+/// Scoped response to a scheduling action dispatched by the note process.
+class DesktopNoteScheduleFeedback {
+  const DesktopNoteScheduleFeedback({
+    required this.requestId,
+    this.saved = false,
+    this.errorMessage,
+    this.overlap,
+  });
+
+  final String requestId;
+  final bool saved;
+  final String? errorMessage;
+  final DesktopNoteScheduleOverlap? overlap;
+
+  Map<String, Object?> toMap() => <String, Object?>{
+    'requestId': requestId,
+    'saved': saved,
+    'errorMessage': ?errorMessage,
+    'overlap': ?overlap?.toMap(),
+  };
+
+  factory DesktopNoteScheduleFeedback.fromMap(Map<Object?, Object?> raw) {
+    final Object? overlap = raw['overlap'];
+    return DesktopNoteScheduleFeedback(
+      requestId: raw['requestId']! as String,
+      saved: raw['saved'] == true,
+      errorMessage: raw['errorMessage'] as String?,
+      overlap: overlap is Map<Object?, Object?>
+          ? DesktopNoteScheduleOverlap.fromMap(overlap)
+          : null,
+    );
+  }
+}
+
+class DesktopNoteScheduleOverlap {
+  const DesktopNoteScheduleOverlap({
+    required this.confirmationId,
+    required this.periodKey,
+    required this.startMinute,
+    required this.endMinute,
+    required this.conflicts,
+  });
+
+  final String confirmationId;
+  final String periodKey;
+  final int startMinute;
+  final int endMinute;
+  final List<DesktopNoteTaskEntry> conflicts;
+
+  Map<String, Object?> toMap() => <String, Object?>{
+    'confirmationId': confirmationId,
+    'periodKey': periodKey,
+    'startMinute': startMinute,
+    'endMinute': endMinute,
+    'conflicts': conflicts
+        .map((DesktopNoteTaskEntry task) => task.toMap())
+        .toList(),
+  };
+
+  factory DesktopNoteScheduleOverlap.fromMap(Map<Object?, Object?> raw) {
+    final List<Object?> conflicts = raw['conflicts']! as List<Object?>;
+    return DesktopNoteScheduleOverlap(
+      confirmationId: raw['confirmationId']! as String,
+      periodKey: raw['periodKey']! as String,
+      startMinute: raw['startMinute']! as int,
+      endMinute: raw['endMinute']! as int,
+      conflicts: List<DesktopNoteTaskEntry>.unmodifiable(<DesktopNoteTaskEntry>[
+        for (final Object? task in conflicts)
+          DesktopNoteTaskEntry.fromMap(task! as Map<Object?, Object?>),
+      ]),
+    );
+  }
+}
+
 /// Complete immutable state snapshot rendered by the Desktop Note.
 class DesktopNoteSnapshot {
   const DesktopNoteSnapshot({
@@ -84,6 +158,8 @@ class DesktopNoteSnapshot {
     this.viewMode = DesktopNoteViewMode.list,
     this.timelineZoomPanEnabled = true,
     this.timelineDragLockThresholdPercent = 40,
+    this.scheduleScopeId = '',
+    this.scheduleFeedback,
   });
 
   static const DesktopNoteSnapshot empty = DesktopNoteSnapshot(
@@ -113,6 +189,8 @@ class DesktopNoteSnapshot {
   final DesktopNoteViewMode viewMode;
   final bool timelineZoomPanEnabled;
   final int timelineDragLockThresholdPercent;
+  final String scheduleScopeId;
+  final DesktopNoteScheduleFeedback? scheduleFeedback;
 
   /// Effective `YYYY-MM-DD` date currently displayed in the note.
   String get effectiveDateKey =>
@@ -128,8 +206,7 @@ class DesktopNoteSnapshot {
   List<DesktopNoteTaskEntry> get unscheduledTasks =>
       tasks.where((DesktopNoteTaskEntry t) => !t.isScheduled).toList();
 
-  int get doneCount =>
-      tasks.where((DesktopNoteTaskEntry t) => t.isDone).length;
+  int get doneCount => tasks.where((DesktopNoteTaskEntry t) => t.isDone).length;
 
   int get activeTotalCount =>
       tasks.where((DesktopNoteTaskEntry t) => !t.isCancelled).length;
@@ -148,6 +225,8 @@ class DesktopNoteSnapshot {
       'viewMode': viewMode.wireValue,
       'timelineZoomPanEnabled': timelineZoomPanEnabled,
       'timelineDragLockThresholdPercent': timelineDragLockThresholdPercent,
+      'scheduleScopeId': scheduleScopeId,
+      'scheduleFeedback': ?scheduleFeedback?.toMap(),
     };
   }
 
@@ -160,6 +239,7 @@ class DesktopNoteSnapshot {
     ];
     final String todayKey = (raw['todayKey'] as String?) ?? '';
     final String rawSelected = (raw['selectedDateKey'] as String?) ?? '';
+    final Object? scheduleFeedback = raw['scheduleFeedback'];
 
     return DesktopNoteSnapshot(
       todayKey: todayKey,
@@ -172,11 +252,14 @@ class DesktopNoteSnapshot {
       locked: (raw['locked'] as bool?) ?? false,
       opacityPercent: (raw['opacityPercent'] as num?)?.toInt() ?? 96,
       viewMode: DesktopNoteViewMode.fromWireValue(raw['viewMode'] as String?),
-      timelineZoomPanEnabled:
-          (raw['timelineZoomPanEnabled'] as bool?) ?? true,
+      timelineZoomPanEnabled: (raw['timelineZoomPanEnabled'] as bool?) ?? true,
       timelineDragLockThresholdPercent:
           ((raw['timelineDragLockThresholdPercent'] as num?)?.toInt() ?? 40)
               .clamp(0, 100),
+      scheduleScopeId: raw['scheduleScopeId'] as String? ?? '',
+      scheduleFeedback: scheduleFeedback is Map<Object?, Object?>
+          ? DesktopNoteScheduleFeedback.fromMap(scheduleFeedback)
+          : null,
     );
   }
 }

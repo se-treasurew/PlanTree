@@ -104,6 +104,40 @@ Future<void> _save(WidgetTester tester) async {
 void main() {
   for (final bool fullScreen in <bool>[false, true]) {
     final String mode = fullScreen ? 'full-screen' : 'dialog';
+    testWidgets('$mode keeps the draft when overlap confirmation is canceled', (
+      WidgetTester tester,
+    ) async {
+      final env = await _openEditor(tester, fullScreen: fullScreen);
+      await env.repository.createTask(
+        const CreateTaskInput(
+          title: '已有约会',
+          granularity: Granularity.day,
+          periodKey: '2026-11-30',
+          startMinute: 580,
+          endMinute: 620,
+        ),
+      );
+      final Finder endInput = _key('editor_结束_input');
+      await tester.ensureVisible(endInput);
+      await tester.enterText(endInput, '09:49');
+      await _save(tester);
+      expect(find.text('日程重叠'), findsOneWidget);
+      expect(find.text('已有约会'), findsOneWidget);
+      expect(find.text('09:40–10:20'), findsOneWidget);
+      await tester.tap(_key('schedule_overlap_cancel'));
+      await tester.pumpAndSettle();
+      expect(endInput, findsOneWidget);
+      expect(find.text('09:49'), findsOneWidget);
+      expect((await env.repository.getById(env.task.id))!.endMinute, 570);
+
+      await _save(tester);
+      await tester.tap(_key('schedule_overlap_save'));
+      await tester.pumpAndSettle();
+      expect(endInput, findsNothing);
+      expect((await env.repository.getById(env.task.id))!.endMinute, 589);
+      expect(await env.repository.getAllLive(), hasLength(4));
+    });
+
     testWidgets('$mode title-only edit preserves concurrent updates', (
       WidgetTester tester,
     ) async {
@@ -157,6 +191,40 @@ void main() {
       expect(find.textContaining('任务排期或状态已变化'), findsOneWidget);
     });
   }
+
+  testWidgets('a newly synced overlap still needs confirmation', (
+    WidgetTester tester,
+  ) async {
+    final env = await _openEditor(tester, fullScreen: false);
+    await env.repository.createTask(
+      const CreateTaskInput(
+        title: '首先展示的排期',
+        granularity: Granularity.day,
+        periodKey: '2026-11-30',
+        startMinute: 580,
+        endMinute: 595,
+      ),
+    );
+    await tester.enterText(_key('editor_结束_input'), '10:30');
+    await _save(tester);
+    expect(find.text('首先展示的排期'), findsOneWidget);
+    await env.repository.createTask(
+      const CreateTaskInput(
+        title: '确认期间出现的排期',
+        granularity: Granularity.day,
+        periodKey: '2026-11-30',
+        startMinute: 600,
+        endMinute: 615,
+      ),
+    );
+    await tester.tap(_key('schedule_overlap_save'));
+    await tester.pumpAndSettle();
+    expect(find.text('确认期间出现的排期'), findsOneWidget);
+    expect((await env.repository.getById(env.task.id))!.endMinute, 570);
+    await tester.tap(_key('schedule_overlap_save'));
+    await tester.pumpAndSettle();
+    expect((await env.repository.getById(env.task.id))!.endMinute, 630);
+  });
 
   testWidgets('editing a title preserves a parent absent from the chooser', (
     WidgetTester tester,

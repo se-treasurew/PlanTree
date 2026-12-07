@@ -1,8 +1,12 @@
 import 'dart:async';
 
+import 'package:uuid/uuid.dart';
+
 import '../../domain/models/app_settings.dart';
 import '../../domain/models/desktop_note_snapshot.dart';
+import '../../domain/models/domain_exception.dart';
 import '../../domain/models/granularity.dart';
+import '../../domain/models/schedule_overlap.dart';
 import '../../domain/models/task_item.dart';
 import '../../domain/models/task_status.dart';
 import '../../domain/repositories/settings_repository.dart';
@@ -51,6 +55,9 @@ class DesktopNoteCoordinator {
   bool _isNoteVisible = false;
   bool _started = false;
   bool _disposed = false;
+  String _scheduleScopeId = const Uuid().v7();
+  _PendingNoteSchedule? _pendingSchedule;
+  DesktopNoteScheduleFeedback? _scheduleFeedback;
 
   String get selectedDateKey => _selectedDateKey;
 
@@ -240,6 +247,8 @@ class DesktopNoteCoordinator {
       timelineZoomPanEnabled: _settings.timelineZoomPanEnabled,
       timelineDragLockThresholdPercent:
           _settings.timelineDragLockThresholdPercent,
+      scheduleScopeId: _scheduleScopeId,
+      scheduleFeedback: _scheduleFeedback,
     );
   }
 
@@ -303,6 +312,7 @@ class DesktopNoteCoordinator {
       }
     } else if (_isNoteVisible) {
       _isNoteVisible = false;
+      _resetScheduleScope();
       await noteService.hide();
     }
   }
@@ -338,6 +348,101 @@ class DesktopNoteCoordinator {
     unawaited(boundsStore.save(_windowState));
     if (modeChanged && _isNoteVisible) {
       unawaited(noteService.pushSnapshot(buildSnapshot()));
+    }
+  }
+
+  void _resetScheduleScope() {
+    _scheduleScopeId = const Uuid().v7();
+    _pendingSchedule = null;
+    _scheduleFeedback = null;
+  }
+
+  Future<void> _beginSchedule(
+    Map<Object?, Object?> payload,
+    Future<TaskItem> Function(ScheduleOverlapApproval?) write,
+  ) async {
+    final String? requestId = payload['requestId'] as String?;
+    if (!_isNoteVisible ||
+        payload['scheduleScopeId'] != _scheduleScopeId ||
+        requestId == null ||
+        requestId.isEmpty ||
+        (_pendingSchedule != null && _scheduleFeedback?.overlap == null) ||
+        _scheduleFeedback?.requestId == requestId) {
+      return;
+    }
+    final _PendingNoteSchedule pending = _PendingNoteSchedule(requestId, write);
+    _pendingSchedule = pending;
+    _scheduleFeedback = null;
+    await _writeSchedule(pending, null);
+  }
+
+  Future<void> _writeSchedule(
+    _PendingNoteSchedule pending,
+    ScheduleOverlapApproval? approval,
+  ) async {
+    DesktopNoteScheduleFeedback feedback;
+    try {
+      await pending.write(approval);
+      feedback = DesktopNoteScheduleFeedback(
+        requestId: pending.requestId,
+        saved: true,
+      );
+    } on ScheduleOverlapException catch (overlap) {
+      pending.approval = overlap.approval;
+      feedback = DesktopNoteScheduleFeedback(
+        requestId: pending.requestId,
+        overlap: DesktopNoteScheduleOverlap(
+          confirmationId: const Uuid().v7(),
+          periodKey: overlap.periodKey,
+          startMinute: overlap.startMinute,
+          endMinute: overlap.endMinute,
+          conflicts: List<DesktopNoteTaskEntry>.unmodifiable(
+            <DesktopNoteTaskEntry>[
+              for (final TaskItem task in overlap.conflicts)
+                DesktopNoteTaskEntry(
+                  id: task.id,
+                  title: task.title,
+                  status: task.status,
+                  deferCount: task.deferCount,
+                  startMinute: task.startMinute,
+                  endMinute: task.endMinute,
+                ),
+            ],
+          ),
+        ),
+      );
+    } on Object catch (error) {
+      feedback = DesktopNoteScheduleFeedback(
+        requestId: pending.requestId,
+        errorMessage: error is DomainException ? error.message : '保存排期失败，请重试。',
+      );
+    }
+    if (_disposed || !identical(_pendingSchedule, pending)) return;
+    if (feedback.overlap == null) _pendingSchedule = null;
+    _scheduleFeedback = feedback;
+    await noteService.pushSnapshot(buildSnapshot());
+  }
+
+  Future<void> _answerSchedule(Map<Object?, Object?> payload) async {
+    final _PendingNoteSchedule? pending = _pendingSchedule;
+    final DesktopNoteScheduleOverlap? overlap = _scheduleFeedback?.overlap;
+    if (!_isNoteVisible ||
+        pending == null ||
+        overlap == null ||
+        payload['scheduleScopeId'] != _scheduleScopeId ||
+        payload['requestId'] != pending.requestId ||
+        payload['confirmationId'] != overlap.confirmationId) {
+      return;
+    }
+    _scheduleFeedback = null;
+    if (payload['confirmed'] == true) {
+      await _writeSchedule(pending, pending.approval!);
+    } else {
+      _pendingSchedule = null;
+      _scheduleFeedback = DesktopNoteScheduleFeedback(
+        requestId: pending.requestId,
+      );
+      await noteService.pushSnapshot(buildSnapshot());
     }
   }
 
@@ -413,13 +518,20 @@ class DesktopNoteCoordinator {
           if (title.isEmpty || startMinute == null || endMinute == null) {
             return;
           }
-          await taskRepository.createTask(
-            CreateTaskInput(
-              title: title,
-              granularity: Granularity.day,
-              periodKey: _activeSelectedDateKey(),
-              startMinute: startMinute,
-              endMinute: endMinute,
+          final String periodKey =
+              payload['periodKey'] as String? ?? _activeSelectedDateKey();
+          await _beginSchedule(
+            payload,
+            (ScheduleOverlapApproval? approval) => taskRepository.createTask(
+              CreateTaskInput(
+                title: title,
+                granularity: Granularity.day,
+                periodKey: periodKey,
+                startMinute: startMinute,
+                endMinute: endMinute,
+              ),
+              checkScheduleOverlap: true,
+              overlapApproval: approval,
             ),
           );
         case 'scheduleTask':
@@ -429,21 +541,30 @@ class DesktopNoteCoordinator {
           if (taskId.isEmpty || startMinute == null || endMinute == null) {
             return;
           }
-          await taskRepository.updateTask(
-            UpdateTaskInput(
-              taskId: taskId,
-              startMinute: startMinute,
-              endMinute: endMinute,
-            ),
-          );
+          TaskItem? expected;
+          await _beginSchedule(payload, (
+            ScheduleOverlapApproval? approval,
+          ) async {
+            expected ??= await taskRepository.getById(taskId);
+            if (expected == null) throw TaskNotFoundException(taskId);
+            return taskRepository.updateTask(
+              UpdateTaskInput(
+                taskId: taskId,
+                startMinute: startMinute,
+                endMinute: endMinute,
+                expectedSchedule: expected,
+              ),
+              checkScheduleOverlap: true,
+              overlapApproval: approval,
+            );
+          });
+        case 'answerSchedule':
+          await _answerSchedule(payload);
         case 'unscheduleTask':
           final String taskId = (payload['taskId'] as String?) ?? '';
           if (taskId.isEmpty) return;
           await taskRepository.updateTask(
-            UpdateTaskInput(
-              taskId: taskId,
-              clearSchedule: true,
-            ),
+            UpdateTaskInput(taskId: taskId, clearSchedule: true),
           );
         case 'toggleDone':
           final String taskId = (payload['taskId'] as String?) ?? '';
@@ -457,18 +578,22 @@ class DesktopNoteCoordinator {
         case 'deferTomorrow':
           final String taskId = (payload['taskId'] as String?) ?? '';
           if (taskId.isEmpty) return;
-          String baseDayKey = _activeSelectedDateKey();
-          for (final TaskItem t in _liveTasks) {
-            if (t.id == taskId) {
-              baseDayKey = t.periodKey;
-              break;
+          String? nextDay;
+          await _beginSchedule(payload, (
+            ScheduleOverlapApproval? approval,
+          ) async {
+            if (nextDay == null) {
+              final TaskItem? task = await taskRepository.getById(taskId);
+              if (task == null) throw TaskNotFoundException(taskId);
+              nextDay = PeriodKeyUtils.shiftDayKey(task.periodKey, 1);
             }
-          }
-          final String nextDay = PeriodKeyUtils.shiftDayKey(baseDayKey, 1);
-          await taskRepository.deferTask(
-            taskId: taskId,
-            targetPeriodKey: nextDay,
-          );
+            return taskRepository.deferTask(
+              taskId: taskId,
+              targetPeriodKey: nextDay!,
+              checkScheduleOverlap: true,
+              overlapApproval: approval,
+            );
+          });
         case 'cancelTask':
           final String taskId = (payload['taskId'] as String?) ?? '';
           if (taskId.isEmpty) return;
@@ -513,6 +638,7 @@ class DesktopNoteCoordinator {
           await lifecycleService.showAndFocusWindow();
         case 'closeNote':
           _isNoteVisible = false;
+          _resetScheduleScope();
           await noteService.hide();
           await settingsRepository.setDesktopNoteEnabled(false);
       }
@@ -526,6 +652,7 @@ class DesktopNoteCoordinator {
       return;
     }
     _disposed = true;
+    _resetScheduleScope();
     _midnightTimer?.cancel();
     _midnightTimer = null;
     noteService.setCallbacks();
@@ -534,4 +661,12 @@ class DesktopNoteCoordinator {
     await _tasksSub?.cancel();
     _tasksSub = null;
   }
+}
+
+class _PendingNoteSchedule {
+  _PendingNoteSchedule(this.requestId, this.write);
+
+  final String requestId;
+  final Future<TaskItem> Function(ScheduleOverlapApproval?) write;
+  ScheduleOverlapApproval? approval;
 }

@@ -1,14 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/minute_utils.dart';
 import 'linear_surface_button.dart';
 import 'task_schedule_minute_field.dart';
+import 'task_schedule_reminder_field.dart';
 
-/// Optional schedule + reminder offset editor embedded inside [TaskEditorDialog]
-/// for DAY tasks.
-class TaskScheduleFields extends StatelessWidget {
+/// Optional schedule and reminder fields for a day task. The host validates
+/// its enclosing [Form] before saving, including when the input has focus.
+class TaskScheduleFields extends StatefulWidget {
   const TaskScheduleFields({
     super.key,
     required this.startMinute,
@@ -24,14 +24,90 @@ class TaskScheduleFields extends StatelessWidget {
   final void Function(int? start, int? end, int? remindOffset) onChanged;
   final bool touchTarget;
 
-  static const List<int> _presetRemindOffsets = <int>[0, 5, 10, 15, 30, 60];
+  @override
+  State<TaskScheduleFields> createState() => _TaskScheduleFieldsState();
+}
 
-  bool get _hasSchedule => startMinute != null && endMinute != null;
+class _TaskScheduleFieldsState extends State<TaskScheduleFields> {
+  late final TextEditingController _start;
+  late final TextEditingController _end;
+
+  bool get _hasSchedule =>
+      widget.startMinute != null && widget.endMinute != null;
+  int? get _startMinute => MinuteUtils.tryParseTimeInput(_start.text);
+  int? get _endMinute => MinuteUtils.tryParseTimeInput(_end.text, isEnd: true);
+
+  static String _format(int? minute) =>
+      minute == null ? '' : MinuteUtils.formatMinuteOfDay(minute);
+
+  @override
+  void initState() {
+    super.initState();
+    _start = TextEditingController(text: _format(widget.startMinute));
+    _end = TextEditingController(text: _format(widget.endMinute));
+  }
+
+  @override
+  void didUpdateWidget(TaskScheduleFields oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_hasSchedule) return;
+    if (widget.startMinute != oldWidget.startMinute &&
+        widget.startMinute != _startMinute) {
+      _start.text = _format(widget.startMinute);
+    }
+    if (widget.endMinute != oldWidget.endMinute &&
+        widget.endMinute != _endMinute) {
+      _end.text = _format(widget.endMinute);
+    }
+  }
+
+  @override
+  void dispose() {
+    _start.dispose();
+    _end.dispose();
+    super.dispose();
+  }
+
+  void _publishTime() {
+    setState(() {});
+    final int? start = _startMinute;
+    final int? end = _endMinute;
+    if (start != null && end != null && end > start) {
+      widget.onChanged(start, end, widget.remindOffsetMinutes);
+    }
+  }
+
+  void _pickStart(int start) {
+    final bool changed = start != _startMinute;
+    _start.text = _format(start);
+    final int? end = _endMinute;
+    final int minimumEnd = widget.touchTarget
+        ? start + MinuteUtils.minTimelineSlotMinutes
+        : start + 1;
+    if (changed && end != null && end < minimumEnd) {
+      _end.text = _format(
+        (start + MinuteUtils.defaultTimelineDurationMinutes).clamp(
+          MinuteUtils.minEndMinute,
+          MinuteUtils.maxEndMinute,
+        ),
+      );
+    }
+    _publishTime();
+  }
+
+  String? _validateEnd(String? _) {
+    final int? end = _endMinute;
+    final int? start = _startMinute;
+    if (end == null) return '请输入 00:01–24:00';
+    if (start != null && end <= start) return '须晚于开始时间';
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) {
     final AppTokens tokens = context.tokens;
     final TextTheme textTheme = Theme.of(context).textTheme;
+    final bool touchTarget = widget.touchTarget;
 
     if (!_hasSchedule) {
       final List<Widget> addSchedule = <Widget>[
@@ -43,7 +119,7 @@ class TaskScheduleFields extends StatelessWidget {
           label: '添加排期（默认 30 分钟）',
           compact: true,
           touchTarget: touchTarget,
-          onTap: () => onChanged(540, 570, null),
+          onTap: () => widget.onChanged(540, 570, null),
         ),
       ];
       return touchTarget
@@ -57,35 +133,34 @@ class TaskScheduleFields extends StatelessWidget {
           : Row(children: addSchedule);
     }
 
-    final int start = startMinute!;
-    final int end = endMinute!;
+    final int start = _startMinute ?? widget.startMinute!;
+    final int end = _endMinute ?? widget.endMinute!;
     final Widget startField = TaskScheduleMinuteField(
       label: '开始',
+      controller: _start,
       minute: start,
       minMinute: MinuteUtils.minStartMinute,
       maxMinute: touchTarget
           ? MinuteUtils.maxEndMinute - MinuteUtils.minTimelineSlotMinutes
           : MinuteUtils.maxStartMinute,
       touchTarget: touchTarget,
-      onPick: (int nextStart) {
-        final int earliestEnd = nextStart + MinuteUtils.minTimelineSlotMinutes;
-        final bool adjust = touchTarget ? end < earliestEnd : end <= nextStart;
-        final int nextEnd = adjust
-            ? (nextStart + MinuteUtils.defaultTimelineDurationMinutes).clamp(
-                touchTarget ? earliestEnd : nextStart + 1,
-                MinuteUtils.maxEndMinute,
-              )
-            : end;
-        onChanged(nextStart, nextEnd, remindOffsetMinutes);
-      },
+      onEdited: _publishTime,
+      validator: (_) => _startMinute == null ? '请输入 00:00–23:59' : null,
+      onPick: _pickStart,
     );
     final Widget endField = TaskScheduleMinuteField(
       label: '结束',
+      controller: _end,
       minute: end,
-      minMinute: start + MinuteUtils.minTimelineSlotMinutes,
+      minMinute: start + 1,
       maxMinute: MinuteUtils.maxEndMinute,
       touchTarget: touchTarget,
-      onPick: (int nextEnd) => onChanged(start, nextEnd, remindOffsetMinutes),
+      onEdited: _publishTime,
+      validator: _validateEnd,
+      onPick: (int nextEnd) {
+        _end.text = _format(nextEnd);
+        _publishTime();
+      },
     );
 
     return Container(
@@ -110,7 +185,7 @@ class TaskScheduleFields extends StatelessWidget {
                 label: '清除排期',
                 compact: true,
                 touchTarget: touchTarget,
-                onTap: () => onChanged(null, null, null),
+                onTap: () => widget.onChanged(null, null, null),
               ),
             ],
           ),
@@ -121,6 +196,7 @@ class TaskScheduleFields extends StatelessWidget {
             endField,
           ] else
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Expanded(child: startField),
                 SizedBox(width: tokens.space2),
@@ -128,54 +204,11 @@ class TaskScheduleFields extends StatelessWidget {
               ],
             ),
           SizedBox(height: tokens.space2),
-          Row(
-            children: <Widget>[
-              Text('提醒提前量', style: textTheme.bodySmall),
-              SizedBox(width: tokens.space3),
-              Expanded(
-                child: DropdownButtonHideUnderline(
-                  child: Container(
-                    constraints: touchTarget
-                        ? const BoxConstraints(minHeight: 48)
-                        : null,
-                    padding: EdgeInsets.symmetric(horizontal: tokens.space2),
-                    decoration: BoxDecoration(
-                      color: tokens.bgSurface,
-                      borderRadius: BorderRadius.circular(tokens.radiusMd),
-                      border: Border.all(
-                        color: tokens.borderSubtle,
-                        width: tokens.borderWidth,
-                      ),
-                    ),
-                    child: DropdownButton<int?>(
-                      isExpanded: true,
-                      isDense: !touchTarget,
-                      value: _presetRemindOffsets.contains(remindOffsetMinutes)
-                          ? remindOffsetMinutes
-                          : null,
-                      dropdownColor: tokens.bgSurface,
-                      elevation: 0,
-                      style: AppTheme.tabular(textTheme.bodySmall!),
-                      items: <DropdownMenuItem<int?>>[
-                        const DropdownMenuItem<int?>(
-                          value: null,
-                          child: Text('不提醒'),
-                        ),
-                        ..._presetRemindOffsets.map(
-                          (int offset) => DropdownMenuItem<int?>(
-                            value: offset,
-                            child: Text(offset == 0 ? '准点提醒' : '提前 $offset 分钟'),
-                          ),
-                        ),
-                      ],
-                      onChanged: (int? nextOffset) {
-                        onChanged(start, end, nextOffset);
-                      },
-                    ),
-                  ),
-                ),
-              ),
-            ],
+          TaskScheduleReminderField(
+            touchTarget: touchTarget,
+            offset: widget.remindOffsetMinutes,
+            onChanged: (int? offset) =>
+                widget.onChanged(widget.startMinute, widget.endMinute, offset),
           ),
         ],
       ),

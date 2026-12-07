@@ -21,6 +21,7 @@ Future<TaskEditorResult?> showTaskEditorDialog(
   int? initialStartMinute,
   int? initialEndMinute,
   bool fullScreen = false,
+  Future<bool> Function(BuildContext, TaskEditorResult)? onSave,
 }) {
   final Widget editor = TaskEditorForm(
     fullScreen: fullScreen,
@@ -36,6 +37,7 @@ Future<TaskEditorResult?> showTaskEditorDialog(
     initialParentId: existingTask?.parentId ?? initialParentId,
     initialStartMinute: existingTask?.startMinute ?? initialStartMinute,
     initialEndMinute: existingTask?.endMinute ?? initialEndMinute,
+    onSave: onSave,
   );
   if (fullScreen) {
     return Navigator.of(context, rootNavigator: true).push(

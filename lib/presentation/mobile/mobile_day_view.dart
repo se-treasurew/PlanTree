@@ -60,7 +60,6 @@ class _MobileDayViewState extends ConsumerState<MobileDayView> {
     final DateTime date = widget.date;
     final DateTime today = PeriodKeyUtils.dateOnly(widget.now);
     final String day = Granularity.day.periodKeyForDate(date);
-    final TaskActionsController actions = ref.read(taskActionsProvider);
     final TaskWorkflowHelper workflow = TaskWorkflowHelper(
       context: context,
       ref: ref,
@@ -68,10 +67,7 @@ class _MobileDayViewState extends ConsumerState<MobileDayView> {
       today: today,
       fullScreenEditor: true,
     );
-    final MobileDayScheduleActions schedule = MobileDayScheduleActions(
-      workflow,
-      actions,
-    );
+    final MobileDayScheduleActions schedule = MobileDayScheduleActions(workflow);
     final AsyncValue<List<TaskItem>> tasks = ref.watch(
       selectedDayTasksProvider,
     );
@@ -114,7 +110,7 @@ class _MobileDayViewState extends ConsumerState<MobileDayView> {
           all: all,
           scheduled: scheduled,
           groupSchedule: widget.timelineEnabled,
-          overdue: _MobileOverdue(workflow: workflow, actions: actions),
+          overdue: _MobileOverdue(workflow: workflow),
           row: (TaskItem task) => MobileTaskRow(
             key: ValueKey<String>(task.id),
             task: task,
@@ -220,10 +216,9 @@ class _MobileDayViewState extends ConsumerState<MobileDayView> {
 }
 
 class _MobileOverdue extends ConsumerWidget {
-  const _MobileOverdue({required this.workflow, required this.actions});
+  const _MobileOverdue({required this.workflow});
 
   final TaskWorkflowHelper workflow;
-  final TaskActionsController actions;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => OverdueCollapsibleBar(
@@ -231,17 +226,12 @@ class _MobileOverdue extends ConsumerWidget {
     expanded: ref.watch(overdueExpandedProvider),
     onToggleExpanded: ref.read(overdueExpandedProvider.notifier).toggle,
     onLoadMore: ref.read(overdueExpansionStepsProvider.notifier).loadMore,
-    onCompleteCatchUp: (TaskItem task) =>
-        workflow.runAction(() => actions.setStatus(task.id, TaskStatus.done)),
-    onDeferToToday: (TaskItem task) => workflow.runAction(
-      () => actions.deferTask(
-        task.id,
-        Granularity.day.periodKeyForDate(workflow.today),
-      ),
+    onCompleteCatchUp: (TaskItem task) => workflow.changeStatus(task, TaskStatus.done),
+    onDeferToToday: (TaskItem task) => workflow.deferTask(
+      task,
+      Granularity.day.periodKeyForDate(workflow.today),
     ),
     onDeferPickDate: workflow.handleDeferPick,
-    onCancelTask: (TaskItem task) => workflow.runAction(
-      () => actions.setStatus(task.id, TaskStatus.cancelled),
-    ),
+    onCancelTask: (TaskItem task) => workflow.changeStatus(task, TaskStatus.cancelled),
   );
 }

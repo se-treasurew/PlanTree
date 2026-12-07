@@ -29,6 +29,32 @@ void main() {
   const TimelineLayoutService service = TimelineLayoutService();
 
   group('TimelineLayoutService snapping, drop, move, resize & drag-create', () {
+    test('moves minute-level tasks without rounding their duration', () {
+      expect(
+        service.computeMoveSchedule(
+          targetStartMinute: 1440,
+          originalDurationMinutes: 3,
+        ),
+        const TimelineSlotRange(startMinute: 1437, endMinute: 1440),
+      );
+      expect(
+        service.computeResizeTop(
+          originalStartMinute: 1,
+          originalEndMinute: 4,
+          snappedNewStartMinute: 0,
+        ),
+        const TimelineSlotRange(startMinute: 1, endMinute: 4),
+      );
+      expect(
+        service.computeResizeBottom(
+          originalStartMinute: 1437,
+          originalEndMinute: 1438,
+          snappedNewEndMinute: 1440,
+        ),
+        const TimelineSlotRange(startMinute: 1437, endMinute: 1438),
+      );
+    });
+
     test('snaps minutes to 15-minute grid and clamps within 0..1440', () {
       expect(service.snapMinute(7.0), 0);
       expect(service.snapMinute(8.0), 15);

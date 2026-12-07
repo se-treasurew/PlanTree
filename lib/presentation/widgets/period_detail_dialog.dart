@@ -172,27 +172,20 @@ class _PeriodDetailDialogState extends ConsumerState<_PeriodDetailDialog> {
                             parentTask: task.parentId == null
                                 ? null
                                 : tasksById[task.parentId!],
-                            onToggleDone: () => workflow
-                                .runAction(() => actions.toggleDone(task)),
+                            onToggleDone: () => workflow.toggleDone(task),
                             onEdit: () => workflow.openEditDialog(task),
-                            onDeferNext: () => workflow.runAction(
-                              () => actions.deferTask(
-                                task.id,
-                                task.granularity
-                                    .shiftPeriodKey(task.periodKey, 1),
-                              ),
+                            onDeferNext: () => workflow.deferTask(
+                              task,
+                              task.granularity.shiftPeriodKey(task.periodKey, 1),
                             ),
                             onDeferPick: () => workflow.handleDeferPick(task),
-                            onCopyNext: () => workflow.runAction(
-                              () => actions.copyTaskToPeriod(
-                                task.id,
-                                task.granularity
-                                    .shiftPeriodKey(task.periodKey, 1),
-                              ),
+                            onCopyNext: () => workflow.copyTask(
+                              task,
+                              task.granularity.shiftPeriodKey(task.periodKey, 1),
                             ),
                             onCopyPick: () => workflow.handleCopyPick(task),
-                            onChangeStatus: (TaskStatus s) => workflow
-                                .runAction(() => actions.setStatus(task.id, s)),
+                            onChangeStatus: (TaskStatus s) =>
+                                workflow.changeStatus(task, s),
                             onDelete: () => workflow.handleSafeDelete(task),
                             onUnschedule: task.isScheduled
                                 ? () => workflow.runAction(

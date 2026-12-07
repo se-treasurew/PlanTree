@@ -26,7 +26,7 @@ class DesktopNoteTimeline extends StatefulWidget {
   final int dragLockThresholdPercent;
   final List<DesktopNoteTaskEntry> scheduledTasks;
   final void Function(String taskId, int startMinute, int endMinute) onScheduleTask;
-  final void Function(String title, int startMinute, int endMinute) onCreateScheduledTask;
+  final Future<bool> Function(String title, int startMinute, int endMinute) onCreateScheduledTask;
   final ValueChanged<String> onUnscheduleTask, onDeferNext, onCancelTask, onDeleteTask;
   final void Function(DesktopNoteTaskEntry task) onToggleDone;
   final VoidCallback onOpenInMainPanel;
@@ -142,12 +142,15 @@ class _DesktopNoteTimelineState extends State<DesktopNoteTimeline> {
     WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _createFocus.requestFocus(); });
   }
 
-  void _commitCreate() {
+  Future<void> _commitCreate() async {
     final TimelineSlotRange? range = _pendingCreateRange;
     final String title = _createController.text.trim();
-    setState(() { _pendingCreateRange = null; _hoverRange = null; });
-    _createController.clear();
-    if (range != null && title.isNotEmpty) widget.onCreateScheduledTask(title, range.startMinute, range.endMinute);
+    if (range == null || title.isEmpty) return;
+    final bool saved = await widget.onCreateScheduledTask(title, range.startMinute, range.endMinute);
+    if (mounted && saved && identical(range, _pendingCreateRange) && title == _createController.text.trim()) {
+      setState(() => _pendingCreateRange = _hoverRange = null);
+      _createController.clear();
+    }
   }
 
   @override
@@ -165,7 +168,7 @@ class _DesktopNoteTimelineState extends State<DesktopNoteTimeline> {
           DesktopNoteTimelineCreateBar(
             key: const ValueKey<String>('note_timeline_create_bar'),
             range: _pendingCreateRange!, controller: _createController, focusNode: _createFocus,
-            onCommit: _commitCreate,
+            onCommit: () => unawaited(_commitCreate()),
             onCancel: () { setState(() { _pendingCreateRange = null; _hoverRange = null; }); _createController.clear(); },
           ),
         Expanded(

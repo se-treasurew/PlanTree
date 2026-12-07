@@ -62,12 +62,8 @@ class DayView extends ConsumerWidget {
     final String todayKey = PeriodKeyUtils.formatDayKey(today);
     final String selectedDayKey = PeriodKeyUtils.formatDayKey(selectedDate);
     void openTree(TaskItem t) => ref.read(relationDrawerTaskIdProvider.notifier).open(t.id);
-    void deferNext(TaskItem t) => workflow.runAction(() => actions.deferTask(t.id, t.granularity.shiftPeriodKey(t.periodKey, 1)));
-    void copyNext(TaskItem t) {
-      final String next = t.granularity.shiftPeriodKey(t.periodKey, 1);
-      workflow.runAction(() => actions.copyTaskToPeriod(t.id, next), successMessage: '已复制至 $next');
-    }
-    void changeStatus(TaskItem t, TaskStatus s) => workflow.runAction(() => actions.setStatus(t.id, s));
+    void deferNext(TaskItem t) => workflow.deferTask(t, t.granularity.shiftPeriodKey(t.periodKey, 1));
+    void copyNext(TaskItem t) => workflow.copyTask(t, t.granularity.shiftPeriodKey(t.periodKey, 1));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -126,13 +122,13 @@ class DayView extends ConsumerWidget {
                       onExpandSection: (Granularity g) => ref.read(dayReferenceCollapsedSectionsProvider.notifier).expand(g),
                       onCreateUpperTask: (Granularity g, String key) => workflow.openCreateDialog(initialGranularity: g, initialPeriodKey: key),
                       onEditUpperTask: workflow.openEditDialog,
-                      onToggleDone: (TaskItem t) => workflow.runAction(() => actions.toggleDone(t)),
+                      onToggleDone: workflow.toggleDone,
                       onDeleteUpperTask: workflow.handleSafeDelete,
                       onDeferNext: deferNext,
                       onDeferPick: workflow.handleDeferPick,
                       onCopyNext: copyNext,
                       onCopyPick: workflow.handleCopyPick,
-                      onChangeStatus: changeStatus,
+                      onChangeStatus: workflow.changeStatus,
                       onAttachChild: (TaskItem child, TaskItem parent) => workflow.runAction(
                         () => actions.reparentTask(
                           child.id,
@@ -163,22 +159,22 @@ class DayView extends ConsumerWidget {
                       overdueExpanded: overdueExpanded,
                       timelineEnabled: timelineEnabled,
                       onQuickCreate: (String title) => workflow.runAction(() => actions.quickCreateDayTask(title, selectedDate)),
-                      onToggleDone: (TaskItem t) => workflow.runAction(() => actions.toggleDone(t)),
+                      onToggleDone: workflow.toggleDone,
                       onEditTask: workflow.openEditDialog,
                       onDeferNext: deferNext,
                       onDeferPick: workflow.handleDeferPick,
                       onCopyNext: copyNext,
                       onCopyPick: workflow.handleCopyPick,
-                      onChangeStatus: changeStatus,
+                      onChangeStatus: workflow.changeStatus,
                       onDeleteTask: workflow.handleSafeDelete,
                       onOpenTree: openTree,
                       onUnscheduleTask: workflow.unscheduleTaskWithUndo,
                       onToggleOverdueExpanded: () => ref.read(overdueExpandedProvider.notifier).toggle(),
                       onLoadMoreOverdue: () => ref.read(overdueExpansionStepsProvider.notifier).loadMore(),
-                      onOverdueCatchUp: (TaskItem t) => workflow.runAction(() => actions.setStatus(t.id, TaskStatus.done), successMessage: '已补签完成'),
-                      onOverdueDeferToday: (TaskItem t) => workflow.runAction(() => actions.deferTask(t.id, todayKey), successMessage: '已顺延至今天'),
+                      onOverdueCatchUp: (TaskItem t) => workflow.changeStatus(t, TaskStatus.done, successMessage: '已补签完成'),
+                      onOverdueDeferToday: (TaskItem t) => workflow.deferTask(t, todayKey, successMessage: '已顺延至今天'),
                       onOverdueDeferPick: workflow.handleDeferPick,
-                      onOverdueCancel: (TaskItem t) => workflow.runAction(() => actions.setStatus(t.id, TaskStatus.cancelled)),
+                      onOverdueCancel: (TaskItem t) => workflow.changeStatus(t, TaskStatus.cancelled),
                     ),
                   ),
                   if (timelineEnabled) ...<Widget>[
@@ -206,14 +202,14 @@ class DayView extends ConsumerWidget {
                           initialStartMinute: start, initialEndMinute: end,
                         ),
                         onEditTask: workflow.openEditDialog,
-                        onToggleDone: (TaskItem t) => workflow.runAction(() => actions.toggleDone(t)),
+                        onToggleDone: workflow.toggleDone,
                         onOpenTree: openTree,
                         onUnscheduleTask: workflow.unscheduleTaskWithUndo,
                         onDeferNext: deferNext,
                         onDeferPick: workflow.handleDeferPick,
                         onCopyNext: copyNext,
                         onCopyPick: workflow.handleCopyPick,
-                        onChangeStatus: changeStatus,
+                        onChangeStatus: workflow.changeStatus,
                         onDeleteTask: workflow.handleSafeDelete,
                       ),
                     ),

@@ -5,13 +5,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
+import '../../core/utils/minute_utils.dart';
 import '../../domain/models/desktop_note_snapshot.dart';
 import '../../domain/services/timeline_layout_service.dart';
 import '../widgets/period_formatters.dart';
 import '../widgets/threshold_draggable.dart';
 import 'desktop_note_chrome.dart';
 import 'desktop_note_timeline_parts.dart';
-
 /// Compact scheduled task block rendered inside the Desktop Note timeline.
 class DesktopNoteTimelineBlock extends StatefulWidget {
   const DesktopNoteTimelineBlock({
@@ -47,7 +47,6 @@ class _DesktopNoteTimelineBlockState extends State<DesktopNoteTimelineBlock> {
   bool _hovered = false;
   double _resizeStartGlobalDy = 0;
   TimelineSlotRange? _activeResizeRange;
-
   void _startResize(DragStartDetails details) {
     _resizeStartGlobalDy = details.globalPosition.dy;
     _activeResizeRange = TimelineSlotRange(
@@ -73,7 +72,6 @@ class _DesktopNoteTimelineBlockState extends State<DesktopNoteTimelineBlock> {
     _activeResizeRange = next;
     widget.onResizePreview(next);
   }
-
   void _finishResize() {
     final TimelineSlotRange? committed = _activeResizeRange;
     _activeResizeRange = null; _resizeStartGlobalDy = 0;
@@ -177,8 +175,10 @@ class _DesktopNoteTimelineBlockState extends State<DesktopNoteTimelineBlock> {
       fit: StackFit.expand,
       children: <Widget>[
         body,
-        if (showResize) _buildResizeHandle(isTop: true),
-        if (showResize) _buildResizeHandle(isTop: false),
+        if (showResize && task.endMinute! >= TimelineLayoutService.minDurationMinutes)
+          _buildResizeHandle(isTop: true),
+        if (showResize && task.startMinute! + TimelineLayoutService.minDurationMinutes <= MinuteUtils.maxEndMinute)
+          _buildResizeHandle(isTop: false),
       ],
     );
   }

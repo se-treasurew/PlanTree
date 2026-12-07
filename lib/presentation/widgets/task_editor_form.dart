@@ -5,12 +5,11 @@ import '../../domain/models/granularity.dart';
 import '../../domain/models/parent_candidate.dart';
 import '../../domain/models/task_item.dart';
 import '../../domain/services/task_relation_service.dart';
-import 'linear_surface_button.dart';
-import 'period_formatters.dart';
 import 'period_picker_dialog.dart';
 import 'reparent_task_dialog.dart';
 import 'task_editor_fields.dart';
 import 'task_editor_layout.dart';
+import 'task_editor_period_field.dart';
 import 'task_schedule_fields.dart';
 
 /// Shared task fields and validation for both editor presentations.
@@ -27,6 +26,7 @@ class TaskEditorForm extends StatefulWidget {
     required this.initialParentId,
     required this.initialStartMinute,
     required this.initialEndMinute,
+    this.onSave,
   });
 
   final bool fullScreen;
@@ -37,6 +37,7 @@ class TaskEditorForm extends StatefulWidget {
   final String initialPeriodKey;
   final String? initialParentId;
   final int? initialStartMinute, initialEndMinute;
+  final Future<bool> Function(BuildContext, TaskEditorResult)? onSave;
 
   @override
   State<TaskEditorForm> createState() => _TaskEditorFormState();
@@ -46,11 +47,12 @@ class _TaskEditorFormState extends State<TaskEditorForm> {
   static const TaskRelationService _relationService = TaskRelationService();
   late final TextEditingController _titleController, _noteController;
   final FocusNode _titleFocus = FocusNode();
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   late Granularity _granularity;
   late String _periodKey;
   String? _parentId, _errorText;
   int? _startMinute, _endMinute, _remindOffsetMinutes;
-
+  bool _saving = false;
   bool get _isEditing => widget.existingTask != null;
 
   @override
@@ -124,30 +126,41 @@ class _TaskEditorFormState extends State<TaskEditorForm> {
     if (choice != null && mounted) setState(() => _parentId = choice.parentId);
   }
 
-  void _submit() {
+  Future<void> _submit() async {
+    if (_saving) return;
     final String trimmed = _titleController.text.trim();
     if (trimmed.isEmpty) {
       setState(() => _errorText = '请输入任务标题');
       if (widget.fullScreen) _titleFocus.requestFocus();
       return;
     }
+    if (!(_formKey.currentState?.validate() ?? false)) return;
     final String rawNote = _noteController.text.trim();
     final bool hadSchedule = widget.existingTask?.isScheduled ?? false;
-    Navigator.of(context).pop(
-      TaskEditorResult(
-        title: trimmed,
-        note: rawNote.isEmpty ? null : rawNote,
-        granularity: _granularity,
-        periodKey: _periodKey,
-        parentId: _isEditing
-            ? _parentId
-            : _buildParentCatalog().currentSelection?.task.id,
-        startMinute: _startMinute,
-        endMinute: _endMinute,
-        remindOffsetMinutes: _remindOffsetMinutes,
-        clearedSchedule: hadSchedule && _startMinute == null,
-      ),
+    final TaskEditorResult result = TaskEditorResult(
+      title: trimmed,
+      note: rawNote.isEmpty ? null : rawNote,
+      granularity: _granularity,
+      periodKey: _periodKey,
+      parentId: _isEditing
+          ? _parentId
+          : _buildParentCatalog().currentSelection?.task.id,
+      startMinute: _startMinute,
+      endMinute: _endMinute,
+      remindOffsetMinutes: _remindOffsetMinutes,
+      clearedSchedule: hadSchedule && _startMinute == null,
     );
+    final onSave = widget.onSave;
+    if (onSave != null) {
+      FocusScope.of(context).unfocus();
+      setState(() => _saving = true);
+      try {
+        if (!await onSave(context, result)) return;
+      } finally {
+        if (mounted) setState(() => _saving = false);
+      }
+    }
+    if (mounted) Navigator.of(context).pop(result);
   }
 
   @override
@@ -162,6 +175,8 @@ class _TaskEditorFormState extends State<TaskEditorForm> {
       title: _isEditing ? '编辑任务' : '新建任务',
       submitLabel: _isEditing ? '保存' : '创建',
       onSubmit: _submit,
+      formKey: _formKey,
+      saving: _saving,
       fields: <Widget>[
         TaskGranularityField(
           isEditing: _isEditing,
@@ -170,23 +185,11 @@ class _TaskEditorFormState extends State<TaskEditorForm> {
           touchTarget: widget.fullScreen,
         ),
         SizedBox(height: tokens.space3),
-        Wrap(
-          spacing: tokens.space3,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: <Widget>[
-            Text('周期', style: textTheme.bodySmall),
-            LinearSurfaceButton(
-              key: const ValueKey<String>('editor_period_picker'),
-              icon: Icons.calendar_today_outlined,
-              label: PeriodFormatters.formatPeriodBadge(
-                _granularity,
-                _periodKey,
-              ),
-              compact: true,
-              touchTarget: widget.fullScreen,
-              onTap: _pickPeriod,
-            ),
-          ],
+        TaskEditorPeriodField(
+          granularity: _granularity,
+          periodKey: _periodKey,
+          touchTarget: widget.fullScreen,
+          onPick: _pickPeriod,
         ),
         SizedBox(height: tokens.space3),
         TextField(

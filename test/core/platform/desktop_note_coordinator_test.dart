@@ -154,6 +154,106 @@ void main() {
   });
 
   test(
+    'Desktop Note confirms and rechecks overlaps in the active workspace',
+    () async {
+      final AppDatabase db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final LocalTaskRepository tasks = LocalTaskRepository(db);
+      final LocalSettingsRepository settings = LocalSettingsRepository(db);
+      await settings.setDesktopNoteEnabled(true);
+      final _FakeDesktopNoteService notes = _FakeDesktopNoteService();
+      final DesktopNoteCoordinator coordinator = DesktopNoteCoordinator(
+        taskRepository: tasks,
+        settingsRepository: settings,
+        noteService: notes,
+        boundsStore: InMemoryDesktopNoteBoundsStore(),
+        lifecycleService: _TrackingLifecycle(),
+        localClock: () => DateTime(2026, 12, 7, 9),
+      );
+      addTearDown(coordinator.dispose);
+      await coordinator.start();
+      final String scopeId = coordinator.buildSnapshot().scheduleScopeId;
+
+      Future<TaskItem> place(String title, int start, int end) =>
+          tasks.createTask(
+            CreateTaskInput(
+              title: title,
+              granularity: Granularity.day,
+              periodKey: '2026-12-07',
+              startMinute: start,
+              endMinute: end,
+            ),
+          );
+
+      Future<void> create(String requestId) =>
+          coordinator.handleClientAction(<String, Object?>{
+            'action': 'createScheduledTask',
+            'scheduleScopeId': scopeId,
+            'requestId': requestId,
+            'title': '便笺草稿',
+            'startMinute': 550,
+            'endMinute': 580,
+          });
+
+      Future<void> answer(
+        String requestId,
+        String confirmationId,
+        bool confirmed,
+      ) => coordinator.handleClientAction(<String, Object?>{
+        'action': 'answerSchedule',
+        'scheduleScopeId': scopeId,
+        'requestId': requestId,
+        'confirmationId': confirmationId,
+        'confirmed': confirmed,
+      });
+
+      await place('原有排期', 540, 570);
+      await create('first');
+      final DesktopNoteSnapshot initial = DesktopNoteSnapshot.fromMap(
+        notes.pushedSnapshots.last.toMap(),
+      );
+      final DesktopNoteScheduleOverlap first =
+          initial.scheduleFeedback!.overlap!;
+      expect(initial.scheduleScopeId, scopeId);
+      expect(first.periodKey, '2026-12-07');
+      expect(first.conflicts.single.title, '原有排期');
+      expect(await tasks.getAllLive(), hasLength(1));
+
+      await place('同步到达的排期', 560, 600);
+      await answer('first', first.confirmationId, true);
+      final DesktopNoteScheduleOverlap second =
+          notes.pushedSnapshots.last.scheduleFeedback!.overlap!;
+      expect(second.confirmationId, isNot(first.confirmationId));
+      expect(
+        second.conflicts.map((DesktopNoteTaskEntry task) => task.title),
+        unorderedEquals(<String>['原有排期', '同步到达的排期']),
+      );
+      await answer('first', first.confirmationId, true);
+      expect(await tasks.getAllLive(), hasLength(2));
+      await answer('first', second.confirmationId, false);
+      expect(notes.pushedSnapshots.last.scheduleFeedback!.saved, isFalse);
+      expect(await tasks.getAllLive(), hasLength(2));
+
+      await create('second');
+      final String confirmedId =
+          notes.pushedSnapshots.last.scheduleFeedback!.overlap!.confirmationId;
+      await answer('second', confirmedId, true);
+      expect(notes.pushedSnapshots.last.scheduleFeedback!.saved, isTrue);
+      expect(await tasks.getAllLive(), hasLength(3));
+
+      await create('closed');
+      final String abandoned =
+          notes.pushedSnapshots.last.scheduleFeedback!.overlap!.confirmationId;
+      await coordinator.handleClientAction(const <String, Object?>{
+        'action': 'closeNote',
+      });
+      await answer('closed', abandoned, true);
+      expect(coordinator.buildSnapshot().scheduleScopeId, isNot(scopeId));
+      expect(await tasks.getAllLive(), hasLength(3));
+    },
+  );
+
+  test(
     'DesktopNoteCoordinator syncs today tasks, handles all actions, and rolls over at midnight',
     () async {
       final AppDatabase db = AppDatabase(
@@ -386,6 +486,8 @@ void main() {
       // Schedule & unschedule via timeline actions on today (2026-12-31).
       await coordinator.handleClientAction(<String, Object?>{
         'action': 'scheduleTask',
+        'requestId': 'schedule-on-note',
+        'scheduleScopeId': coordinator.buildSnapshot().scheduleScopeId,
         'taskId': dec31Task.id,
         'startMinute': 600,
         'endMinute': 660,
@@ -417,8 +519,10 @@ void main() {
         'action': 'quickAdd',
         'title': '元旦待办',
       });
-      await coordinator.handleClientAction(const <String, Object?>{
+      await coordinator.handleClientAction(<String, Object?>{
         'action': 'createScheduledTask',
+        'requestId': 'create-on-note',
+        'scheduleScopeId': coordinator.buildSnapshot().scheduleScopeId,
         'title': '新年晨跑',
         'startMinute': 480,
         'endMinute': 540,
