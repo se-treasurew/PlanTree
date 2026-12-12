@@ -15,6 +15,7 @@ class TaskTextContent extends StatelessWidget {
     this.isOverdue = false,
     this.viewHidden = false,
     this.titleMaxLines,
+    this.touchLayout = false,
     this.showNote = true,
     this.showPeriod = false,
     this.showReminder = false,
@@ -26,6 +27,7 @@ class TaskTextContent extends StatelessWidget {
   final bool isOverdue;
   final bool viewHidden;
   final int? titleMaxLines;
+  final bool touchLayout;
   final bool showNote;
   final bool showPeriod;
   final bool showReminder;
@@ -36,12 +38,18 @@ class TaskTextContent extends StatelessWidget {
     final AppTokens tokens = context.tokens;
     final TextTheme textTheme = Theme.of(context).textTheme;
     final bool finished = task.isDone || task.isCancelled;
-    final bool muted = finished || viewHidden;
-    final Color titleColor = muted
-        ? tokens.textMuted
-        : (isOverdue ? tokens.semanticOverdue : tokens.textPrimary);
+    final Color titleColor = switch ((viewHidden, finished, isOverdue)) {
+      (true, _, _) => tokens.textMuted,
+      (_, true, _) => touchLayout ? tokens.textSecondary : tokens.textMuted,
+      (_, _, true) => tokens.semanticOverdue,
+      _ => tokens.textPrimary,
+    };
     final String note = task.note?.trim() ?? '';
     return Column(
+      mainAxisSize: touchLayout ? MainAxisSize.min : MainAxisSize.max,
+      mainAxisAlignment: touchLayout
+          ? MainAxisAlignment.center
+          : MainAxisAlignment.start,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         TaskColorText(

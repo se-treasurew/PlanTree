@@ -143,7 +143,9 @@ class _MobileDayViewState extends ConsumerState<MobileDayView> {
                   child: ConstrainedBox(
                     constraints: BoxConstraints.tightFor(
                       height: constraints.maxHeight.clamp(
-                        280.0,
+                        // Only reserve space for the date and scale rows
+                        // when they scroll with the content above the IME.
+                        widget.header == null ? 160.0 : 304.0,
                         double.infinity,
                       ),
                     ),

@@ -83,7 +83,14 @@ class _MobileQuickDayEntryState extends ConsumerState<MobileQuickDayEntry> {
                 controller: _title,
                 focusNode: widget.focusNode,
                 textInputAction: TextInputAction.done,
-                decoration: const InputDecoration(hintText: '快速添加日任务'),
+                decoration: InputDecoration(
+                  hintText: '快速添加日任务',
+                  constraints: BoxConstraints(minHeight: tokens.touchTargetMin),
+                  contentPadding: EdgeInsets.symmetric(
+                    horizontal: tokens.space3,
+                    vertical: tokens.space3,
+                  ),
+                ),
                 onTapOutside: (_) => widget.focusNode.unfocus(),
                 onChanged: (_) => setState(() {}),
                 onSubmitted: (_) => unawaited(_submit()),
@@ -94,7 +101,6 @@ class _MobileQuickDayEntryState extends ConsumerState<MobileQuickDayEntry> {
               child: LinearSurfaceButton(
                 key: const ValueKey<String>('mobile_day_quick_submit'),
                 label: '添加',
-                isPrimary: true,
                 touchTarget: true,
                 onTap: _saving || _title.text.trim().isEmpty
                     ? null

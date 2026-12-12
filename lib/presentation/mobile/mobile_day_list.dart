@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../domain/models/task_item.dart';
 
@@ -38,21 +39,40 @@ class MobileDayList extends StatelessWidget {
         .toList();
     final TextStyle? heading = Theme.of(context).textTheme.titleSmall
         ?.copyWith(color: tokens.textSecondary);
-    Widget label(String text) => Padding(
+    Widget label(String text, {int? count}) => Padding(
       padding: EdgeInsets.symmetric(
         horizontal: tokens.space1,
         vertical: tokens.space2,
       ),
-      child: Text(text, style: heading),
+      child: Row(
+        children: <Widget>[
+          Expanded(child: Text(text, style: heading)),
+          if (count != null)
+            Text(
+              '$count',
+              style: AppTheme.tabular(Theme.of(context).textTheme.bodySmall!),
+            ),
+        ],
+      ),
     );
     return CustomScrollView(
       key: PageStorageKey<String>('mobile_day_$day'),
       slivers: <Widget>[
         SliverPadding(
-          padding: EdgeInsets.all(tokens.space3),
+          padding: EdgeInsets.fromLTRB(
+            tokens.space3,
+            tokens.space1,
+            tokens.space3,
+            tokens.space3,
+          ),
           sliver: SliverMainAxisGroup(
             slivers: <Widget>[
-              SliverToBoxAdapter(child: label(groupSchedule ? '待排期' : '当日任务')),
+              SliverToBoxAdapter(
+                child: label(
+                  groupSchedule ? '待排期' : '当日任务',
+                  count: first.length,
+                ),
+              ),
               if (first.isEmpty)
                 SliverToBoxAdapter(
                   child: label(
@@ -67,7 +87,9 @@ class MobileDayList extends StatelessWidget {
                     row(first[index]),
               ),
               if (groupSchedule && activeScheduled.isNotEmpty) ...<Widget>[
-                SliverToBoxAdapter(child: label('已排期')),
+                SliverToBoxAdapter(
+                  child: label('已排期', count: activeScheduled.length),
+                ),
                 SliverList.builder(
                   itemCount: activeScheduled.length,
                   itemBuilder: (BuildContext context, int index) =>
@@ -76,7 +98,7 @@ class MobileDayList extends StatelessWidget {
               ],
               if (finished.isNotEmpty) ...<Widget>[
                 SliverToBoxAdapter(
-                  child: label('已完成 / 已取消 · ${finished.length}'),
+                  child: label('已完成 / 已取消', count: finished.length),
                 ),
                 SliverList.builder(
                   itemCount: finished.length,

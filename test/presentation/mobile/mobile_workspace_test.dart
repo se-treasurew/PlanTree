@@ -263,6 +263,21 @@ void main() {
       '快速录入',
     );
 
+    final TextField entry = tester.widget<TextField>(
+      key('mobile_day_quick_title'),
+    );
+    expect(entry.controller!.text, isEmpty);
+    expect(entry.focusNode!.hasFocus, isTrue);
+    await tester.enterText(key('mobile_day_quick_title'), '连续录入');
+    await tester.pump();
+    await tester.tap(key('mobile_day_quick_submit'));
+    await tester.pumpAndSettle();
+    expect(find.text('连续录入'), findsOneWidget);
+    expect(
+      await data.tasks.getByPeriod(Granularity.day, '2026-12-03'),
+      hasLength(2),
+    );
+
     await tester.tap(key('mobile_day_upper_goals'));
     await tester.pumpAndSettle();
     expect(find.text('当周上层任务'), findsOneWidget);
@@ -338,6 +353,13 @@ void main() {
       addTearDown(tester.view.resetViewInsets);
       tester.view.physicalSize = const Size(640, 360);
       await tester.pumpAndSettle();
+      final Finder list = find.byKey(
+        const PageStorageKey<String>('mobile_day_2026-12-02'),
+      );
+      expect(
+        tester.getBottomLeft(list).dy,
+        lessThanOrEqualTo(tester.getTopLeft(key('mobile_day_quick_title')).dy),
+      );
       await tester.tap(key('mobile_day_timeline'));
       await tester.pumpAndSettle();
       await tester.showKeyboard(key('mobile_day_quick_title'));

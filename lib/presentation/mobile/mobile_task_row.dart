@@ -10,8 +10,7 @@ import '../widgets/task_tile_parts.dart';
 import '../widgets/task_workflow_helper.dart';
 import 'mobile_task_actions.dart';
 
-/// Touch task row sharing the desktop visual language: flat surface, shared
-/// status checkbox, and [TaskTextContent] instead of a bordered card.
+/// Compact touch task card with the shared status and metadata presentation.
 class MobileTaskRow extends ConsumerWidget {
   const MobileTaskRow({
     super.key,
@@ -41,6 +40,7 @@ class MobileTaskRow extends ConsumerWidget {
     final bool overdue = ref
         .watch(taskLifecycleServiceProvider)
         .isOverdue(task, today);
+    final bool hasNote = task.note?.trim().isNotEmpty ?? false;
     final TaskWorkflowHelper workflow = TaskWorkflowHelper(
       context: context,
       ref: ref,
@@ -58,10 +58,16 @@ class MobileTaskRow extends ConsumerWidget {
     );
 
     return Padding(
-      padding: EdgeInsets.only(bottom: tokens.space2),
+      padding: EdgeInsets.only(bottom: tokens.space1),
       child: Material(
         color: tokens.bgSurface,
-        borderRadius: BorderRadius.circular(tokens.radiusMd),
+        shape: RoundedRectangleBorder(
+          side: BorderSide(
+            color: tokens.borderSubtle,
+            width: tokens.borderWidth,
+          ),
+          borderRadius: BorderRadius.circular(tokens.radiusMd),
+        ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
@@ -95,13 +101,16 @@ class MobileTaskRow extends ConsumerWidget {
                     constraints: BoxConstraints(
                       minHeight: tokens.touchTargetMin,
                     ),
-                    padding: EdgeInsets.symmetric(vertical: tokens.space2),
+                    padding: EdgeInsets.symmetric(
+                      vertical: hasNote ? tokens.space2 : tokens.space1,
+                    ),
                     child: TaskTextContent(
                       task: task,
                       parentTask: parent,
                       isOverdue: overdue,
                       viewHidden: viewHidden,
                       titleMaxLines: 2,
+                      touchLayout: true,
                       showPeriod: showPeriod,
                       showReminder: true,
                       showOverdueBadge: true,

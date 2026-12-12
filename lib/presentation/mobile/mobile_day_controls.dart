@@ -9,6 +9,7 @@ import '../providers/day_view_providers.dart';
 import '../widgets/linear_surface_button.dart';
 import '../widgets/task_workflow_helper.dart';
 import 'mobile_goal_tree.dart';
+import 'mobile_segment.dart';
 import 'mobile_task_row.dart';
 
 class MobileDayControls extends ConsumerWidget {
@@ -35,8 +36,9 @@ class MobileDayControls extends ConsumerWidget {
         (List<UpperReferenceSection> sections) => sections.isNotEmpty,
       ),
     );
-    return Align(
-      alignment: AlignmentDirectional.centerStart,
+    if (!timelineEnabled && !hasUpper) return const SizedBox.shrink();
+    return SizedBox(
+      width: double.infinity,
       child: Padding(
         padding: EdgeInsets.fromLTRB(
           tokens.space3,
@@ -45,13 +47,19 @@ class MobileDayControls extends ConsumerWidget {
           0,
         ),
         child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
           spacing: tokens.space2,
           runSpacing: tokens.space1,
           children: <Widget>[
-            if (timelineEnabled) ...<Widget>[
-              _viewButton(false, '清单', Icons.view_list_outlined),
-              _viewButton(true, '时间轴', Icons.schedule_outlined),
-            ],
+            if (timelineEnabled)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  _viewButton(false, '清单'),
+                  _viewButton(true, '时间轴'),
+                ],
+              ),
             if (hasUpper)
               LinearSurfaceButton(
                 key: const ValueKey<String>('mobile_day_upper_goals'),
@@ -66,18 +74,11 @@ class MobileDayControls extends ConsumerWidget {
     );
   }
 
-  Widget _viewButton(bool timeline, String label, IconData icon) => Semantics(
+  Widget _viewButton(bool timeline, String label) => MobileSegment(
+    key: ValueKey<String>(timeline ? 'mobile_day_timeline' : 'mobile_day_list'),
     selected: showTimeline == timeline,
-    child: LinearSurfaceButton(
-      key: ValueKey<String>(
-        timeline ? 'mobile_day_timeline' : 'mobile_day_list',
-      ),
-      onTap: () => selectTimeline(timeline),
-      icon: icon,
-      label: label,
-      isActive: showTimeline == timeline,
-      touchTarget: true,
-    ),
+    label: label,
+    onPressed: () => selectTimeline(timeline),
   );
 
   void _openGoals(BuildContext context) {

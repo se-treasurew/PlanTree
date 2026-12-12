@@ -60,6 +60,76 @@ void main() {
   }
 
   testWidgets(
+    'calendar controls stay reachable at 150% text and narrow widths',
+    (WidgetTester tester) async {
+      await pump(tester);
+      for (final double width in <double>[320, 360, 390, 720]) {
+        tester.view.physicalSize = Size(width, width == 720 ? 360 : 720);
+        await tester.pumpAndSettle();
+        for (final String name in <String>[
+          'previous_period',
+          'next_period',
+          'period_picker',
+          'current_period',
+          'add_task',
+          'scale_day',
+          'scale_week',
+          'scale_month',
+          'scale_year',
+          'day_list',
+          'day_timeline',
+          'day_upper_goals',
+          'day_quick_title',
+          'day_quick_submit',
+        ]) {
+          final Finder control = key('mobile_$name');
+          expect(
+            tester.getSize(control).shortestSide,
+            greaterThanOrEqualTo(48),
+            reason: '$name at $width',
+          );
+          expect(
+            control.hitTestable(),
+            findsOneWidget,
+            reason: '$name at $width',
+          );
+        }
+        expect(
+          tester.getCenter(key('mobile_day_list')).dy,
+          tester.getCenter(key('mobile_day_timeline')).dy,
+        );
+        final double pickerY = tester.getCenter(key('mobile_period_picker')).dy;
+        final double scalesY = tester.getCenter(key('mobile_scale_day')).dy;
+        expect(pickerY, width == 720 ? equals(scalesY) : lessThan(scalesY));
+        expect(tester.takeException(), isNull);
+      }
+      tester.view.physicalSize = const Size(320, 640);
+      await tester.pumpAndSettle();
+      expect(find.text('12月2日'), findsOneWidget);
+      expect(find.text('2026年 · 周三'), findsOneWidget);
+      for (final entry in <String, String>{
+        'week': '2026-W49',
+        'month': '2026年12月',
+        'year': '2026年',
+      }.entries) {
+        await tester.tap(key('mobile_scale_${entry.key}'));
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(
+            of: key('mobile_period_picker'),
+            matching: find.text(entry.value),
+          ),
+          findsOneWidget,
+        );
+        if (entry.key == 'week') {
+          expect(find.text('11/30–12/06'), findsOneWidget);
+        }
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+
+  testWidgets(
     'horizontal swipes shift periods without changing calendar scale',
     (WidgetTester tester) async {
       final data = await pump(tester);

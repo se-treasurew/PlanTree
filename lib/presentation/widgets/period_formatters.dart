@@ -36,11 +36,14 @@ abstract final class PeriodFormatters {
 
   static String formatWeekHeader(DateTime date) {
     final String weekKey = PeriodKeyUtils.formatIsoWeekKey(date);
+    final String? span = formatWeekSpan(weekKey);
+    return span == null ? weekKey : '$weekKey · $span';
+  }
+
+  static String? formatWeekSpan(String weekKey) {
     final LocalDateRange? range = PeriodKeyUtils.tryParseIsoWeekRange(weekKey);
-    if (range == null) {
-      return weekKey;
-    }
-    return '$weekKey · ${formatMonthDay(range.start)}–${formatMonthDay(range.end)}';
+    if (range == null) return null;
+    return '${formatMonthDay(range.start)}–${formatMonthDay(range.end)}';
   }
 
   static String formatYearHeader(DateTime date) => '${date.year}年';
@@ -80,7 +83,9 @@ abstract final class PeriodFormatters {
     if (granularity != Granularity.week) {
       return null;
     }
-    final LocalDateRange? range = PeriodKeyUtils.tryParseIsoWeekRange(periodKey);
+    final LocalDateRange? range = PeriodKeyUtils.tryParseIsoWeekRange(
+      periodKey,
+    );
     if (range == null) {
       return null;
     }

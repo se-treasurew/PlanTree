@@ -61,17 +61,19 @@ void main() {
 
     expect(find.text('待排期'), findsOneWidget);
     expect(find.text('已排期'), findsOneWidget);
-    expect(find.text('已完成 / 已取消 · 2'), findsOneWidget);
+    expect(find.text('1'), findsNWidgets(2));
+    expect(find.text('已完成 / 已取消'), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
     for (final TaskItem task in tasks) {
       expect(find.byKey(ValueKey<String>('row_${task.id}')), findsOneWidget);
     }
     expect(
       tester.getTopLeft(find.text('完成排期')).dy,
-      greaterThan(tester.getTopLeft(find.text('已完成 / 已取消 · 2')).dy),
+      greaterThan(tester.getTopLeft(find.text('已完成 / 已取消')).dy),
     );
     expect(
       tester.getTopLeft(find.text('取消任务')).dy,
-      greaterThan(tester.getTopLeft(find.text('已完成 / 已取消 · 2')).dy),
+      greaterThan(tester.getTopLeft(find.text('已完成 / 已取消')).dy),
     );
   });
 
@@ -85,7 +87,8 @@ void main() {
 
     expect(find.text('当日任务'), findsOneWidget);
     expect(find.text('已排期'), findsNothing);
-    expect(find.text('已完成 / 已取消 · 1'), findsOneWidget);
+    expect(find.text('已完成 / 已取消'), findsOneWidget);
+    expect(find.text('1'), findsNWidgets(2));
     expect(find.byKey(const ValueKey<String>('row_todo')), findsOneWidget);
     expect(find.byKey(const ValueKey<String>('row_done')), findsOneWidget);
   });

@@ -4,10 +4,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:plantree/core/theme/app_theme.dart';
 import 'package:plantree/core/theme/app_tokens.dart';
 import 'package:plantree/domain/models/granularity.dart';
+import 'package:plantree/domain/models/task_color.dart';
 import 'package:plantree/domain/models/task_item.dart';
 import 'package:plantree/domain/models/task_status.dart';
 import 'package:plantree/presentation/mobile/mobile_task_row.dart';
 import 'package:plantree/presentation/providers/day_view_providers.dart';
+import 'package:plantree/presentation/widgets/task_color_mark.dart';
 
 TaskItem _task({
   TaskStatus status = TaskStatus.todo,
@@ -34,6 +36,7 @@ Future<void> _pumpRow(
   TaskItem task, {
   TaskItem? parent,
   bool viewHidden = false,
+  bool showPeriod = true,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
@@ -51,7 +54,7 @@ Future<void> _pumpRow(
             task: task,
             anchorDate: DateTime(2026, 12, 2),
             today: DateTime(2026, 12, 2),
-            showPeriod: true,
+            showPeriod: showPeriod,
             viewHidden: viewHidden,
           ),
         ),
@@ -94,23 +97,72 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('done and cancelled rows share muted line-through treatment', (
+  testWidgets(
+    'a short task fits one touch row while a long title keeps two lines',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final TaskItem short = _task(periodKey: '2026-12-02').copyWith(
+        note: null,
+        startMinute: null,
+        endMinute: null,
+        remindOffsetMinutes: null,
+      );
+      await _pumpRow(tester, short, showPeriod: false);
+      final Finder edit = key('mobile_task_edit_task');
+      expect(tester.getSize(edit).height, 48);
+      final double lineHeight = tester.getSize(find.text(short.title)).height;
+      final TaskItem long = short.copyWith(
+        title: '向团队汇报项目进展并核对上线前最后一轮验收清单',
+        color: TaskColor.blue,
+      );
+      for (final String? note in <String?>[null, '  ', '明天前完成']) {
+        await _pumpRow(tester, long.copyWith(note: note), showPeriod: false);
+        expect(tester.widget<Text>(find.text(long.title)).maxLines, 2);
+        expect(
+          tester.getSize(find.text(long.title)).height,
+          greaterThan(lineHeight),
+        );
+        expect(
+          tester.widget<TaskColorMark>(find.byType(TaskColorMark)).color,
+          TaskColor.blue,
+        );
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+
+  testWidgets('hidden views keep their distinct muted label even when done', (
     WidgetTester tester,
   ) async {
-    for (final TaskStatus status in <TaskStatus>[
-      TaskStatus.done,
-      TaskStatus.cancelled,
-    ]) {
-      await _pumpRow(tester, _task(status: status));
+    for (final TaskStatus status in TaskStatus.values) {
+      await _pumpRow(tester, _task(status: status), viewHidden: true);
       final Text title = tester.widget<Text>(find.text('移动任务'));
       expect(title.style?.color, AppTokens.crispLight.textMuted);
-      expect(title.style?.decoration, TextDecoration.lineThrough);
+      expect(find.text('视图已隐藏'), findsOneWidget);
     }
-
-    final GestureDetector cancelledStatus = tester.widget<GestureDetector>(
-      key('mobile_task_status_task'),
-    );
-    expect(cancelledStatus.onTap, isNull);
-    expect(find.text('已取消'), findsOneWidget);
   });
+
+  testWidgets(
+    'done and cancelled rows share secondary line-through treatment',
+    (WidgetTester tester) async {
+      for (final TaskStatus status in <TaskStatus>[
+        TaskStatus.done,
+        TaskStatus.cancelled,
+      ]) {
+        await _pumpRow(tester, _task(status: status));
+        final Text title = tester.widget<Text>(find.text('移动任务'));
+        expect(title.style?.color, AppTokens.crispLight.textSecondary);
+        expect(title.style?.decoration, TextDecoration.lineThrough);
+      }
+
+      final GestureDetector cancelledStatus = tester.widget<GestureDetector>(
+        key('mobile_task_status_task'),
+      );
+      expect(cancelledStatus.onTap, isNull);
+      expect(find.text('已取消'), findsOneWidget);
+    },
+  );
 }
