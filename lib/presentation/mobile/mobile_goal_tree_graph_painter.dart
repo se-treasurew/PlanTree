@@ -19,6 +19,7 @@ class _TreeSceneBackdrop extends StatelessWidget {
       child: IgnorePointer(
         child: RepaintBoundary(
           child: CustomPaint(
+            key: const ValueKey<String>('mobile_tree_backdrop'),
             painter: _TreeScenePainter(
               layout: scene.layout,
               visible: visible,
@@ -30,6 +31,7 @@ class _TreeSceneBackdrop extends StatelessWidget {
               labelStyle: Theme.of(context).textTheme.bodyMedium!,
               direction: Directionality.of(context),
               drag: drag,
+              previewEdge: drag?.previewEdge,
             ),
           ),
         ),
@@ -49,6 +51,7 @@ class _TreeScenePainter extends CustomPainter {
     required this.tokens,
     required this.labelStyle,
     required this.direction,
+    required this.previewEdge,
     required this.drag,
   });
 
@@ -61,6 +64,8 @@ class _TreeScenePainter extends CustomPainter {
   final AppTokens tokens;
   final TextStyle labelStyle;
   final TextDirection direction;
+  // Each drag mutates one session. Snapshot its edge for repaint comparisons.
+  final TreeGraphEdgeLayout? previewEdge;
   final _TreeDragSession? drag;
 
   @override
@@ -68,17 +73,21 @@ class _TreeScenePainter extends CustomPainter {
     canvas.save();
     canvas.clipRect(Offset.zero & size);
     canvas.translate(offset.dx, offset.dy);
+    canvas.save();
     canvas.scale(scale);
     final double clampedScale = scale.clamp(0.45, 2.0);
     final TreeGraphEdgePainter edges = TreeGraphEdgePainter(
       edges: layout.edges,
       orientation: layout.orientation,
       tokens: tokens,
-      previewEdge: drag?.previewEdge,
-      strokeWidth: 1.25 / clampedScale,
+      previewEdge: previewEdge,
+      strokeWidth: math.max(tokens.borderWidth / scale, 1.25 / clampedScale),
       dotRadius: 2.5 / clampedScale,
     );
     edges.paint(canvas, Size(layout.canvasWidth, layout.canvasHeight));
+    canvas.restore();
+    // Paint boxes and type in logical screen pixels, using the same camera
+    // transform as the interactive cards and hit tests.
     if (overview) _paintOverview(canvas);
     canvas.restore();
   }
@@ -87,106 +96,84 @@ class _TreeScenePainter extends CustomPainter {
     final Paint fill = Paint();
     final Paint stripe = Paint();
     final Paint border = Paint()..style = PaintingStyle.stroke;
-    final bool showSemanticTier = scale >= 0.38;
+    final _TreeDragSession? activeDrag = drag;
+    final Radius radius = Radius.circular(tokens.radiusMd * scale);
+    final double stripeWidth = tokens.space1 * math.min(1.0, scale / 0.4);
     for (final TreeGraphNodeLayout node in layout.nodes) {
-      final Rect rect = treeNodeBounds(node);
-      if (!rect.overlaps(visible)) continue;
+      final Rect bounds = treeNodeBounds(node);
+      if (!bounds.overlaps(visible)) continue;
+      final Rect rect = (bounds.topLeft * scale) & (bounds.size * scale);
       final TaskItem task = node.node.task;
-      final bool selected = task.id == focusedTaskId;
-      final bool muted =
-          node.node.isViewHidden || task.isDone || task.isCancelled;
-      final _TreeDragSession? activeDrag = drag;
-      final bool isSource = identical(activeDrag?.source, node);
-      final bool isHovered = identical(activeDrag?.target, node);
-      final bool isEligible =
-          activeDrag != null &&
-          !isSource &&
-          activeDrag.isEligibleTarget(node);
-      final double alpha = activeDrag == null
+      final bool focused = task.id == focusedTaskId;
+      final bool source = identical(activeDrag?.source, node);
+      final bool hovered = previewEdge?.fromTaskId == task.id;
+      final bool eligible =
+          activeDrag != null && !source && activeDrag.isEligibleTarget(node);
+      final double opacity = activeDrag == null || hovered || eligible
           ? 1.0
-          : (isSource ? 0.35 : (isEligible || isHovered ? 1.0 : 0.4));
-
-      final RRect shape = RRect.fromRectAndRadius(
-        rect,
-        Radius.circular(tokens.radiusMd),
+          : source
+          ? 0.35
+          : 0.42;
+      final frame = mobileTreeNodeFrame(
+        tokens,
+        focused: focused,
+        collapsed: node.isCollapsed,
+        hovered: hovered,
+        eligible: eligible,
+        overview: true,
       );
-      fill.color = (isHovered || selected || node.isCollapsed
-              ? tokens.bgSelected
-              : tokens.bgSurface)
-          .withValues(alpha: alpha);
+      final RRect shape = RRect.fromRectAndRadius(rect, radius);
+      canvas.drawRRect(
+        shape,
+        fill..color = frame.fill.withValues(alpha: opacity),
+      );
+      final Color accent = _accentColor(task, node.node.isViewHidden);
+      canvas.drawRRect(
+        RRect.fromRectAndCorners(
+          Rect.fromLTWH(rect.left, rect.top, stripeWidth, rect.height),
+          topLeft: radius,
+          bottomLeft: radius,
+        ),
+        stripe..color = accent.withValues(alpha: accent.a * opacity),
+      );
       border
-        ..strokeWidth = (isHovered ? 2.0 : tokens.borderWidth) / scale
-        ..color = (isHovered || selected || node.isCollapsed
-                ? tokens.accentPrimary
-                : isEligible
-                ? tokens.accentPrimary.withValues(alpha: 0.65)
-                : tokens.borderStrong)
-            .withValues(alpha: alpha);
-      canvas.drawRRect(shape, fill);
+        ..strokeWidth = frame.width
+        ..color = frame.border.withValues(alpha: frame.border.a * opacity);
       canvas.drawRRect(shape, border);
 
-      // Left granularity/status accent strip keeps visual semantics consistent
-      // across both semantic overview (0.38–0.72) and structural minimap (<0.38).
-      stripe.color = _accentColor(task, node.node.isViewHidden)
-          .withValues(alpha: alpha);
-      final RRect strip = RRect.fromRectAndCorners(
-        Rect.fromLTWH(rect.left, rect.top, 4 / scale.clamp(0.4, 1.0), rect.height),
-        topLeft: Radius.circular(tokens.radiusMd),
-        bottomLeft: Radius.circular(tokens.radiusMd),
-      );
-      canvas.drawRRect(strip, stripe);
-
-      final color = task.color;
-      if (color != null) {
-        final double side = (tokens.space2 / scale).clamp(tokens.space2, tokens.space4);
+      final double swatch = task.color == null
+          ? 0
+          : math.min(tokens.space2, tokens.space4 * scale);
+      if (task.color case final color?) {
+        final double inset = math.min(tokens.space1, rect.height / 8);
         canvas.drawRRect(
           RRect.fromRectAndRadius(
-            Rect.fromLTWH(rect.right - side - tokens.space1, rect.top + tokens.space1, side, side),
-            Radius.circular(tokens.radiusSm),
+            Rect.fromLTWH(
+              rect.right - swatch - inset,
+              rect.top + inset,
+              swatch,
+              swatch,
+            ),
+            Radius.circular(tokens.radiusSm * scale),
           ),
-          fill..color = tokens.taskColor(color).withValues(alpha: alpha),
+          fill..color = tokens.taskColor(color).withValues(alpha: opacity),
         );
       }
-
-      final bool drawLabel =
-          showSemanticTier ||
-          node.depth == 0 ||
-          _isReadableCompactNode(rect.size * scale);
-      if (!drawLabel) continue;
-      final String prefix = showSemanticTier ? '${task.granularity.label} · ' : '';
-      final String suffix =
-          node.isCollapsed && node.hiddenDescendantCount > 0
-          ? ' +${node.hiddenDescendantCount}'
-          : '';
-      final TextPainter label = TextPainter(
-        text: TextSpan(
-          text: '$prefix${task.title}$suffix',
-          style: labelStyle.copyWith(
-            color: (muted ? tokens.textMuted : tokens.textPrimary)
-                .withValues(alpha: alpha),
-            fontSize: (11.5 / scale).clamp(13.0, 28.0),
-            fontWeight: selected || node.depth == 0
-                ? FontWeight.w600
-                : FontWeight.w500,
-            decoration: task.isDone || task.isCancelled
-                ? TextDecoration.lineThrough
-                : TextDecoration.none,
-            decorationColor: tokens.textMuted,
+      if (scale >= _kSemanticOverviewScale || node.depth == 0) {
+        _paintLabel(
+          canvas,
+          node,
+          Rect.fromLTRB(
+            rect.left + stripeWidth + tokens.space1,
+            rect.top + frame.width,
+            rect.right - tokens.space1,
+            rect.bottom - frame.width,
           ),
-        ),
-        textDirection: direction,
-        textAlign: TextAlign.left,
-        maxLines: 2,
-        ellipsis: '…',
-      )..layout(maxWidth: math.max(24, rect.width - tokens.space4 * 2));
-      label.paint(
-        canvas,
-        Offset(
-          rect.left + tokens.space3 + 4,
-          rect.center.dy - label.height / 2,
-        ),
-      );
-      label.dispose();
+          swatch: swatch,
+          focused: focused,
+          opacity: opacity,
+        );
+      }
     }
   }
 
@@ -212,7 +199,7 @@ class _TreeScenePainter extends CustomPainter {
       focusedTaskId != oldDelegate.focusedTaskId ||
       tokens != oldDelegate.tokens ||
       !identical(drag, oldDelegate.drag) ||
-      drag?.target != oldDelegate.drag?.target ||
+      previewEdge != oldDelegate.previewEdge ||
       labelStyle != oldDelegate.labelStyle ||
       direction != oldDelegate.direction;
 }

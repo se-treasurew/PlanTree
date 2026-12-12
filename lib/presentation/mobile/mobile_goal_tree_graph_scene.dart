@@ -17,12 +17,14 @@ import '../views/tree_review/tree_graph_parts.dart';
 import '../widgets/period_formatters.dart';
 import 'mobile_goal_tree_graph_node.dart';
 import 'mobile_goal_tree_viewport.dart';
+import 'mobile_tree_node_frame.dart';
 
 part 'mobile_goal_tree_camera_motion.dart';
 part 'mobile_goal_tree_drag.dart';
 part 'mobile_goal_tree_drag_gestures.dart';
 part 'mobile_goal_tree_drag_hits.dart';
 part 'mobile_goal_tree_drag_overlay.dart';
+part 'mobile_goal_tree_graph_labels.dart';
 part 'mobile_goal_tree_graph_painter.dart';
 
 Rect treeNodeBounds(TreeGraphNodeLayout node) =>

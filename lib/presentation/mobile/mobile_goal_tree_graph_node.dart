@@ -13,6 +13,7 @@ import '../widgets/task_color_mark.dart';
 import '../widgets/task_tile_parts.dart';
 import '../widgets/task_workflow_helper.dart';
 import 'mobile_task_actions.dart';
+import 'mobile_tree_node_frame.dart';
 
 part 'mobile_goal_tree_title_target.dart';
 
@@ -74,28 +75,23 @@ class MobileGoalTreeGraphNode extends ConsumerWidget {
       onAddChild: onAddChild,
     );
 
-    final Color bgColor = isDragHovered
-        ? tokens.bgSelected
-        : (layout.isCollapsed || focused ? tokens.bgSelected : tokens.bgSurface);
-    final Color borderColor = isDragHovered
-        ? tokens.accentPrimary
-        : isDragEligible
-        ? tokens.accentPrimary.withValues(alpha: 0.6)
-        : (focused || layout.isCollapsed
-              ? tokens.accentPrimary
-              : tokens.borderSubtle);
-    final double borderWidth = isDragHovered
-        ? tokens.borderWidth * 2
-        : tokens.borderWidth;
+    final frame = mobileTreeNodeFrame(
+      tokens,
+      focused: focused,
+      collapsed: layout.isCollapsed,
+      hovered: isDragHovered,
+      eligible: isDragEligible,
+      overview: false,
+    );
 
     final Widget card = Semantics(
       selected: focused,
       container: true,
       child: Container(
         decoration: BoxDecoration(
-          color: bgColor,
+          color: frame.fill,
           borderRadius: BorderRadius.circular(tokens.radiusMd),
-          border: Border.all(color: borderColor, width: borderWidth),
+          border: Border.all(color: frame.border, width: frame.width),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
