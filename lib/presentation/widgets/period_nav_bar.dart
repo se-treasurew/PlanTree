@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
+import 'linear_action_target.dart';
 import 'linear_surface_button.dart';
 import 'period_current_pill.dart';
 
@@ -88,9 +89,8 @@ class _PeriodNavBarState extends State<PeriodNavBar> {
             cursor: SystemMouseCursors.click,
             onEnter: (_) => setState(() => _titleHovered = true),
             onExit: (_) => setState(() => _titleHovered = false),
-            child: GestureDetector(
+            child: LinearActionTarget(
               key: const ValueKey<String>('period_picker_trigger'),
-              behavior: HitTestBehavior.opaque,
               onTap: widget.onPickPeriod,
               child: AnimatedContainer(
                 duration: tokens.hoverDuration,

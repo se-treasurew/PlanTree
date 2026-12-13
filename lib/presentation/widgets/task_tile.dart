@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../domain/models/task_item.dart';
 import '../../domain/models/task_status.dart';
+import 'linear_action_target.dart';
 import 'task_context_menu.dart';
 import 'task_drag_data.dart';
 import 'task_text_content.dart';
@@ -157,13 +158,14 @@ class _TaskTileState extends State<TaskTile> {
                 child: TaskStatusCheckbox(
                   key: ValueKey<String>('task_check_${task.id}'),
                   status: task.status,
+                  focusLabel: task.title,
                   onTap: widget.onToggleDone,
                 ),
               ),
               SizedBox(width: tokens.space3),
               Expanded(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
+                child: LinearActionTarget(
+                  key: ValueKey<String>('task_edit_${task.id}'),
                   onTap: widget.onEdit,
                   child: TaskTextContent(
                     task: task,
@@ -178,9 +180,8 @@ class _TaskTileState extends State<TaskTile> {
                   message: '查看关联树',
                   child: MouseRegion(
                     cursor: SystemMouseCursors.click,
-                    child: GestureDetector(
+                    child: LinearActionTarget(
                       key: ValueKey<String>('task_tree_${task.id}'),
-                      behavior: HitTestBehavior.opaque,
                       onTap: widget.onOpenTree,
                       child: Padding(
                         padding: const EdgeInsets.all(4),

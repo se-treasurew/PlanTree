@@ -4,6 +4,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/granularity.dart';
 import '../../providers/day_view_providers.dart';
+import '../../widgets/linear_action_target.dart';
 import '../../widgets/linear_surface_button.dart';
 import '../../widgets/period_formatters.dart';
 import '../../widgets/period_range_tooltip.dart';
@@ -68,11 +69,10 @@ class _UpperReferenceSectionHeaderState
                     : SystemMouseCursors.basic,
                 onEnter: (_) => setState(() => _hovered = true),
                 onExit: (_) => setState(() => _hovered = false),
-                child: GestureDetector(
+                child: LinearActionTarget(
                   key: ValueKey<String>(
                     'toggle_upper_section_${section.granularity.name}',
                   ),
-                  behavior: HitTestBehavior.opaque,
                   onTap: widget.onToggle,
                   child: AnimatedContainer(
                     duration: tokens.hoverDuration,
@@ -120,7 +120,9 @@ class _UpperReferenceSectionHeaderState
                             color: highlightCount
                                 ? tokens.bgSelected
                                 : tokens.bgHover,
-                            borderRadius: BorderRadius.circular(tokens.radiusSm),
+                            borderRadius: BorderRadius.circular(
+                              tokens.radiusSm,
+                            ),
                           ),
                           child: Text(
                             '${section.tasks.length}',

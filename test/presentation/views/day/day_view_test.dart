@@ -9,15 +9,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:plantree/app.dart';
 import 'package:plantree/core/platform/noop_desktop_lifecycle_service.dart';
+import 'package:plantree/core/theme/app_tokens.dart';
 import 'package:plantree/data/local/app_database.dart';
 import 'package:plantree/data/repositories/local_settings_repository.dart';
 import 'package:plantree/data/repositories/local_task_repository.dart';
 import 'package:plantree/domain/models/granularity.dart';
+import 'package:plantree/domain/models/task_color.dart';
 import 'package:plantree/domain/models/task_item.dart';
 import 'package:plantree/domain/models/task_status.dart';
 import 'package:plantree/domain/repositories/task_repository.dart';
 import 'package:plantree/presentation/providers/repository_providers.dart';
 import 'package:plantree/presentation/providers/shell_navigation_provider.dart';
+import 'package:plantree/presentation/views/day/timeline_task_card.dart';
+import 'package:plantree/presentation/widgets/defer_badge.dart';
 
 void _testWindowsWidgets(
   String description,
@@ -513,4 +517,145 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('周参考目标A'), findsOneWidget);
   });
+
+  _testWindowsWidgets(
+    'day controls show focus without moving and support reverse traversal',
+    (WidgetTester tester) async {
+      await pumpDayApp(tester);
+      tester.view.physicalSize = const Size(900, 620);
+      await tester.pumpAndSettle();
+      Finder control(String key) => find.byKey(ValueKey<String>(key));
+      Finder ring(String key) => find.descendant(
+        of: control(key),
+        matching: find.byWidgetPredicate(
+          (Widget w) =>
+              w is DecoratedBox &&
+              w.position == DecorationPosition.foreground &&
+              w.decoration is BoxDecoration &&
+              (w.decoration as BoxDecoration).border != null,
+        ),
+      );
+      Future<void> press(LogicalKeyboardKey key) async {
+        await tester.sendKeyEvent(key);
+        await tester.pumpAndSettle();
+      }
+
+      final Rect origin = tester.getRect(control('toggle_reference_sidebar'));
+      await press(LogicalKeyboardKey.tab);
+      expect(ring('toggle_reference_sidebar'), findsOneWidget);
+      expect(tester.getRect(control('toggle_reference_sidebar')), origin);
+      await press(LogicalKeyboardKey.tab);
+      expect(ring('period_picker_trigger'), findsOneWidget);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await press(LogicalKeyboardKey.tab);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      expect(ring('toggle_reference_sidebar'), findsOneWidget);
+      await press(LogicalKeyboardKey.space);
+      expect(control('day_reference_sidebar'), findsNothing);
+      await press(LogicalKeyboardKey.enter);
+      expect(control('day_reference_sidebar'), findsOneWidget);
+      await press(LogicalKeyboardKey.tab);
+      await press(LogicalKeyboardKey.tab);
+      expect(ring('nav_prev_period'), findsOneWidget);
+      await press(LogicalKeyboardKey.tab);
+      // The current day is an inert status pill.
+      expect(ring('nav_next_period'), findsOneWidget);
+      await press(LogicalKeyboardKey.enter);
+      expect(find.text('2026年12月01日 · 周二'), findsOneWidget);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await press(LogicalKeyboardKey.tab);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      expect(ring('nav_today_period'), findsOneWidget);
+      await press(LogicalKeyboardKey.space);
+      expect(find.text('2026年11月30日 · 周一'), findsOneWidget);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await press(LogicalKeyboardKey.keyN);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      final TextField field = tester.widget(control('day_quick_add_input'));
+      expect(field.focusNode!.hasFocus, isTrue);
+      await tester.enterText(control('day_quick_add_input'), 'A B');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(find.text('A B'), findsOneWidget);
+    },
+  );
+
+  _testWindowsWidgets(
+    'day panes separate schedule, task color and deferral history at both widths',
+    (WidgetTester tester) async {
+      late TaskItem task;
+      final env = await pumpDayApp(
+        tester,
+        seed: (LocalTaskRepository repo) async {
+          final TaskItem original = await repo.createTask(
+            const CreateTaskInput(
+              title: '已顺延的评审',
+              granularity: Granularity.day,
+              periodKey: '2026-11-29',
+              startMinute: 540,
+              endMinute: 630,
+              color: TaskColor.blue,
+            ),
+          );
+          task = await repo.deferTask(
+            taskId: original.id,
+            targetPeriodKey: '2026-11-30',
+          );
+          await repo.createTask(
+            const CreateTaskInput(
+              title: '并排的短排期',
+              granularity: Granularity.day,
+              periodKey: '2026-11-30',
+              startMinute: 555,
+              endMinute: 570,
+            ),
+          );
+        },
+      );
+      const AppTokens tokens = AppTokens.crispLight;
+      Finder keyed(String key) => find.byKey(ValueKey<String>(key));
+      Color? background(String key) {
+        final Container pane = tester.widget(keyed(key));
+        return (pane.decoration! as BoxDecoration).color;
+      }
+
+      for (final Size size in const <Size>[Size(900, 620), Size(1440, 900)]) {
+        tester.view.physicalSize = size;
+        await tester.pumpAndSettle();
+        expect(background('day_reference_sidebar'), tokens.bgCanvas);
+        expect(background('day_timeline_pane'), tokens.bgSunken);
+        expect(find.byType(DeferBadge), findsNWidgets(2));
+        expect(
+          find.byWidgetPredicate((w) => w is Tooltip && w.message == '顺延 1 次'),
+          findsNWidgets(2),
+        );
+        final Finder badgeText = find.descendant(
+          of: find.byType(DeferBadge),
+          matching: find.text('1'),
+        );
+        expect(badgeText, findsNWidgets(2));
+        for (final Text number in tester.widgetList<Text>(badgeText)) {
+          expect(number.semanticsLabel, '顺延 1 次');
+          expect(number.style!.color, tokens.textSecondary);
+        }
+        final ColoredBox mark = tester.widget(
+          keyed('timeline_stripe_${task.id}'),
+        );
+        expect(mark.color, tokens.taskColor(TaskColor.blue));
+        final List<Rect> cards = tester
+            .elementList(find.byType(TimelineTaskCard))
+            .map((e) => tester.getRect(find.byWidget(e.widget)))
+            .toList();
+        expect(cards, hasLength(2));
+        expect(cards.first.overlaps(cards.last), isFalse);
+        expect(tester.takeException(), isNull);
+      }
+      await tester.tap(keyed('task_edit_${task.id}'));
+      await tester.pumpAndSettle();
+      expect(keyed('editor_title_input'), findsOneWidget);
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect((await env.repo.getById(task.id))!.deferCount, 1);
+    },
+  );
 }

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_tokens.dart';
+import 'linear_action_target.dart';
 
 /// Restrained Linear-style flat button with 110ms hover transition, 1px hairline
 /// border, and zero Material splash or elevation.
@@ -77,8 +78,8 @@ class _LinearSurfaceButtonState extends State<LinearSurfaceButton> {
       cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: LinearActionTarget(
+        primary: widget.isPrimary,
         onTap: widget.onTap,
         child: AnimatedContainer(
           duration: tokens.hoverDuration,

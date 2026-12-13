@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_tokens.dart';
+import 'linear_action_target.dart';
 
 /// Fixed-width two-state current-period control used inside [PeriodNavBar]:
 /// - When already viewing the current day/week/month/year: calm soft-indigo
@@ -65,8 +66,7 @@ class _PeriodCurrentPillState extends State<PeriodCurrentPill> {
         cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hovered = true),
         onExit: (_) => setState(() => _hovered = false),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
+        child: LinearActionTarget(
           onTap: widget.onTap,
           child: AnimatedContainer(
             duration: tokens.hoverDuration,

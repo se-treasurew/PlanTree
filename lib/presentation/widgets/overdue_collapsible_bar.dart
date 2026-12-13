@@ -4,6 +4,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../domain/models/overdue_day_page.dart';
 import '../../domain/models/task_item.dart';
+import 'linear_action_target.dart';
 import 'linear_surface_button.dart';
 import 'overdue_task_row.dart';
 
@@ -77,9 +78,8 @@ class _OverdueCollapsibleBarState extends State<OverdueCollapsibleBar> {
             cursor: SystemMouseCursors.click,
             onEnter: (_) => setState(() => _headerHovered = true),
             onExit: (_) => setState(() => _headerHovered = false),
-            child: GestureDetector(
+            child: LinearActionTarget(
               key: const ValueKey<String>('overdue_bar_toggle'),
-              behavior: HitTestBehavior.opaque,
               onTap: widget.onToggleExpanded,
               child: AnimatedContainer(
                 duration: tokens.hoverDuration,

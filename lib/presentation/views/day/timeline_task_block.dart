@@ -5,6 +5,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/task_item.dart';
 import '../../../domain/services/timeline_layout_service.dart';
+import '../../widgets/linear_action_target.dart';
 import '../../widgets/period_formatters.dart';
 import '../../widgets/task_context_menu.dart';
 import '../../widgets/task_drag_data.dart';
@@ -20,6 +21,7 @@ class TimelineTaskBlock extends StatefulWidget {
   const TimelineTaskBlock({
     super.key,
     required this.task,
+    required this.isOverdue,
     required this.displayRange,
     required this.blockHeight,
     required this.pixelsPerMinute,
@@ -39,6 +41,7 @@ class TimelineTaskBlock extends StatefulWidget {
   });
 
   final TaskItem task;
+  final bool isOverdue;
   final TimelineSlotRange displayRange;
   final double blockHeight;
   final double pixelsPerMinute;
@@ -73,7 +76,10 @@ class _TimelineTaskBlockState extends State<TimelineTaskBlock> {
     );
   }
 
-  void _updateResize({required bool isTop, required DragUpdateDetails details}) {
+  void _updateResize({
+    required bool isTop,
+    required DragUpdateDetails details,
+  }) {
     final double totalDy = details.globalPosition.dy - _resizeStartGlobalDy;
     final int deltaMinutes = widget.layoutService.snapMinute(
       totalDy / widget.pixelsPerMinute,
@@ -122,6 +128,7 @@ class _TimelineTaskBlockState extends State<TimelineTaskBlock> {
 
     final Widget blockCard = TimelineTaskCard(
       task: task,
+      isOverdue: widget.isOverdue,
       rangeText: rangeText,
       isMicro: isMicro,
       isSingleLine: isSingleLine,
@@ -133,8 +140,7 @@ class _TimelineTaskBlockState extends State<TimelineTaskBlock> {
       behavior: HitTestBehavior.translucent,
       onPointerDown: (PointerDownEvent e) =>
           _grabOffset.localY = e.localPosition.dy,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: LinearActionTarget(
         onTap: widget.onTap,
         onDoubleTap: widget.onToggleDone,
         onSecondaryTapUp: (TapUpDetails details) {
@@ -145,7 +151,8 @@ class _TimelineTaskBlockState extends State<TimelineTaskBlock> {
             context: context,
             globalPosition: details.globalPosition,
             task: task,
-            callbacks: widget.menuCallbacks ??
+            callbacks:
+                widget.menuCallbacks ??
                 TaskContextMenuCallbacks(
                   onToggleDone: widget.onToggleDone,
                   onEdit: widget.onTap,
@@ -153,13 +160,7 @@ class _TimelineTaskBlockState extends State<TimelineTaskBlock> {
                 ),
           );
         },
-        child: isMicro
-            ? Tooltip(
-                message: '${task.title} ($rangeText)',
-                waitDuration: const Duration(milliseconds: 180),
-                child: blockCard,
-              )
-            : blockCard,
+        child: blockCard,
       ),
     );
 

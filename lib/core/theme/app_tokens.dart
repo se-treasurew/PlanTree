@@ -13,6 +13,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
   const AppTokens({
     required this.bgCanvas,
     required this.bgSurface,
+    required this.bgSunken,
     required this.bgHover,
     required this.bgSelected,
     required this.borderSubtle,
@@ -42,6 +43,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
   static const AppTokens crispLight = AppTokens(
     bgCanvas: Color(0xFFF9FAFB),
     bgSurface: Color(0xFFFFFFFF),
+    bgSunken: Color(0xFFF1F3F5),
     bgHover: Color(0xFFF3F4F6),
     bgSelected: Color(0xFFEEF2FF),
     borderSubtle: Color(0xFFE5E7EB),
@@ -70,6 +72,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
 
   final Color bgCanvas;
   final Color bgSurface;
+  final Color bgSunken;
   final Color bgHover;
   final Color bgSelected;
   final Color borderSubtle;
@@ -124,6 +127,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
   AppTokens copyWith({
     Color? bgCanvas,
     Color? bgSurface,
+    Color? bgSunken,
     Color? bgHover,
     Color? bgSelected,
     Color? borderSubtle,
@@ -152,6 +156,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
     return AppTokens(
       bgCanvas: bgCanvas ?? this.bgCanvas,
       bgSurface: bgSurface ?? this.bgSurface,
+      bgSunken: bgSunken ?? this.bgSunken,
       bgHover: bgHover ?? this.bgHover,
       bgSelected: bgSelected ?? this.bgSelected,
       borderSubtle: borderSubtle ?? this.borderSubtle,
@@ -187,6 +192,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
     return AppTokens(
       bgCanvas: Color.lerp(bgCanvas, other.bgCanvas, t) ?? bgCanvas,
       bgSurface: Color.lerp(bgSurface, other.bgSurface, t) ?? bgSurface,
+      bgSunken: Color.lerp(bgSunken, other.bgSunken, t) ?? bgSunken,
       bgHover: Color.lerp(bgHover, other.bgHover, t) ?? bgHover,
       bgSelected: Color.lerp(bgSelected, other.bgSelected, t) ?? bgSelected,
       borderSubtle:
@@ -201,10 +207,10 @@ class AppTokens extends ThemeExtension<AppTokens> {
           Color.lerp(accentPrimary, other.accentPrimary, t) ?? accentPrimary,
       semanticOverdue:
           Color.lerp(semanticOverdue, other.semanticOverdue, t) ??
-              semanticOverdue,
+          semanticOverdue,
       semanticOverdueBg:
           Color.lerp(semanticOverdueBg, other.semanticOverdueBg, t) ??
-              semanticOverdueBg,
+          semanticOverdueBg,
       semanticDone:
           Color.lerp(semanticDone, other.semanticDone, t) ?? semanticDone,
       radiusSm: lerpDouble(radiusSm, other.radiusSm, t) ?? radiusSm,
@@ -219,8 +225,8 @@ class AppTokens extends ThemeExtension<AppTokens> {
       hoverDuration: t < 0.5 ? hoverDuration : other.hoverDuration,
       motionFast: t < 0.5 ? motionFast : other.motionFast,
       motionNormal: t < 0.5 ? motionNormal : other.motionNormal,
-      touchTargetMin: lerpDouble(touchTargetMin, other.touchTargetMin, t) ??
-          touchTargetMin,
+      touchTargetMin:
+          lerpDouble(touchTargetMin, other.touchTargetMin, t) ?? touchTargetMin,
     );
   }
 }

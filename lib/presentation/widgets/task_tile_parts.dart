@@ -4,6 +4,8 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../domain/models/task_item.dart';
 import '../../domain/models/task_status.dart';
+import 'defer_badge.dart';
+import 'linear_action_target.dart';
 import 'period_formatters.dart';
 import 'period_range_tooltip.dart';
 
@@ -14,6 +16,7 @@ class TaskStatusCheckbox extends StatelessWidget {
     required this.status,
     this.onTap,
     this.expandTouchTarget = false,
+    this.focusLabel,
   });
 
   final TaskStatus status;
@@ -24,6 +27,9 @@ class TaskStatusCheckbox extends StatelessWidget {
   /// Expands the interactive hit target to [AppTokens.touchTargetMin] while
   /// keeping the crisp 16×16 Linear visual square centered inside.
   final bool expandTouchTarget;
+
+  /// Labels a standalone keyboard action. Touch rows own their outer semantics.
+  final String? focusLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -63,11 +69,18 @@ class TaskStatusCheckbox extends StatelessWidget {
       cursor: onTap == null
           ? SystemMouseCursors.basic
           : SystemMouseCursors.click,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: child,
-      ),
+      child: focusLabel == null
+          ? GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onTap,
+              child: child,
+            )
+          : LinearActionTarget(
+              semanticLabel: isCancelled ? '$focusLabel，已取消' : focusLabel,
+              checked: isDone,
+              onTap: onTap,
+              child: child,
+            ),
     );
   }
 }
@@ -81,6 +94,7 @@ class TaskMetaBadges extends StatelessWidget {
     this.showPeriod = false,
     this.viewHidden = false,
     this.showReminder = false,
+    this.compactDefer = false,
     this.isOverdue = false,
   });
 
@@ -91,6 +105,7 @@ class TaskMetaBadges extends StatelessWidget {
   final bool showPeriod;
   final bool viewHidden;
   final bool showReminder;
+  final bool compactDefer;
   final bool isOverdue;
 
   @override
@@ -154,7 +169,9 @@ class TaskMetaBadges extends StatelessWidget {
         );
       }
     }
-    if (task.deferCount > 0) {
+    if (compactDefer && task.deferCount > 0) {
+      badges.add(DeferBadge(count: task.deferCount));
+    } else if (task.deferCount > 0) {
       badges.add(
         _MetaBadge(
           label: '顺延 ${task.deferCount} 次',
