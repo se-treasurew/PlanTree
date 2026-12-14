@@ -28,7 +28,7 @@
 - **离线优先，按需在线同步**：默认以离线模式运行，无需账号即可使用全部核心功能（数据保存在本机 SQLite 并支持 JSON 备份恢复）；输入自托管服务器地址后可一键切入在线模式，支持将离线任务合并上传并实现 Windows 与 Android 秒级双向同步。
 - **字段级并发合并，绝不静默丢字**：同步引擎按 8 个独立字段组做逻辑时钟合并，双端改不同字段自动无损收敛，双端同时改同一标题/备注时自动保留败出文本副本供随时对比或恢复。
 - **反机械进度回算**：跨级关联遵循严格偏序森林（`父粒度 > 子粒度`，天然无环），仅用于目标归因与复盘，绝不自动篡改父任务状态或展示虚假百分比进度条。
-- **纯桌面级与原生移动端体验**：无 Material 重阴影与水波纹；桌面端支持快捷键、全局右键菜单、可拖拽三栏分屏、时间轴滚轮缩放、目标树思维导图式拖拽改父、独立进程桌面便笺与零闪窗开机自启；Android 端支持紧凑四尺度清单、目标树、原生 `AlarmManager` 锁屏/重启提醒与 SAF 备份导出。
+- **Windows 与 Android** 都能查看四层日历、安排日程和管理目标树。Windows 提供三栏工作区、快捷键和独立桌面便笺。Android 支持横滑切换周期、月历点选、时间轴缩放和长按任务操作。
 
 <!-- 后续可在仓库添加界面截图并取消下方注释：
 ![PlanTree Day View](docs/screenshots/day-view.png)
@@ -53,6 +53,7 @@
 
 #### 3. 跨级关联复盘树与目标树总览
 - **树形图 / 列表双视图**：支持横向树 / 纵向树切换、单击父节点折叠/展开子树、全局筛选（全部 / 仅待办 / 仅关联树）及右侧滑出「关联复盘树」抽屉。
+- **空白处右键新建**　在 Windows 的「目标树 → 树形图」中，右键单击空白处即可新建年、月、周、日任务。周期跟随日历中选中的日期，可在保存前更改。
 - **思维导图式拖拽改父节点**：按住任意日 / 周 / 月节点卡片拖向更粗粒度父节点即可实时重挂（合法目标高亮 + 靛蓝预览连线 + `松开挂载` / `松开 · 跨周期` 提示 + 松手自动展开折叠目标 + 4 秒撤销），拖至顶部放置区可一键解绑为独立根节点。
 - **超大树视野操控**：与时间轴统一支持**右键随时拖动画布**（任意位置起拖 `> 4px` 平移，原地右键照常弹出菜单）、左键拖节点近四边 **60fps 自动滚屏**、拖拽中按住右键同步拖画布以及滚轮缩放至最低 `25%`。
 - **安全删除父任务**：删除含子任务的父节点前明确提示受影响直接子任务数，确认后在单事务中解除直接子节点挂载再软删除父节点，绝不级联破坏子树。
@@ -78,19 +79,19 @@
 
 ### 下载与安装
 
-请前往 GitHub [Releases 页面](https://github.com/se-treasurew/PlanTree/releases) 下载最新 `v2.0.6` 发行包：
+在 [GitHub Releases](https://github.com/se-treasurew/PlanTree/releases/tag/v2.0.7) 下载 `v2.0.7`，根据设备选择下方文件。
 
 | 发行形态 | 文件名示例 | 适用人群与特点 |
 | :--- | :--- | :--- |
-| **Windows 安装版（推荐）** | `PlanTree-v2.0.6-windows-x64-setup.exe` | 单文件 Inno Setup 中文/英文向导，默认安装至当前用户目录（**无需管理员权限**），自动创建开始菜单与桌面快捷方式，覆盖升级不丢失本地数据 |
-| **Windows 绿色便携版** | `PlanTree-v2.0.6-windows-x64-portable.zip` | 免安装，完整解压至固定目录（如 `D:\Apps\PlanTree\`）后双击 `plantree.exe` 运行；请勿将 `plantree.exe` 脱离同级 `.dll` 与 `data/` 文件夹 |
-| **Android 通用安装包** | `PlanTree-v2.0.6-android-universal.apk` | 包含 `arm64-v8a` / `armeabi-v7a` / `x86_64`，支持离线使用、自托管多端实时同步、系统锁屏提醒与 JSON 备份导出 |
+| **Windows 安装版（推荐）** | `PlanTree-v2.0.7-windows-x64-setup.exe` | 单文件 Inno Setup 中文/英文向导，默认安装至当前用户目录（**无需管理员权限**），自动创建开始菜单与桌面快捷方式，覆盖升级不丢失本地数据 |
+| **Windows 绿色便携版** | `PlanTree-v2.0.7-windows-x64-portable.zip` | 免安装，完整解压至固定目录（如 `D:\Apps\PlanTree\`）后双击 `plantree.exe` 运行；请勿将 `plantree.exe` 脱离同级 `.dll` 与 `data/` 文件夹 |
+| **Android 通用安装包** | `PlanTree-v2.0.7-android-universal.apk` | 包含 `arm64-v8a` / `armeabi-v7a` / `x86_64`，支持离线使用、自托管多端实时同步、系统锁屏提醒与 JSON 备份导出 |
 
 - **系统要求**：Windows 10（1903+）或 Windows 11（64 位）；Android 手机/平板。如 Windows 提示缺少 `VCRUNTIME140.dll`，安装微软官方 Visual C++ Redistributable (x64) 即可。
 - **首次运行提示**：开源未签名安装包首次运行可能出现 Windows SmartScreen 提醒，点击「更多信息 → 仍要运行」即可。
 - **校验文件完整性（可选）**：下载同版本 `SHA256SUMS.txt`，在 PowerShell 中运行：
   ```powershell
-  Get-FileHash .\PlanTree-v2.0.6-windows-x64-setup.exe -Algorithm SHA256
+  Get-FileHash .\PlanTree-v2.0.7-windows-x64-setup.exe -Algorithm SHA256
   ```
 - **自托管多端同步服务端**：提供基于 Go + SQLite 的单容器 Docker 自托管服务（内置 `/admin` Web 管理台、标准 SMTP 邮箱服务与字段级冲突合并），部署步骤见 [server/README.md](server/README.md)。
 - **本地数据存储位置**：
@@ -130,9 +131,10 @@ flowchart LR
 #### 1. 启动自托管同步服务端（Docker）
 ```powershell
 cd server
-copy .env.example .env
+if (-not (Test-Path -LiteralPath .env)) { Copy-Item -LiteralPath .env.example -Destination .env }
 # 在 .env 中设置 ADMIN_PASSWORD（可选设置 PLANTREE_BIND_HOST=0.0.0.0 供局域网手机连接）
 docker compose up --build -d --wait
+cd ..
 # 浏览器打开 http://127.0.0.1:8080/admin 登录管理后台，配置 SMTP 与注册策略
 ```
 
@@ -148,18 +150,21 @@ flutter run -d <android-device-id>
 # 修改 Drift 表结构后重新生成代码
 dart run build_runner build --delete-conflicting-outputs
 
-# 客户端静态分析与全量测试（314 项单元 / 仓储 / Widget 测试）
+# 客户端检查和测试。发布时启用当前及旧版 Go 服务联调，共 362 项。
 dart analyze --fatal-infos
 flutter test --no-pub
 
 # 服务端静态检查与全量测试（9 个 Go 包）
-cd server && go vet ./... && go test -race ./...
+cd server
+go vet ./...
+go test -race ./...
+cd ..
 
 # 一键打包 Windows 安装版 (.exe)、便携版 (.zip) 与 SHA256SUMS.txt 至 dist/
 .\scripts\package_release.ps1
 
 # 构建 Android 正式签名通用安装包（本机配置 gitignored 的 android/key.properties 或签名环境变量；仅本地预览可改设 PLANTREE_ANDROID_PREVIEW_SIGNING=true）
-flutter build apk --release --no-pub --dart-define=PLANTREE_VERSION=2.0.6
+flutter build apk --release --no-pub --dart-define=PLANTREE_VERSION=2.0.7
 ```
 
 #### 项目文档索引
@@ -180,7 +185,8 @@ flutter build apk --release --no-pub --dart-define=PLANTREE_VERSION=2.0.6
 - **V2.0.3**：账号登录新增可选「记住密码（系统加密保存）」（DPAPI/Keystore 加密存储、切回离线重连自动回填、取消勾选/改密/邮箱重置自动清除），Windows 软件内自动更新改由原生 Win32 `CREATE_NO_WINDOW` 启动以彻底消除 PowerShell 弹窗，并修复桌面当日便笺启动与焦点切换时的边框灰边闪动问题。
 - **V2.0.4**：全面升级 Android 移动端体验——新增日视图交互式时间轴、四尺度日历跟手横滑切周期、应用内 GitHub Releases 更新检查与 SHA-256 校验安装；彻底重构移动端目标树（桌面同韵 `196×86` 紧凑卡片、3 级 LOD 平滑过渡、惯性滑动与双击缩放、`48×48` 复选框触控区、独立屏幕方向与树图排布、横屏 `64px` 左侧导航轨、长按拖拽改挂/悬停 `600ms` 自动展开/顶部无遮挡解绑条、节点快捷操作表与「添加子任务」、底部抽屉关联复盘树一键跳转聚焦）及 Crisp Light 风格移动端退出确认弹窗；同时将 Windows 便携版更新解压改用 .NET 内置 `ZipFile` 消除 `PSModulePath` 模块冲突。
 - **V2.0.5**：客户端与服务端架构加固——修复远端改密成功但本地保存/切换失败时误关活跃数据库的问题，新增清晰的改密恢复态与跨重启屏蔽作废凭据回填；统一 Windows 与 Android 编辑器按实际变更字段提交与父子改挂/撤销的 `expectedParentId` 事务乐观锁，合并常规与离线导入 Pull 游标逻辑，优化目标树多根森林布局至 `O(N)`；修复 Android 设置页「任务通知」与「准时提醒」仅可开启无法关闭的问题（支持应用内一键开关即时生效并自动衔接系统权限授权）；自托管 Go 服务端将快照恢复 `rotate-sync-epoch` 收束为单事务原子吊销设备/管理员会话、作废未消费邮箱验证码与轮换同步世代，后台设置更新移入 SQLite 写事务防并发覆盖，并新增 `24 MiB` 同步单提交体积护栏。
-- **V2.0.6（当前正式版）**。支持双端手动输入排期时间和同日重叠确认，并为四个尺度的任务增加可同步色标。在线色标需升级自托管服务。[服务端升级说明](server/README.md#升级至-v206-使用任务色标)
+- **V2.0.6**　支持双端手动输入排期时间和同日重叠确认，并为四个尺度的任务增加可同步色标。在线色标需升级自托管服务。[服务端升级说明](server/README.md#升级至-v206-使用任务色标)
+- **V2.0.7（当前正式版）**　Windows 目标树支持在画布空白处右键新建四种任务，日视图改进了时间块显示和键盘操作。Android 可在周、月日历中点选日期，在年历查看各月任务分布。时间轴支持三档缩放，目标树缩小时更易阅读。优化了横屏输入、子任务创建和设置页操作。此次更新沿用 v2.0.6 的服务端与数据库。
 
 本项目采用 [**MIT License**](LICENSE) 开源。
 
@@ -207,12 +213,13 @@ flutter build apk --release --no-pub --dart-define=PLANTREE_VERSION=2.0.6
 - **Typed Scheduling with Overlap Confirmation.** Enter `09:15` or `915` on Windows or Android. When a schedule overlaps another task on the same day, adjust the time or confirm to keep both tasks.
 - **Task Colors.** Set or clear one of six preset colors for tasks at any scale. Colors sync across devices and carry over to task copies and JSON backups.
 - **Cross-Scale Target Tree & Mind-Map Drag Reparenting**: Switch between visual Tree Graph and indented List view plus a right-side attribution drawer. Drag cards onto coarser-granularity parents with live preview branches, auto-expand, detach-to-root zone, right-click canvas pan, 60fps edge auto-scroll, and 4-second Undo.
+- **Quick task creation on Windows.** Right-click empty space in the tree graph to start a yearly, monthly, weekly or daily task. The editor uses the selected calendar date and lets you change the period or choose a parent.
 - **Standalone Desktop Today Note**: Isolated child process bound via Win32 Job Objects & `WM_COPYDATA` (List / Timeline / Dual-pane modes, date paging, always-on-top, lock guard, opacity presets, saved geometry).
 - **Self-Hosted Multi-Device Sync, Admin Console & Email Auth (New in V2.0)**:
   - **Offline ↔ Online Switching**: Left-rail sync indicator, inline offline-task merge wizard, saved server/username, loopback & opt-in risk-confirmed HTTP support, and OS secure credential storage (`flutter_secure_storage`).
   - **Go + SQLite Sync Server**: Single ~20MB Docker image with REST + SSE push notifications, `sync_epoch` restore safety, atomic parent-delete child detachment, `TRUSTED_PROXY_CIDRS` real-IP rate limiting, and periodic expiry pruning.
   - **Built-in `/admin` Web Console & Standard SMTP**: Manage users, revoke device sessions, configure registration & standard SMTP live (AES-256-GCM encrypted at rest + one-click test email), and download consistent SQLite hot backups. Supports email-verified registration, username or email login (legacy username-only accounts stay compatible and can bind email anytime), email password reset, password show/hide toggle, and full multi-device logout on password change.
-- **Android Mobile App (New in V2.0)**: Touch-optimized Day / Week / Month / Year workspace, goal tree, cross-device sync, native `AlarmManager` lock-screen/reboot/timezone-aware reminders, and SAF JSON backup/restore.
+- **Android.** Tap a date in the week or month calendar to see its agenda, scan the year by month, and zoom the daily timeline. Long-press tasks for more actions. Local reminders, optional sync and JSON backup are available on Android.
 - **Windows Desktop Lifecycle & Verified Auto-Update**: Single-instance mutex (`--dev-instance=<name>` opt-in multi-instance), configurable close behavior, `--minimized` flicker-free startup, cross-midnight background reminders, and SHA-256 verified GitHub Releases auto-update.
 
 ---
@@ -221,16 +228,16 @@ flutter build apk --release --no-pub --dart-define=PLANTREE_VERSION=2.0.6
 
 ### Download & Install
 
-Grab the latest `v2.0.6` binaries from [GitHub Releases](https://github.com/se-treasurew/PlanTree/releases):
+Download `v2.0.7` from [GitHub Releases](https://github.com/se-treasurew/PlanTree/releases/tag/v2.0.7) and choose the file for your device.
 
 | Package | Example File | Notes |
 | :--- | :--- | :--- |
-| **Windows Installer (Recommended)** | `PlanTree-v2.0.6-windows-x64-setup.exe` | Single-file Inno Setup wizard (Simplified Chinese & English), installs per-user without admin privileges, preserves local SQLite data across upgrades |
-| **Windows Portable Archive** | `PlanTree-v2.0.6-windows-x64-portable.zip` | Extract the full archive to a fixed folder (e.g. `D:\Apps\PlanTree\`) and launch `plantree.exe` alongside its `.dll` files and `data/` folder |
-| **Android Universal APK** | `PlanTree-v2.0.6-android-universal.apk` | Universal `arm64-v8a` / `armeabi-v7a` / `x86_64` build with local-first mobile workspace, self-hosted sync, native system reminders, and JSON export/restore |
+| **Windows Installer (Recommended)** | `PlanTree-v2.0.7-windows-x64-setup.exe` | Single-file Inno Setup wizard (Simplified Chinese & English), installs per-user without admin privileges, preserves local SQLite data across upgrades |
+| **Windows Portable Archive** | `PlanTree-v2.0.7-windows-x64-portable.zip` | Extract the full archive to a fixed folder (e.g. `D:\Apps\PlanTree\`) and launch `plantree.exe` alongside its `.dll` files and `data/` folder |
+| **Android Universal APK** | `PlanTree-v2.0.7-android-universal.apk` | Universal `arm64-v8a` / `armeabi-v7a` / `x86_64` build with local-first mobile workspace, self-hosted sync, native system reminders, and JSON export/restore |
 
 - **Requirements**: Windows 10 (1903+) or Windows 11 (64-bit); Android devices.
-- **Verify SHA-256**: Compare against `SHA256SUMS.txt` using `Get-FileHash .\PlanTree-v2.0.6-windows-x64-setup.exe -Algorithm SHA256`.
+- **Verify the download.** Run `Get-FileHash .\PlanTree-v2.0.7-windows-x64-setup.exe -Algorithm SHA256` and compare the result with the matching line in `SHA256SUMS.txt`. Substitute the portable ZIP or APK filename if needed.
 - **Self-Hosted Sync Server**: Single-container Go + SQLite server with built-in `/admin` Web console, standard SMTP email verification, and field-level conflict resolution — see [server/README.md](server/README.md).
 - **Local Data Paths**: Offline SQLite database at `%USERPROFILE%\Documents\plantree.sqlite` (online accounts use isolated account databases); desktop note, layout & sync metadata at `%APPDATA%\PlanTree\`.
 - Full user guide (Chinese): [对外使用文档.md](对外使用文档.md).
@@ -250,14 +257,19 @@ Strict unidirectional client layers: **`presentation → domain ← data`**, wit
 
 ```powershell
 # Self-hosted sync server
-cd server && docker compose up --build -d --wait
+cd server
+if (-not (Test-Path -LiteralPath .env)) { Copy-Item -LiteralPath .env.example -Destination .env }
+# Configure ADMIN_PASSWORD in .env before the first start.
+docker compose up --build -d --wait
+cd ..
 
 # Client development, verification & packaging
 flutter pub get
 flutter run -d windows
 dart analyze --fatal-infos
-flutter test
+flutter test --no-pub
 .\scripts\package_release.ps1
+flutter build apk --release --no-pub --dart-define=PLANTREE_VERSION=2.0.7
 ```
 
 > Regenerate Drift code after schema changes with `dart run build_runner build --delete-conflicting-outputs`.
@@ -275,6 +287,7 @@ flutter test
 - **V2.0.3**: Opt-in OS-encrypted Remember Password (DPAPI/Keystore vault, auto-prefill after disconnect, automatic cleanup on uncheck/change/reset), zero-console-window Win32 `CREATE_NO_WINDOW` in-app updater handoff on Windows, and fixed Desktop Today Note classic gray border flicker on launch/focus changes.
 - **V2.0.4**: Major Android mobile upgrade — interactive Day Timeline, smooth horizontal period swipe across Day/Week/Month/Year, in-app SHA-256 verified APK updates, completely redesigned Linear Goal Tree (`196×86` compact cards, 3-tier LOD, animated camera/fling/double-tap zoom, genuine `48×48` checkbox hit targets, independent screen orientation & layout direction, `64px` landscape side rail, long-press drag reparenting with `600ms` hover auto-expand & non-occluding top detach bar, node action sheet with Add Child, bottom-sheet relation tree with jump-to-tree focus), Linear-style mobile exit dialog, and .NET built-in `ZipFile` extraction in the Windows portable updater to eliminate `PSModulePath` conflicts.
 - **V2.0.5**: Client & server architecture hardening — keep the active database alive if local sign-out fails after a remote password change with explicit recovery state and restart-safe blocked-password markers; unify diff-only task edits and transactional `expectedParentId` reparent/undo checks across Windows and Android; deduplicate active sync & offline import Pull runners and fix `TreeGraphLayoutService` multi-root layout to `O(N)`; fix Android "Task Notifications" and "Exact Alarms" settings so both can be toggled cleanly on and off in-app while guiding OS authorization when needed; make server `rotate-sync-epoch` atomically revoke device & admin sessions, invalidate unconsumed email codes, and rotate sync epoch in one SQLite transaction, wrap admin settings updates in a single write transaction, and guard sync commits/receipts at `24 MiB`.
-- **V2.0.6 (current release).** Windows and Android support typed scheduling and same-day overlap confirmation. Tasks at every scale can carry a color that syncs across devices. Upgrade the self-hosted server to use colors online. [Server upgrade guide](server/README.md#升级至-v206-使用任务色标)
+- **V2.0.6.** Windows and Android support typed scheduling and same-day overlap confirmation. Tasks at every scale can carry a color that syncs across devices. Upgrade the self-hosted server to use colors online. [Server upgrade guide](server/README.md#升级至-v206-使用任务色标)
+- **V2.0.7 (current release).** Create tasks from the Windows tree canvas and navigate the day view by keyboard. Android adds date selection in week and month views, a year overview, three timeline zoom levels and clearer tree labels. Task editing, landscape input and settings now work better on small screens. The v2.0.6 server and database remain compatible.
 
 Licensed under the [**MIT License**](LICENSE). See [AGENTS.md](AGENTS.md), [V2.0开发计划.md](V2.0开发计划.md), and [开发计划.md](开发计划.md) for engineering standards and milestone history.
