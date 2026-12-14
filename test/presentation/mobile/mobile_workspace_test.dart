@@ -27,6 +27,7 @@ void main() {
     WidgetTester tester, {
     Future<void> Function(LocalTaskRepository, LocalSettingsRepository)? seed,
     AccountSyncController? accountSync,
+    DateTime Function()? clock,
   }) async {
     tester.view.physicalSize = const Size(390, 780);
     tester.view.devicePixelRatio = 1;
@@ -50,7 +51,9 @@ void main() {
         overrides: [
           taskRepositoryProvider.overrideWithValue(tasks),
           settingsRepositoryProvider.overrideWithValue(settings),
-          localClockProvider.overrideWithValue(() => DateTime(2026, 12, 2)),
+          localClockProvider.overrideWithValue(
+            clock ?? () => DateTime(2026, 12, 2),
+          ),
           if (accountSync != null)
             accountSyncControllerProvider.overrideWithValue(accountSync),
         ],
@@ -65,6 +68,233 @@ void main() {
   }
 
   Finder key(String value) => find.byKey(ValueKey<String>(value));
+
+  testWidgets(
+    'mobile settings keep switches inline and backup actions touchable',
+    (tester) async {
+      final data = await pump(tester);
+      tester.view.physicalSize = const Size(320, 640);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
+      await tester.tap(key('mobile_nav_settings'));
+      await tester.pumpAndSettle();
+      final week = key('setting_toggle_week');
+      final toggle = find.descendant(
+        of: week,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is AnimatedContainer && widget.constraints?.maxWidth == 40,
+        ),
+      );
+      expect(tester.getSize(toggle), const Size(40, 22));
+      expect(
+        tester.getCenter(toggle).dy,
+        closeTo(tester.getCenter(week).dy, 1),
+      );
+      expect(tester.getSize(week).height, greaterThanOrEqualTo(48));
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect((await data.settings.getSettings()).weekViewEnabled, isFalse);
+      await data.settings.setViewEnabled(Granularity.month, false);
+      await data.settings.setViewEnabled(Granularity.year, false);
+      await tester.pumpAndSettle();
+      await tester.tap(key('setting_toggle_day'));
+      await tester.pumpAndSettle();
+      expect((await data.settings.getSettings()).dayViewEnabled, isTrue);
+      expect(find.text('至少保留一个时间尺度视图开启'), findsOneWidget);
+      for (final id in [
+        'settings_export_json_button',
+        'settings_restore_json_button',
+        'settings_check_update_button',
+      ]) {
+        await tester.ensureVisible(key(id));
+        await tester.pumpAndSettle();
+        expect(key(id).hitTestable(), findsOneWidget);
+        expect(tester.getSize(key(id)).height, greaterThanOrEqualTo(48));
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('midnight and resume refresh overdue without navigating', (
+    tester,
+  ) async {
+    var now = DateTime(2026, 12, 2, 23, 59, 55);
+    await pump(
+      tester,
+      clock: () => now,
+      seed: (tasks, settings) async {
+        for (final date in [day, '2026-12-03']) {
+          await tasks.createTask(
+            CreateTaskInput(
+              title: '跨日 $date',
+              granularity: Granularity.day,
+              periodKey: date,
+            ),
+          );
+        }
+      },
+    );
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(MobileWorkspace)),
+    );
+    expect(key('overdue_bar_toggle'), findsNothing);
+    now = DateTime(2026, 12, 3);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(key('overdue_bar_toggle'), findsOneWidget);
+    expect(container.read(overdueDayPageProvider).recentThreeDayCount, 1);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    now = DateTime(2026, 12, 4, 8);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(container.read(overdueDayPageProvider).recentThreeDayCount, 2);
+    expect(container.read(selectedDateProvider), DateTime(2026, 12, 2));
+    expect(find.text('跨日 $day'), findsOneWidget);
+  });
+
+  testWidgets(
+    'short landscape shares scrolling between overdue actions and current tasks',
+    (tester) async {
+      final data = await pump(
+        tester,
+        seed: (tasks, settings) async {
+          for (final date in [day, '2026-12-01', '2026-11-30']) {
+            await tasks.createTask(
+              CreateTaskInput(
+                title: '横屏 $date',
+                granularity: Granularity.day,
+                periodKey: date,
+              ),
+            );
+          }
+        },
+      );
+      tester.view.physicalSize = const Size(640, 320);
+      await tester.pumpAndSettle();
+      final toggle = key('overdue_bar_toggle');
+      expect(tester.getSize(toggle).height, greaterThanOrEqualTo(48));
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect((await data.settings.getSettings()).mobileOverdueExpanded, isTrue);
+      for (final item in [find.text('横屏 2026-11-30'), find.text('横屏 $day')]) {
+        final scrollable = find
+            .descendant(
+              of: find.byKey(const PageStorageKey('mobile_day_2026-12-02')),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+        await tester.scrollUntilVisible(item, 64, scrollable: scrollable);
+        await tester.pumpAndSettle();
+        expect(item.hitTestable(), findsOneWidget);
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'overdue stays above quick entry on long days and restores expansion',
+    (tester) async {
+      final data = await pump(
+        tester,
+        seed: (tasks, settings) async {
+          for (int i = 0; i < 20; i++) {
+            await tasks.createTask(
+              CreateTaskInput(
+                title: '当天第$i 项',
+                granularity: Granularity.day,
+                periodKey: day,
+              ),
+            );
+          }
+          for (final date in ['2026-12-01', '2026-10-07']) {
+            await tasks.createTask(
+              CreateTaskInput(
+                title: '逾期 $date',
+                granularity: Granularity.day,
+                periodKey: date,
+              ),
+            );
+          }
+        },
+      );
+      final bar = key('overdue_bar_toggle');
+      final list = find.byKey(
+        const PageStorageKey<String>('mobile_day_2026-12-02'),
+      );
+      expect(find.text('1+'), findsOneWidget);
+      final origin = tester.getRect(bar);
+      await tester.drag(list, const Offset(0, -420));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(bar), origin);
+      await tester.tap(bar);
+      await tester.pumpAndSettle();
+      expect((await data.settings.getSettings()).mobileOverdueExpanded, isTrue);
+      expect(find.text('逾期 2026-12-01'), findsOneWidget);
+      await tester.ensureVisible(key('overdue_load_more_button'));
+      await tester.tap(key('overdue_load_more_button'));
+      await tester.pumpAndSettle();
+      expect(find.text('逾期 2026-10-07'), findsOneWidget);
+      await tester.tap(key('mobile_day_timeline'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('mobile_day_list'));
+      await tester.pumpAndSettle();
+      expect(find.text('收起'), findsOneWidget);
+      await tester.tap(bar);
+      await tester.pumpAndSettle();
+      expect(
+        (await data.settings.getSettings()).mobileOverdueExpanded,
+        isFalse,
+      );
+      expect(
+        tester.getBottomLeft(bar).dy,
+        lessThanOrEqualTo(tester.getTopLeft(key('mobile_day_quick_title')).dy),
+      );
+    },
+  );
+
+  testWidgets(
+    'upper goals show only enabled periods and remember collapsed groups',
+    (tester) async {
+      await pump(
+        tester,
+        seed: (tasks, settings) async {
+          await settings.setViewEnabled(Granularity.month, false);
+          await tasks.createTask(
+            const CreateTaskInput(
+              title: '年度计划',
+              granularity: Granularity.year,
+              periodKey: '2026',
+            ),
+          );
+        },
+      );
+      await tester.tap(key('mobile_day_upper_goals'));
+      await tester.pumpAndSettle();
+      expect(key('mobile_upper_toggle_month'), findsNothing);
+      expect(find.text('年任务 · 2026'), findsOneWidget);
+      await tester.tap(key('mobile_upper_toggle_year'));
+      await tester.pumpAndSettle();
+      expect(find.text('年度计划'), findsNothing);
+      await tester.tap(find.byTooltip('关闭上层目标'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('mobile_day_upper_goals'));
+      await tester.pumpAndSettle();
+      expect(find.text('年度计划'), findsNothing);
+      await tester.tap(key('mobile_upper_add_year'));
+      await tester.pumpAndSettle();
+      await tester.enterText(key('editor_title_input'), '新年度目标');
+      await tester.tap(key('editor_save_button'));
+      await tester.pumpAndSettle();
+      expect(find.text('新年度目标'), findsOneWidget);
+      expect(find.text('年度计划'), findsOneWidget);
+    },
+  );
 
   testWidgets(
     'creates, links, completes, edits and deletes a scheduled day task',
@@ -343,6 +573,85 @@ void main() {
       expect(key('mobile_day_timeline'), findsNothing);
       expect(find.text('10:00–10:30'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'short landscape rail leaves tasks reachable and preserves draft on rotation',
+    (tester) async {
+      await pump(
+        tester,
+        seed: (tasks, settings) async {
+          await tasks.createTask(
+            const CreateTaskInput(
+              title: '横屏当天事项',
+              periodKey: day,
+              granularity: Granularity.day,
+            ),
+          );
+        },
+      );
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      addTearDown(tester.view.resetViewInsets);
+      final quick = key('mobile_day_quick_title');
+      await tester.enterText(quick, '转屏草稿');
+      tester.view.physicalSize = const Size(640, 320);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(key('mobile_nav_calendar')).right,
+        lessThanOrEqualTo(64),
+      );
+      await tester.ensureVisible(find.text('横屏当天事项'));
+      await tester.pumpAndSettle();
+      expect(find.text('横屏当天事项').hitTestable(), findsOneWidget);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 190);
+      await tester.pumpAndSettle();
+      expect(key('mobile_nav_calendar'), findsNothing);
+      expect(find.text('转屏草稿'), findsOneWidget);
+      expect(tester.widget<TextField>(quick).focusNode!.hasFocus, isTrue);
+      tester.view.resetViewInsets();
+      tester.view.physicalSize = const Size(320, 640);
+      await tester.pumpAndSettle();
+      expect(find.text('转屏草稿'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'double-size text keeps the landscape calendar header above the IME draft',
+    (tester) async {
+      await pump(tester);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      addTearDown(tester.view.resetViewInsets);
+      final entry = key('mobile_day_quick_title');
+      await tester.enterText(entry, '横屏草稿');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 196);
+      for (final width in [568.0, 640.0, 912.0]) {
+        tester.view.physicalSize = Size(width, 320);
+        await tester.pumpAndSettle();
+        expect(find.text('横屏草稿'), findsOneWidget);
+        expect(tester.getRect(entry).bottom, lessThanOrEqualTo(124));
+        expect(tester.getRect(entry).height, greaterThanOrEqualTo(48));
+        for (final id in [
+          'mobile_period_picker',
+          'mobile_current_period',
+          'mobile_add_task',
+          'mobile_scale_day',
+          'mobile_scale_year',
+        ]) {
+          final button = key(id);
+          expect(button.hitTestable(), findsOneWidget, reason: '$width $id');
+          expect(tester.getRect(button).height, greaterThanOrEqualTo(48));
+          expect(
+            tester.getRect(button).bottom,
+            lessThanOrEqualTo(tester.getRect(entry).top),
+            reason: '$width $id',
+          );
+        }
+        expect(tester.takeException(), isNull);
+      }
     },
   );
 

@@ -81,19 +81,24 @@ class MobileBottomNavigation extends ConsumerWidget {
       color: tokens.borderSubtle,
     );
     if (vertical) {
-      return SizedBox(
-        width: 64,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: tokens.bgSurface,
-            border: Border(right: divider),
-          ),
-          child: SafeArea(
-            right: false,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              spacing: tokens.space1,
-              children: items,
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: tokens.bgSurface,
+          border: Border(right: divider),
+        ),
+        child: SafeArea(
+          right: false,
+          child: SizedBox(
+            width: 64,
+            child: Center(
+              child: SingleChildScrollView(
+                primary: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: tokens.space1,
+                  children: items,
+                ),
+              ),
             ),
           ),
         ),
@@ -157,7 +162,7 @@ class _Destination extends StatelessWidget {
               ),
               padding: EdgeInsets.symmetric(
                 horizontal: tokens.space1,
-                vertical: vertical ? tokens.space2 : tokens.space2,
+                vertical: tokens.space2,
               ),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -185,10 +190,13 @@ class _Destination extends StatelessWidget {
                         ),
                     ],
                   ),
-                  Text(
-                    label,
-                    style: Theme.of(context).textTheme.labelSmall
-                        ?.copyWith(color: foreground),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label,
+                      style: Theme.of(context).textTheme.labelSmall
+                          ?.copyWith(color: foreground),
+                    ),
                   ),
                 ],
               ),

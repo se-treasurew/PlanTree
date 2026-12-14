@@ -3,14 +3,17 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
-import '../../domain/models/task_item.dart';
+import '../../domain/models/granularity.dart';
 import '../providers/day_view_providers.dart';
 import '../widgets/linear_surface_button.dart';
 import '../widgets/task_workflow_helper.dart';
 import 'mobile_goal_tree.dart';
 import 'mobile_segment.dart';
 import 'mobile_task_row.dart';
+
+part 'mobile_day_upper_goals.dart';
 
 class MobileDayControls extends ConsumerWidget {
   const MobileDayControls({
@@ -99,81 +102,10 @@ class MobileDayControls extends ConsumerWidget {
             width: tokens.borderWidth,
           ),
         ),
-        builder: (_) => _UpperGoals(date: date, today: today),
-      ),
-    );
-  }
-}
-
-class _UpperGoals extends ConsumerWidget {
-  const _UpperGoals({required this.date, required this.today});
-
-  final DateTime date;
-  final DateTime today;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final AppTokens tokens = context.tokens;
-    final TaskWorkflowHelper workflow = TaskWorkflowHelper(
-      context: context,
-      ref: ref,
-      anchorDate: date,
-      today: today,
-      fullScreenEditor: true,
-    );
-    return SafeArea(
-      top: false,
-      child: ListView(
-        shrinkWrap: true,
-        padding: EdgeInsets.all(tokens.space3),
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  '上层目标',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-              ),
-              IconButton(
-                onPressed: () => Navigator.of(context).pop(),
-                tooltip: '关闭上层目标',
-                icon: const Icon(Icons.close),
-              ),
-            ],
-          ),
-          for (final UpperReferenceSection section in ref.watch(
-            dayUpperReferenceSectionsProvider,
-          )) ...<Widget>[
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: Text(
-                    '${section.granularity.label}任务',
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                ),
-                IconButton(
-                  onPressed: () => workflow.openCreateDialog(
-                    initialGranularity: section.granularity,
-                    initialPeriodKey: section.periodKey,
-                  ),
-                  tooltip: '新建${section.granularity.label}任务',
-                  icon: const Icon(Icons.add),
-                ),
-              ],
-            ),
-            if (section.tasks.isEmpty) const Text('当前周期暂无任务'),
-            for (final TaskItem task in section.tasks)
-              MobileTaskRow(
-                task: task,
-                anchorDate: date,
-                today: today,
-                onOpenRelations: () =>
-                    showMobileTaskRelations(context, task, today),
-              ),
-          ],
-        ],
+        builder: (_) => FractionallySizedBox(
+          heightFactor: 0.72,
+          child: _UpperGoals(date: date, today: today),
+        ),
       ),
     );
   }

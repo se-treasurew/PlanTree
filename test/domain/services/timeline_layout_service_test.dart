@@ -28,6 +28,43 @@ TaskItem _scheduled({
 void main() {
   const TimelineLayoutService service = TimelineLayoutService();
 
+  test(
+    'touch padding avoids visual collisions without changing real minutes',
+    () {
+      final first = _scheduled(id: 'a', start: 0, end: 1);
+      final next = _scheduled(id: 'b', start: 1, end: 2);
+      final last = _scheduled(id: 'c', start: 1439, end: 1440);
+      final tasks = [
+        last,
+        next,
+        first,
+        next.copyWith(id: 'deleted', deletedAtUtcMs: 100),
+      ];
+      for (final ppm in [1.5, 2.5, 4.0]) {
+        final results = service.layoutTouchBlocks(tasks, pixelsPerMinute: ppm);
+        expect(results, hasLength(3));
+        expect(results.first.startMinute, 0);
+        expect(results.first.item, same(first));
+        expect(results.first.item.endMinute, 1);
+        expect(results.first.columnCount, 2);
+        expect(results.first.columnIndex, isNot(results[1].columnIndex));
+        expect(results.last.endMinute, 1440);
+        expect(results.last.item.startMinute, 1439);
+        for (final block in results) {
+          expect(
+            (block.endMinute - block.startMinute) * ppm,
+            greaterThanOrEqualTo(20),
+          );
+        }
+      }
+      expect(service.layoutBlocks(tasks).first.columnCount, 1);
+      expect(
+        () => service.layoutTouchBlocks(tasks, pixelsPerMinute: 0),
+        throwsArgumentError,
+      );
+    },
+  );
+
   group('TimelineLayoutService snapping, drop, move, resize & drag-create', () {
     test('moves minute-level tasks without rounding their duration', () {
       expect(

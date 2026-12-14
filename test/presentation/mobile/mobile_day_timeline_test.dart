@@ -16,7 +16,8 @@ void main() {
     final _TimelineCalls calls = _TimelineCalls();
     await _show(tester, calls, day);
 
-    expect(find.text('00:00–24:00'), findsOneWidget);
+    expect(find.byTooltip('新建排期任务'), findsOneWidget);
+    expect(tester.getSize(_key('mobile_timeline_blank')).height, 1440 * 2.5);
     expect(_key('mobile_timeline_current_time'), findsOneWidget);
     await tester.tapAt(_pointAt(tester, 495));
     expect(calls.created, <(int, int)>[(495, 525)]);
@@ -52,7 +53,7 @@ void main() {
         _pointAt(tester, 525),
       );
       await tester.pump(const Duration(milliseconds: 250));
-      await gesture.moveBy(const Offset(0, 90));
+      await gesture.moveBy(const Offset(0, 112.5));
       await tester.pump();
       expect(_key('mobile_timeline_preview'), findsOneWidget);
       expect(calls.created, isEmpty);
@@ -61,7 +62,7 @@ void main() {
       expect(calls.created, <(int, int)>[(525, 570)]);
 
       final TestGesture unaligned = await _hold(tester, _pointAt(tester, 524));
-      await unaligned.moveBy(const Offset(0, 20));
+      await unaligned.moveBy(const Offset(0, 25));
       await unaligned.up();
       await tester.pump();
       expect(calls.created.last, (510, 540));
@@ -95,7 +96,10 @@ void main() {
     await _show(tester, calls, day, tasks: <TaskItem>[first, second]);
     final Finder firstBlock = _key('mobile_timeline_block_one');
     final Finder secondBlock = _key('mobile_timeline_block_two');
-    expect(tester.getRect(firstBlock).right, tester.getRect(secondBlock).left);
+    expect(
+      tester.getRect(firstBlock).right + 4,
+      tester.getRect(secondBlock).left,
+    );
 
     final TestGesture move = await tester.startGesture(
       tester.getCenter(firstBlock),
@@ -106,7 +110,7 @@ void main() {
     await tester.pump(
       kLongPressTimeout - blankHold + const Duration(milliseconds: 10),
     );
-    await move.moveBy(const Offset(0, 60));
+    await move.moveBy(const Offset(0, 75));
     await tester.pump();
     expect(calls.scheduled, isEmpty);
     await move.up();
@@ -115,11 +119,14 @@ void main() {
 
     await tester.drag(
       _key('mobile_timeline_resize_start'),
-      const Offset(0, -30),
+      const Offset(0, -37.5),
     );
     await tester.pump();
     expect(calls.scheduled.last, (first, 525, 600));
-    await tester.drag(_key('mobile_timeline_resize_end'), const Offset(0, 30));
+    await tester.drag(
+      _key('mobile_timeline_resize_end'),
+      const Offset(0, 37.5),
+    );
     await tester.pump();
     expect(calls.scheduled.last, (first, 540, 615));
     expect(calls.scheduled, hasLength(3));
@@ -128,6 +135,100 @@ void main() {
     await tester.tap(find.byTooltip('取消排期'));
     expect(calls.edited, <TaskItem>[first]);
     expect(calls.unscheduled, <TaskItem>[first]);
+  });
+
+  testWidgets(
+    'zoom keeps the center minute and creation aligned across all three scales',
+    (tester) async {
+      final calls = _TimelineCalls();
+      await _show(
+        tester,
+        calls,
+        day,
+        size: const Size(320, 640),
+        textScaler: const TextScaler.linear(1.5),
+      );
+      final track = _key('mobile_timeline_blank');
+      final scroll = _key('mobile_timeline_scroll');
+      final center = tester.getCenter(scroll);
+      double centerMinute() =>
+          (center.dy - tester.getTopLeft(track).dy) *
+          1440 /
+          tester.getSize(track).height;
+      final expected = centerMinute();
+      for (final (name, ppm) in [
+        ('compact', 1.5),
+        ('detail', 4.0),
+        ('standard', 2.5),
+      ]) {
+        final button = _key('mobile_timeline_zoom_$name');
+        expect(tester.getSize(button).height, greaterThanOrEqualTo(48));
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        expect(tester.getSize(track).height, 1440 * ppm);
+        expect(centerMinute(), closeTo(expected, 0.01));
+        await tester.tapAt(center);
+        await tester.pump();
+        expect(calls.created.last, (
+          expected ~/ 15 * 15,
+          expected ~/ 15 * 15 + 30,
+        ));
+      }
+      expect(calls.created, hasLength(3));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'compact zoom handles, move and resize preserve precise task duration',
+    (tester) async {
+      final task = _task('short', 600, 603);
+      final calls = _TimelineCalls();
+      await _show(tester, calls, day, tasks: [task]);
+      await tester.tap(_key('mobile_timeline_zoom_compact'));
+      await tester.pumpAndSettle();
+      final block = _key('mobile_timeline_block_short');
+      expect(tester.getSize(block).height, greaterThanOrEqualTo(20));
+      final move = await _hold(tester, tester.getCenter(block));
+      await move.moveBy(const Offset(0, 45));
+      await move.up();
+      await tester.pumpAndSettle();
+      expect(calls.scheduled.single, (task, 630, 633));
+      expect(_key('mobile_timeline_zoom_standard'), findsNothing);
+      await tester.drag(
+        _key('mobile_timeline_resize_end'),
+        const Offset(0, 45),
+      );
+      await tester.pumpAndSettle();
+      expect(calls.scheduled.last, (task, 600, 630));
+      await tester.tap(_key('mobile_timeline_clear'));
+      await tester.pumpAndSettle();
+      expect(_key('mobile_timeline_resize_end'), findsNothing);
+      expect(_key('mobile_timeline_zoom_standard'), findsOneWidget);
+    },
+  );
+
+  testWidgets('tall narrow blocks wrap titles and retain exact semantics', (
+    tester,
+  ) async {
+    final task = _task('向客户同步排期变动', 555, 600);
+    await _show(
+      tester,
+      _TimelineCalls(),
+      day,
+      tasks: [task, _task('交接', 540, 585)],
+      size: const Size(320, 680),
+      textScaler: const TextScaler.linear(1.5),
+    );
+    await tester.tap(_key('mobile_timeline_zoom_detail'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.text(task.title)).maxLines, 3);
+    expect(find.text('09:15'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(RegExp('向客户同步排期变动，09:15–10:00')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('discards cancelled, stale and previous-period drags', (
@@ -226,7 +327,9 @@ ScrollController _scrollController(WidgetTester tester) => tester
 
 Offset _pointAt(WidgetTester tester, int minute) {
   final Offset topLeft = tester.getTopLeft(_key('mobile_timeline_blank'));
-  return topLeft.translate(42, 2 * minute.toDouble() + 1);
+  final double ppm =
+      tester.getSize(_key('mobile_timeline_blank')).height / 1440;
+  return topLeft.translate(42, ppm * minute + 1);
 }
 
 Future<TestGesture> _hold(WidgetTester tester, Offset globalPoint) async {

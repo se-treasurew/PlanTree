@@ -344,6 +344,33 @@ class TimelineLayoutService {
     ]);
   }
 
+  /// Pads minute-precise tasks to readable touch cards. Columns use the padded
+  /// extents, while editing, labels, reminders and conflict checks use the item.
+  List<TimelinePositionedItem<TaskItem>> layoutTouchBlocks(
+    List<TaskItem> tasks, {
+    required double pixelsPerMinute,
+  }) {
+    if (!pixelsPerMinute.isFinite || pixelsPerMinute <= 0) {
+      throw ArgumentError.value(pixelsPerMinute, 'pixelsPerMinute');
+    }
+    final int minimum = (20 / pixelsPerMinute).clamp(1.0, 1440.0).ceil();
+    int top(TaskItem task) {
+      final int extra = minimum - (task.endMinute! - task.startMinute!);
+      if (extra <= 0) return task.startMinute!;
+      return (task.startMinute! - extra ~/ 2).clamp(0, 1440 - minimum);
+    }
+
+    int bottom(TaskItem task) =>
+        task.endMinute!.clamp(top(task) + minimum, 1440);
+    final List<TaskItem> scheduled =
+        tasks.where((t) => !t.isDeleted && t.isScheduled).toList()
+          ..sort((a, b) {
+            final int order = top(a).compareTo(top(b));
+            return order != 0 ? order : _compareForLayout(a, b);
+          });
+    return _layoutIntervals(scheduled, startOf: top, endOf: bottom);
+  }
+
   /// Assigns side-by-side columns to overlapping Desktop Note scheduled entries.
   List<TimelinePositionedItem<DesktopNoteTaskEntry>> layoutNoteBlocks(
     List<DesktopNoteTaskEntry> entries,

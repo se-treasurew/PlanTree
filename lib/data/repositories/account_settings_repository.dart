@@ -87,6 +87,10 @@ class AccountSettingsRepository implements SettingsRepository {
       _withAccount(_account.setDayTimelineEnabled(enabled));
 
   @override
+  Future<AppSettings> setMobileOverdueExpanded(bool expanded) =>
+      _withAccount(_account.setMobileOverdueExpanded(expanded));
+
+  @override
   Future<AppSettings> setTimelineDragLockThresholdPercent(int percent) =>
       _withAccount(_account.setTimelineDragLockThresholdPercent(percent));
 
@@ -131,6 +135,7 @@ class AccountSettingsRepository implements SettingsRepository {
         monthViewEnabled: account.monthViewEnabled,
         yearViewEnabled: account.yearViewEnabled,
         dayTimelineEnabled: account.dayTimelineEnabled,
+        mobileOverdueExpanded: account.mobileOverdueExpanded,
         timelineDragLockThresholdPercent:
             account.timelineDragLockThresholdPercent,
       );

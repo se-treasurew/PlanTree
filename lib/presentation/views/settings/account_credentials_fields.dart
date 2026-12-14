@@ -7,6 +7,8 @@ import 'account_mode_segmented_bar.dart';
 import 'account_sync_feedback.dart';
 import 'email_code_fields.dart';
 
+part 'account_credentials_feedback.dart';
+
 /// Username/email + password section with inline section header, restrained
 /// borderless forgot-password link, and capability-aware registration notices.
 class AccountCredentialsFields extends StatelessWidget {
@@ -70,9 +72,11 @@ class AccountCredentialsFields extends StatelessWidget {
     final bool registrationClosed =
         register && health != null && !health!.allowRegistration;
     final bool waitingPolicy = register && health == null;
-    final bool requiresEmail = register && health?.requireEmailVerification == true;
+    final bool requiresEmail =
+        register && health?.requireEmailVerification == true;
     final bool emailEnabled = health?.emailEnabled == true;
-    final bool showInputs = !register || (health != null && health!.allowRegistration);
+    final bool showInputs =
+        !register || (health != null && health!.allowRegistration);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -100,9 +104,7 @@ class AccountCredentialsFields extends StatelessWidget {
         ),
         if (waitingPolicy)
           _StatusBox(
-            text: checking
-                ? '正在获取服务器注册策略…'
-                : '请先填写服务器地址并点击「检测」，确认服务器是否开放注册。',
+            text: checking ? '正在获取服务器注册策略…' : '请先填写服务器地址并点击「检测」，确认服务器是否开放注册。',
             isWarning: false,
           )
         else if (registrationClosed)
@@ -125,7 +127,9 @@ class AccountCredentialsFields extends StatelessWidget {
             textInputAction: TextInputAction.next,
             autocorrect: false,
             enableSuggestions: false,
-            onChanged: onUsernameChanged == null ? null : (_) => onUsernameChanged!(),
+            onChanged: onUsernameChanged == null
+                ? null
+                : (_) => onUsernameChanged!(),
           ),
           if (requiresEmail)
             emailEnabled
@@ -160,85 +164,6 @@ class AccountCredentialsFields extends StatelessWidget {
           ),
         ],
       ],
-    );
-  }
-}
-
-class _StatusBox extends StatelessWidget {
-  const _StatusBox({required this.text, required this.isWarning});
-
-  final String text;
-  final bool isWarning;
-
-  @override
-  Widget build(BuildContext context) {
-    final AppTokens tokens = context.tokens;
-    return Container(
-      padding: EdgeInsets.all(tokens.space3),
-      decoration: BoxDecoration(
-        color: isWarning ? tokens.semanticOverdueBg : tokens.bgCanvas,
-        borderRadius: BorderRadius.circular(tokens.radiusMd),
-        border: Border.all(
-          color: isWarning ? tokens.semanticOverdue : tokens.borderSubtle,
-          width: tokens.borderWidth,
-        ),
-      ),
-      child: Text(
-        text,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: isWarning ? tokens.semanticOverdue : tokens.textSecondary,
-          height: 1.45,
-        ),
-      ),
-    );
-  }
-}
-
-class _TextActionLink extends StatefulWidget {
-  const _TextActionLink({
-    super.key,
-    required this.label,
-    required this.enabled,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool enabled;
-  final VoidCallback onTap;
-
-  @override
-  State<_TextActionLink> createState() => _TextActionLinkState();
-}
-
-class _TextActionLinkState extends State<_TextActionLink> {
-  bool _hovered = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final AppTokens tokens = context.tokens;
-    final Color color = !widget.enabled
-        ? tokens.textMuted
-        : (_hovered ? tokens.accentPrimary : tokens.textSecondary);
-    return MouseRegion(
-      cursor: widget.enabled
-          ? SystemMouseCursors.click
-          : SystemMouseCursors.basic,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.enabled ? widget.onTap : null,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
-          child: Text(
-            widget.label,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: color,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

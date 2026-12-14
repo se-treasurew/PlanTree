@@ -1,12 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../domain/models/granularity.dart';
 import '../../domain/models/task_item.dart';
 import '../widgets/instant_context_menu.dart';
 import '../widgets/period_formatters.dart';
+import '../widgets/task_color_mark.dart';
 import '../widgets/task_context_menu.dart';
 import '../widgets/task_workflow_helper.dart';
+
+Granularity childGranularityFor(Granularity parent) => switch (parent) {
+  Granularity.year => Granularity.month,
+  Granularity.month => Granularity.week,
+  Granularity.week || Granularity.day => Granularity.day,
+};
 
 /// Shared bottom-sheet action container for mobile task rows and tree nodes.
 Future<void> showMobileTaskActions({
@@ -149,8 +157,9 @@ class _TaskActionSheetHeader extends StatelessWidget {
               ),
             ),
           ),
-          Text(
+          TaskColorText(
             task.title,
+            color: task.color,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: textTheme.titleSmall?.copyWith(
@@ -160,11 +169,23 @@ class _TaskActionSheetHeader extends StatelessWidget {
           ),
           SizedBox(height: tokens.space1),
           Text(
-            PeriodFormatters.formatPeriodBadge(
-              task.granularity,
-              task.periodKey,
-            ),
-            style: textTheme.labelSmall?.copyWith(color: tokens.textSecondary),
+            [
+              PeriodFormatters.formatPeriodBadge(
+                task.granularity,
+                task.periodKey,
+              ),
+              task.status.label,
+              if (task.isScheduled)
+                PeriodFormatters.formatScheduleRange(
+                  task.startMinute!,
+                  task.endMinute!,
+                ),
+              if (task.remindOffsetMinutes case final minutes?)
+                minutes == 0 ? '准点提醒' : '提前 $minutes 分钟提醒',
+              if (task.deferCount > 0) '顺延 ${task.deferCount} 次',
+            ].join(' · '),
+            style: AppTheme.tabular(textTheme.labelSmall!)
+                .copyWith(color: tokens.textSecondary),
           ),
         ],
       ),

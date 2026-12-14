@@ -67,6 +67,29 @@ Future<void> _pumpRow(
 void main() {
   Finder key(String value) => find.byKey(ValueKey<String>(value));
 
+  testWidgets(
+    'touch menu keeps real reminder detail and neutral deferral history',
+    (tester) async {
+      final task = _task(periodKey: '2026-12-02')
+          .copyWith(deferCount: 3, color: TaskColor.blue);
+      await _pumpRow(tester, task);
+      expect(find.bySemanticsLabel('完成任务，移动任务'), findsOneWidget);
+      final summary = tester.getSemantics(key('mobile_task_edit_task')).label;
+      expect(summary, contains('移动任务'));
+      expect(summary, contains('09:00–09:30'));
+      expect(summary, contains('顺延 3 次'));
+      expect(find.text('逾期'), findsNothing);
+      await tester.longPress(key('mobile_task_edit_task'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('09:00–09:30 · 提前 10 分钟提醒 · 顺延 3 次'),
+        findsOneWidget,
+      );
+      expect(key('mobile_task_action_add_child'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('touch row shows note, independent badges, and 48px targets', (
     WidgetTester tester,
   ) async {

@@ -36,6 +36,23 @@ void main() {
   });
 
   test(
+    'mobile overdue expansion is durable, workspace-local and never synced',
+    () async {
+      expect((await combined.getSettings()).mobileOverdueExpanded, isFalse);
+      await combined.setMobileOverdueExpanded(true);
+      final reopened = AccountSettingsRepository(device, account);
+      expect(
+        (await reopened.watchSettings().first).mobileOverdueExpanded,
+        isTrue,
+      );
+      expect((await device.getSettings()).mobileOverdueExpanded, isFalse);
+      await reopened.setMobileOverdueExpanded(false);
+      expect((await account.getSettings()).mobileOverdueExpanded, isFalse);
+      expect(await sync.pendingCount(), 0);
+    },
+  );
+
+  test(
     'routes all setters to their scope and returns merged snapshots',
     () async {
       await device.setViewEnabled(Granularity.day, false);

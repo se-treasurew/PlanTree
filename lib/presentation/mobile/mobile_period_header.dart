@@ -12,6 +12,8 @@ import '../widgets/period_picker_dialog.dart';
 import 'mobile_period_navigation.dart';
 import 'mobile_segment.dart';
 
+part 'mobile_period_title.dart';
+
 class MobilePeriodHeader extends ConsumerWidget {
   const MobilePeriodHeader({
     super.key,
@@ -20,13 +22,16 @@ class MobilePeriodHeader extends ConsumerWidget {
     required this.today,
     required this.settings,
     required this.onCreate,
+    this.compactEntry = false,
+    this.activity,
   });
 
   final Granularity granularity;
-  final DateTime date;
-  final DateTime today;
+  final DateTime date, today;
   final AppSettings settings;
   final VoidCallback onCreate;
+  final bool compactEntry;
+  final String? activity;
 
   Future<void> _pickPeriod(
     BuildContext context,
@@ -49,6 +54,8 @@ class MobilePeriodHeader extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final AppTokens tokens = context.tokens;
     final TextTheme typography = Theme.of(context).textTheme;
+    final landscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
     final SelectedDateNotifier dates = ref.read(selectedDateProvider.notifier);
     final ShellNavigationNotifier navigation = ref.read(
       shellNavigationProvider.notifier,
@@ -102,11 +109,11 @@ class MobilePeriodHeader extends ConsumerWidget {
       ),
       padding: EdgeInsets.symmetric(
         horizontal: tokens.space2,
-        vertical: tokens.space1,
+        vertical: compactEntry ? 0 : tokens.space1,
       ),
       child: LayoutBuilder(
         builder: (BuildContext context, BoxConstraints constraints) {
-          // Reserve a full period label even when system text is enlarged.
+          // A landscape IME can leave only two touch rows above the keyboard.
           final double titleWidth =
               MediaQuery.textScalerOf(context)
                   .scale(typography.titleLarge!.fontSize!) *
@@ -115,7 +122,9 @@ class MobilePeriodHeader extends ConsumerWidget {
           final bool compact = constraints.maxWidth < rowWidth;
           final double scalesWidth = target.width * 4 + tokens.space6;
           final bool inline =
-              constraints.maxWidth >= rowWidth + scalesWidth + tokens.space2;
+              constraints.maxWidth >= rowWidth + scalesWidth + tokens.space2 ||
+              landscape &&
+                  constraints.maxWidth >= 10 * target.width + tokens.space2;
           final Widget periods = Row(
             children: <Widget>[
               IconButton(
@@ -137,7 +146,19 @@ class MobilePeriodHeader extends ConsumerWidget {
                     padding: EdgeInsets.zero,
                   ),
                   onPressed: () => _pickPeriod(context, dates),
-                  child: _PeriodTitle(date: date, granularity: granularity),
+                  child: compactEntry
+                      ? FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            PeriodFormatters.formatDayHeader(date),
+                            style: AppTheme.tabular(typography.bodyLarge!),
+                          ),
+                        )
+                      : _PeriodTitle(
+                          date: date,
+                          granularity: granularity,
+                          activity: activity,
+                        ),
                 ),
               ),
               IconButton(
@@ -148,7 +169,7 @@ class MobilePeriodHeader extends ConsumerWidget {
                 onPressed: () => shiftMobileSelectedDate(dates, granularity, 1),
                 icon: const Icon(Icons.chevron_right),
               ),
-              if (!compact) current,
+              if (inline || !compact) current,
               IconButton(
                 key: const ValueKey<String>('mobile_add_task'),
                 style: IconButton.styleFrom(
@@ -190,51 +211,6 @@ class MobilePeriodHeader extends ConsumerWidget {
           );
         },
       ),
-    );
-  }
-}
-
-class _PeriodTitle extends StatelessWidget {
-  const _PeriodTitle({required this.date, required this.granularity});
-
-  final DateTime date;
-  final Granularity granularity;
-
-  @override
-  Widget build(BuildContext context) {
-    final TextTheme type = Theme.of(context).textTheme;
-    final (String title, String? subtitle) = switch (granularity) {
-      Granularity.day => (
-        '${date.month}月${date.day}日',
-        '${date.year}年 · ${PeriodFormatters.weekdayZh(date.weekday)}',
-      ),
-      Granularity.week => (
-        granularity.periodKeyForDate(date),
-        PeriodFormatters.formatWeekSpan(granularity.periodKeyForDate(date)),
-      ),
-      Granularity.month => (
-        PeriodFormatters.formatYearMonth(date.year, date.month),
-        null,
-      ),
-      Granularity.year => (PeriodFormatters.formatYearHeader(date), null),
-    };
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(title, style: AppTheme.tabular(type.titleLarge!)),
-        ),
-        if (subtitle != null)
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              subtitle,
-              style: AppTheme.tabular(type.bodySmall!)
-                  .copyWith(color: context.tokens.textSecondary),
-            ),
-          ),
-      ],
     );
   }
 }

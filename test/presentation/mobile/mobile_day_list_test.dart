@@ -38,7 +38,7 @@ Future<void> _pumpList(
           all: tasks,
           scheduled: tasks.where((TaskItem task) => task.isScheduled).toList(),
           groupSchedule: groupSchedule,
-          overdue: const SizedBox.shrink(),
+          overdue: (_) => const SizedBox.shrink(),
           row: (TaskItem task) =>
               Text(task.title, key: ValueKey<String>('row_${task.id}')),
         ),

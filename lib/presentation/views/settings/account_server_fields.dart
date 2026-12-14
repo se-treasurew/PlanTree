@@ -164,6 +164,12 @@ class _InlineCheckButtonState extends State<_InlineCheckButton> {
         behavior: HitTestBehavior.opaque,
         onTap: widget.enabled ? widget.onTap : null,
         child: AnimatedContainer(
+          constraints: Theme.of(context).platform == TargetPlatform.android
+              ? BoxConstraints(
+                  minWidth: tokens.touchTargetMin,
+                  minHeight: tokens.touchTargetMin,
+                )
+              : null,
           duration: tokens.hoverDuration,
           alignment: Alignment.center,
           padding: EdgeInsets.symmetric(horizontal: tokens.space3),
@@ -179,10 +185,8 @@ class _InlineCheckButtonState extends State<_InlineCheckButton> {
           ),
           child: Text(
             widget.checking ? '检测中…' : '检测',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: fg,
-              fontWeight: FontWeight.w500,
-            ),
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: fg, fontWeight: FontWeight.w500),
           ),
         ),
       ),

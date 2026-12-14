@@ -83,6 +83,29 @@ class _EmailCodeFieldsState extends State<EmailCodeFields> {
     final String sendLabel = _sending
         ? '发送中…'
         : (_cooldown > 0 ? '${_cooldown}s 后重发' : '发送验证码');
+    final touch = Theme.of(context).platform == TargetPlatform.android;
+    final code = TextFormField(
+      key: const ValueKey<String>('account_sync_email_code'),
+      controller: widget.codeController,
+      enabled: widget.enabled,
+      decoration: const InputDecoration(labelText: '邮箱验证码', hintText: '6 位数字'),
+      keyboardType: TextInputType.number,
+      textInputAction: TextInputAction.next,
+      autocorrect: false,
+      enableSuggestions: false,
+      validator: (String? value) {
+        final String trimmed = value?.trim() ?? '';
+        return RegExp(r'^\d{6}$').hasMatch(trimmed) ? null : '请输入 6 位数字验证码。';
+      },
+    );
+    final send = LinearSurfaceButton(
+      key: const ValueKey<String>('account_sync_send_code'),
+      label: sendLabel,
+      touchTarget: touch,
+      onTap: !widget.enabled || _sending || _cooldown > 0
+          ? null
+          : () => unawaited(_send()),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: tokens.space3,
@@ -102,42 +125,33 @@ class _EmailCodeFieldsState extends State<EmailCodeFields> {
           validator: (String? value) =>
               isValidAccountEmail(value ?? '') ? null : '请输入有效的邮箱地址。',
         ),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Expanded(
-              child: TextFormField(
-                key: const ValueKey<String>('account_sync_email_code'),
-                controller: widget.codeController,
-                enabled: widget.enabled,
-                decoration: const InputDecoration(
-                  labelText: '邮箱验证码',
-                  hintText: '6 位数字',
+        LayoutBuilder(
+          builder: (context, bounds) {
+            if (touch &&
+                bounds.maxWidth <
+                    MediaQuery.textScalerOf(context).scale(12) * 13 +
+                        tokens.touchTargetMin) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  code,
+                  SizedBox(height: tokens.space2),
+                  send,
+                ],
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: code),
+                SizedBox(width: tokens.space2),
+                Padding(
+                  padding: EdgeInsets.only(top: touch ? 0 : tokens.space1),
+                  child: send,
                 ),
-                keyboardType: TextInputType.number,
-                textInputAction: TextInputAction.next,
-                autocorrect: false,
-                enableSuggestions: false,
-                validator: (String? value) {
-                  final String trimmed = value?.trim() ?? '';
-                  return RegExp(r'^\d{6}$').hasMatch(trimmed)
-                      ? null
-                      : '请输入 6 位数字验证码。';
-                },
-              ),
-            ),
-            SizedBox(width: tokens.space2),
-            Padding(
-              padding: EdgeInsets.only(top: tokens.space1),
-              child: LinearSurfaceButton(
-                key: const ValueKey<String>('account_sync_send_code'),
-                label: sendLabel,
-                onTap: !widget.enabled || _sending || _cooldown > 0
-                    ? null
-                    : () => unawaited(_send()),
-              ),
-            ),
-          ],
+              ],
+            );
+          },
         ),
       ],
     );

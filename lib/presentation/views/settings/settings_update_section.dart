@@ -68,10 +68,11 @@ class SettingsUpdateSection extends ConsumerWidget {
     final TextTheme textTheme = Theme.of(context).textTheme;
     final AppUpdateState state = ref.watch(appUpdateProvider);
     final AppUpdateNotifier notifier = ref.read(appUpdateProvider.notifier);
-    final bool touchTargets = state.installMode == AppInstallMode.android;
+    final bool android = state.installMode == AppInstallMode.android;
+    final bool touchTargets = android || SettingsLayout.isTouch(context);
     final bool canInstallUpdate =
         state.hasNewerRelease &&
-        (!touchTargets || state.latestRelease?.androidAsset != null);
+        (!android || state.latestRelease?.androidAsset != null);
     final String? skipped = state.prefs.skippedVersion;
 
     return SettingsGroup(

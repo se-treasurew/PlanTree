@@ -1,99 +1,124 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../domain/models/granularity.dart';
-import '../../domain/models/task_item.dart';
+import '../../domain/services/period_calendar_service.dart';
 import '../providers/day_view_providers.dart';
-import '../widgets/period_formatters.dart';
-import '../widgets/task_workflow_helper.dart';
-import 'mobile_goal_tree.dart';
-import 'mobile_task_row.dart';
+import '../providers/shell_navigation_provider.dart';
+import 'mobile_period_agenda.dart';
+
+Future<void> showMobilePeriodDetails(
+  BuildContext context, {
+  required Granularity granularity,
+  required DateTime anchor,
+  Granularity? next,
+}) {
+  final tokens = context.tokens;
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    elevation: 0,
+    backgroundColor: tokens.bgSurface,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(
+        top: Radius.circular(tokens.radiusLg),
+      ),
+      side: BorderSide(color: tokens.borderSubtle, width: tokens.borderWidth),
+    ),
+    builder: (context) => FractionallySizedBox(
+      heightFactor: MediaQuery.orientationOf(context) == Orientation.landscape
+          ? 0.88
+          : 0.60,
+      child: MobilePeriodDetails(
+        granularity: granularity,
+        anchor: anchor,
+        next: next,
+      ),
+    ),
+  );
+}
 
 class MobilePeriodDetails extends ConsumerWidget {
   const MobilePeriodDetails({
     super.key,
     required this.granularity,
     required this.anchor,
-    required this.today,
+    this.next,
   });
 
   final Granularity granularity;
   final DateTime anchor;
-  final DateTime today;
+  final Granularity? next;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final AppTokens tokens = context.tokens;
-    final String period = granularity.periodKeyForDate(anchor);
-    final List<TaskItem> tasks =
-        (ref.watch(allLiveTasksProvider).value ?? const <TaskItem>[])
-            .where(
-              (TaskItem task) =>
-                  task.granularity == granularity && task.periodKey == period,
-            )
-            .toList();
-    final TaskWorkflowHelper workflow = TaskWorkflowHelper(
-      context: context,
-      ref: ref,
-      anchorDate: anchor,
-      today: today,
-      fullScreenEditor: true,
-    );
-    return Dialog(
-      insetPadding: EdgeInsets.all(tokens.space3),
-      backgroundColor: tokens.bgSurface,
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(tokens.radiusLg),
-        side: BorderSide(color: tokens.borderSubtle, width: tokens.borderWidth),
-      ),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520),
-        child: ListView(
-          shrinkWrap: true,
-          padding: EdgeInsets.all(tokens.space3),
-          children: <Widget>[
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: Text(
-                    PeriodFormatters.formatPeriodBadge(granularity, period),
-                    style: AppTheme.tabular(
-                      Theme.of(context).textTheme.titleLarge!,
+    final today = ref.watch(localCalendarDayProvider);
+    final period = granularity.periodKeyForDate(anchor);
+    return SafeArea(
+      top: false,
+      child: ref
+          .watch(allLiveTasksProvider)
+          .when(
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (_, _) => Center(
+              child: TextButton(
+                onPressed: () => ref.invalidate(allLiveTasksProvider),
+                child: const Text('无法读取任务，点此重试'),
+              ),
+            ),
+            data: (all) {
+              final tasks = PeriodCalendarService.tasksFor(
+                all,
+                granularity,
+                period,
+              );
+              final target = next;
+              return Column(
+                children: [
+                  MobileAgendaHeading(
+                    date: anchor,
+                    today: today,
+                    granularity: granularity,
+                    count: tasks.length,
+                    next: target,
+                    onOpen: target == null
+                        ? null
+                        : () {
+                            final navigation = ref.read(
+                              shellNavigationProvider.notifier,
+                            );
+                            ref
+                                .read(selectedDateProvider.notifier)
+                                .selectDate(anchor);
+                            Navigator.of(context).pop();
+                            navigation.select(
+                              AppSection.fromGranularity(target),
+                            );
+                          },
+                    onClose: () => Navigator.of(context).pop(),
+                  ),
+                  Divider(
+                    height: context.tokens.borderWidth,
+                    color: context.tokens.borderSubtle,
+                  ),
+                  Expanded(
+                    child: CustomScrollView(
+                      slivers: [
+                        MobilePeriodTasks(
+                          tasks: tasks,
+                          date: anchor,
+                          today: today,
+                          emptyText: '当前周期暂无任务',
+                        ),
+                      ],
                     ),
                   ),
-                ),
-                IconButton(
-                  onPressed: () => workflow.openCreateDialog(
-                    initialGranularity: granularity,
-                    initialPeriodKey: period,
-                  ),
-                  color: tokens.accentPrimary,
-                  tooltip: '新建任务',
-                  icon: const Icon(Icons.add),
-                ),
-                IconButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  color: tokens.textSecondary,
-                  tooltip: '关闭周期详情',
-                  icon: const Icon(Icons.close),
-                ),
-              ],
-            ),
-            if (tasks.isEmpty) const Text('当前周期暂无任务'),
-            for (final TaskItem task in tasks)
-              MobileTaskRow(
-                task: task,
-                anchorDate: anchor,
-                today: today,
-                onOpenRelations: () =>
-                    showMobileTaskRelations(context, task, today),
-              ),
-          ],
-        ),
-      ),
+                ],
+              );
+            },
+          ),
     );
   }
 }

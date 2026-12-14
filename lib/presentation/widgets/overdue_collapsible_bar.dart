@@ -16,6 +16,7 @@ class OverdueCollapsibleBar extends StatefulWidget {
   const OverdueCollapsibleBar({
     super.key,
     required this.page,
+    this.inline = false,
     required this.expanded,
     required this.onToggleExpanded,
     required this.onLoadMore,
@@ -26,6 +27,7 @@ class OverdueCollapsibleBar extends StatefulWidget {
   });
 
   final OverdueDayPage page;
+  final bool inline;
   final bool expanded;
   final VoidCallback onToggleExpanded;
   final VoidCallback onLoadMore;
@@ -134,11 +136,15 @@ class _OverdueCollapsibleBarState extends State<OverdueCollapsibleBar> {
                         ),
                       ),
                     ),
-                    const Spacer(),
-                    Text(
-                      widget.expanded ? '收起' : '展开处理',
-                      style: textTheme.labelSmall?.copyWith(
-                        color: tokens.semanticOverdue,
+                    Expanded(
+                      child: Text(
+                        widget.expanded ? '收起' : '展开处理',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.end,
+                        style: textTheme.labelSmall?.copyWith(
+                          color: tokens.semanticOverdue,
+                        ),
                       ),
                     ),
                     SizedBox(width: tokens.space1),
@@ -155,55 +161,67 @@ class _OverdueCollapsibleBarState extends State<OverdueCollapsibleBar> {
             ),
           ),
           if (widget.expanded)
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 260),
-              child: ListView(
-                shrinkWrap: true,
-                padding: EdgeInsets.all(tokens.space3),
-                children: <Widget>[
-                  if (page.groups.isEmpty && page.hasMoreEarlier)
-                    Padding(
-                      padding: EdgeInsets.only(bottom: tokens.space2),
-                      child: Text(
-                        '最近 3 天无逾期任务，存在 ${page.earlierRemainingCount} 条更早未完成日任务。',
-                        style: AppTheme.tabular(textTheme.bodySmall!),
+            Flexible(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: widget.inline ? double.infinity : 260,
+                ),
+                child: ListView(
+                  shrinkWrap: true,
+                  primary: false,
+                  physics: widget.inline
+                      ? const NeverScrollableScrollPhysics()
+                      : null,
+                  padding: EdgeInsets.all(tokens.space3),
+                  children: <Widget>[
+                    if (page.groups.isEmpty && page.hasMoreEarlier)
+                      Padding(
+                        padding: EdgeInsets.only(bottom: tokens.space2),
+                        child: Text(
+                          '最近 3 天无逾期任务，存在 ${page.earlierRemainingCount} 条更早未完成日任务。',
+                          style: AppTheme.tabular(textTheme.bodySmall!),
+                        ),
                       ),
-                    ),
-                  for (final OverdueDayGroup group in page.groups) ...<Widget>[
-                    Padding(
-                      padding: EdgeInsets.symmetric(vertical: tokens.space1),
-                      child: Text(
-                        '${group.periodKey} · 逾期 ${group.daysOverdue} 天',
-                        style: AppTheme.tabular(
-                          textTheme.titleSmall!.copyWith(
-                            color: tokens.semanticOverdue,
+                    for (final OverdueDayGroup group
+                        in page.groups) ...<Widget>[
+                      Padding(
+                        padding: EdgeInsets.symmetric(vertical: tokens.space1),
+                        child: Text(
+                          '${group.periodKey} · 逾期 ${group.daysOverdue} 天',
+                          style: AppTheme.tabular(
+                            textTheme.titleSmall!.copyWith(
+                              color: tokens.semanticOverdue,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    for (final TaskItem task in group.tasks)
-                      OverdueTaskRow(
-                        task: task,
-                        onCompleteCatchUp: () => widget.onCompleteCatchUp(task),
-                        onDeferToToday: () => widget.onDeferToToday(task),
-                        onDeferPickDate: () => widget.onDeferPickDate(task),
-                        onCancelTask: () => widget.onCancelTask(task),
+                      for (final TaskItem task in group.tasks)
+                        OverdueTaskRow(
+                          task: task,
+                          onCompleteCatchUp: () =>
+                              widget.onCompleteCatchUp(task),
+                          onDeferToToday: () => widget.onDeferToToday(task),
+                          onDeferPickDate: () => widget.onDeferPickDate(task),
+                          onCancelTask: () => widget.onCancelTask(task),
+                        ),
+                      SizedBox(height: tokens.space2),
+                    ],
+                    if (page.hasMoreEarlier)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: LinearSurfaceButton(
+                          key: const ValueKey<String>(
+                            'overdue_load_more_button',
+                          ),
+                          icon: Icons.history,
+                          label: '查看更多（还有 ${page.earlierRemainingCount} 条更早任务）',
+                          compact: true,
+                          touchTarget: touchTarget,
+                          onTap: widget.onLoadMore,
+                        ),
                       ),
-                    SizedBox(height: tokens.space2),
                   ],
-                  if (page.hasMoreEarlier)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: LinearSurfaceButton(
-                        key: const ValueKey<String>('overdue_load_more_button'),
-                        icon: Icons.history,
-                        label: '查看更多（还有 ${page.earlierRemainingCount} 条更早任务）',
-                        compact: true,
-                        touchTarget: touchTarget,
-                        onTap: widget.onLoadMore,
-                      ),
-                    ),
-                ],
+                ),
               ),
             ),
         ],

@@ -9,6 +9,7 @@ import '../../core/theme/app_tokens.dart';
 import '../../core/utils/minute_utils.dart';
 import '../../core/utils/period_key_utils.dart';
 import '../../domain/models/task_item.dart';
+import '../../domain/services/task_lifecycle_service.dart';
 import '../../domain/services/timeline_layout_service.dart';
 import '../providers/repository_providers.dart';
 import '../views/day/timeline_grid_painter.dart';
@@ -17,9 +18,12 @@ import '../widgets/period_formatters.dart';
 import '../widgets/task_action_dialogs.dart';
 import '../widgets/task_color_mark.dart';
 
+part 'mobile_day_timeline_block.dart';
 part 'mobile_day_timeline_content.dart';
 part 'mobile_day_timeline_controls.dart';
 part 'mobile_day_timeline_drag.dart';
+part 'mobile_day_timeline_zoom.dart';
+
 class MobileDayTimeline extends ConsumerStatefulWidget {
   const MobileDayTimeline({
     super.key,
@@ -46,19 +50,17 @@ class MobileDayTimeline extends ConsumerStatefulWidget {
   ConsumerState<MobileDayTimeline> createState() => _MobileDayTimelineState();
 }
 
-class _MobileDayTimelineState extends ConsumerState<MobileDayTimeline> {
-  static const double _initialOffset =
+class _MobileDayTimelineState extends ConsumerState<MobileDayTimeline>
+    with _TimelineInput {
+  double get _initialOffset =>
       TimelineLayoutService.defaultScrollMinute * _pixelsPerMinute;
 
-  final ScrollController _scroll = ScrollController(
+  late final ScrollController _scroll = ScrollController(
     initialScrollOffset: _initialOffset,
     keepScrollOffset: false,
   );
   late DateTime _now;
   Timer? _clock;
-  String? _selectedId;
-  _TimelineDrag? _drag;
-  TimelineSlotRange? _preview;
 
   @override
   void initState() {
@@ -124,32 +126,6 @@ class _MobileDayTimelineState extends ConsumerState<MobileDayTimeline> {
       )
       .firstOrNull;
 
-  void _create(TimelineSlotRange range) =>
-      widget.onCreate(range.startMinute, range.endMinute);
-
-  void _createAt(double localY) {
-    if (_drag != null) return;
-    _create(
-      _layout.computeDropSchedule(
-        snappedStartMinute: _layout.snapFloorMinute(
-          _layout.minuteFromOffsetY(localY, pixelsPerMinute: _pixelsPerMinute),
-        ),
-      ),
-    );
-  }
-
-  void _select(TaskItem task) {
-    if (_drag == null) setState(() => _selectedId = task.id);
-  }
-
-  void _beginResize(TaskItem task, bool start, double dy) => _begin(
-    _TimelineDrag(
-      start ? _DragMode.resizeStart : _DragMode.resizeEnd,
-      dy,
-      task: task,
-    ),
-  );
-
   Future<void> _pickTask() async {
     final String? id = await _showTimelineTasks(context, widget.scheduled);
     if (!mounted) return;
@@ -164,42 +140,31 @@ class _MobileDayTimelineState extends ConsumerState<MobileDayTimeline> {
     );
   }
 
-  void _begin(_TimelineDrag drag) {
-    if (_drag != null) return;
-    setState(() {
-      _drag = drag;
-      _selectedId = drag.task?.id;
+  void _changeZoom(_TimelineZoom zoom) {
+    if (_drag != null || _zoom == zoom || !_scroll.hasClients) return;
+    final double height = _scroll.position.viewportDimension;
+    final TimelineZoomResult next = _layout.computeCursorAnchoredZoom(
+      currentPpm: _pixelsPerMinute,
+      zoomFactor: zoom.ppm / _pixelsPerMinute,
+      minPpm: _TimelineZoom.compact.ppm,
+      maxPpm: _TimelineZoom.detail.ppm,
+      currentScrollOffset: _scroll.offset,
+      cursorViewportY: height / 2,
+      verticalPadding: context.tokens.space6,
+      viewportHeight: height,
+    );
+    final date = widget.date;
+    setState(() => _zoom = zoom);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted &&
+          _scroll.hasClients &&
+          _zoom == zoom &&
+          date == widget.date) {
+        _scroll.jumpTo(
+          next.scrollOffset.clamp(0.0, _scroll.position.maxScrollExtent),
+        );
+      }
     });
-  }
-
-  void _move(double globalY) {
-    final _TimelineDrag? drag = _drag;
-    if (drag == null) return;
-    final TimelineSlotRange? next = drag.rangeAt(globalY);
-    if (next != _preview) setState(() => _preview = next);
-  }
-
-  void _cancel() {
-    if (_drag == null) return;
-    setState(() {
-      _drag = null;
-      _preview = null;
-    });
-  }
-
-  void _finish() {
-    final _TimelineDrag? drag = _drag;
-    final TimelineSlotRange? range = _preview;
-    _cancel();
-    if (drag == null || range == null) return;
-    final TaskItem? task = drag.task;
-    if (task == null) {
-      _create(range);
-    } else if (range.startMinute != task.startMinute ||
-        range.endMinute != task.endMinute) {
-      // Send the original task snapshot so the caller can reject stale edits.
-      widget.onSchedule(task, range.startMinute, range.endMinute);
-    }
   }
 
   @override
@@ -209,6 +174,9 @@ class _MobileDayTimelineState extends ConsumerState<MobileDayTimeline> {
       children: <Widget>[
         _TimelineToolbar(
           selected: selected,
+          zoom: _zoom,
+          onZoom: _changeZoom,
+          onClear: () => setState(() => _selectedId = null),
           onCreate: () => _createAt(
             _scroll.offset.clamp(0.0, _scroll.position.maxScrollExtent),
           ),
@@ -226,12 +194,14 @@ class _MobileDayTimelineState extends ConsumerState<MobileDayTimeline> {
               controller: _scroll,
               child: _TimelineContent(
                 tasks: widget.scheduled,
+                pixelsPerMinute: _pixelsPerMinute,
+                now: _now,
                 currentTime: _isToday ? _now : null,
                 selected: selected,
                 preview: _preview,
                 onBlankTap: widget.allowBlankCreate ? _createAt : null,
                 onBlankHold: (LongPressStartDetails details) =>
-                    _begin(_TimelineDrag.create(details)),
+                    _begin(_TimelineDrag.create(details, _pixelsPerMinute)),
                 onSelect: _select,
                 onMoveStart: (TaskItem task, double dy) =>
                     _begin(_TimelineDrag(_DragMode.move, dy, task: task)),

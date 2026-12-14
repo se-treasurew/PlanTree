@@ -214,6 +214,35 @@ void main() {
   }
 
   testWidgets(
+    'Android update actions are reachable on a narrow phone and in landscape',
+    (tester) async {
+      final gateway = _FakeUpdateGateway(
+        releaseToReturn: _sampleRelease('1.1.0'),
+        mode: AppInstallMode.android,
+      );
+      final env = await pumpApp(tester, gateway: gateway, mobile: true);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      for (final size in [const Size(320, 610), const Size(680, 320)]) {
+        tester.view.physicalSize = size;
+        await tester.pumpAndSettle();
+        for (final key in ['open_web', 'skip', 'snooze', 'install']) {
+          final item = find.byKey(ValueKey('update_dialog_$key'));
+          await tester.ensureVisible(item);
+          await tester.pumpAndSettle();
+          expect(item.hitTestable(), findsOneWidget);
+          expect(tester.getSize(item).height, greaterThanOrEqualTo(48));
+        }
+        expect(tester.takeException(), isNull);
+      }
+      await tester.tap(find.byKey(const ValueKey('update_dialog_install')));
+      await tester.pumpAndSettle();
+      expect(gateway.handoffCalls, 1);
+      expect(env.lifecycle.exitCalls, 0);
+    },
+  );
+
+  testWidgets(
     'auto-check prompts on newer release, snooze hides dialog for 24h while keeping subtle Settings dot',
     (WidgetTester tester) async {
       final _FakeUpdateGateway gateway = _FakeUpdateGateway(

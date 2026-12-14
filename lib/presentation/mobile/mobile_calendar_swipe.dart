@@ -57,7 +57,11 @@ class _MobileCalendarSwipeState extends ConsumerState<MobileCalendarSwipe>
   @override
   void didUpdateWidget(covariant MobileCalendarSwipe oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.date == widget.date) return;
+    // Updating the active day inside a week/month must not animate a page turn.
+    if (widget.granularity.periodKeyForDate(oldWidget.date) ==
+        widget.granularity.periodKeyForDate(widget.date)) {
+      return;
+    }
     _beginTransition(oldWidget);
   }
 

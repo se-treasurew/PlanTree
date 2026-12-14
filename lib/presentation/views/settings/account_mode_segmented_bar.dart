@@ -97,12 +97,12 @@ class _SegmentTabState extends State<_SegmentTab> {
         behavior: HitTestBehavior.opaque,
         onTap: widget.enabled ? widget.onTap : null,
         child: AnimatedContainer(
+          constraints: Theme.of(context).platform == TargetPlatform.android
+              ? BoxConstraints(minHeight: tokens.touchTargetMin)
+              : null,
           duration: tokens.hoverDuration,
           alignment: Alignment.center,
-          padding: EdgeInsets.symmetric(
-            horizontal: tokens.space2,
-            vertical: 6,
-          ),
+          padding: EdgeInsets.symmetric(horizontal: tokens.space2, vertical: 6),
           decoration: BoxDecoration(
             color: bg,
             borderRadius: BorderRadius.circular(tokens.radiusSm),
@@ -142,30 +142,37 @@ class AccountRememberPasswordRow extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: enabled ? () => onChanged(!value) : null,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            SizedBox(
-              width: 20,
-              height: 20,
-              child: Checkbox(
-                key: const ValueKey<String>('account_sync_remember_password'),
-                value: value,
-                onChanged: enabled
-                    ? (bool? next) => onChanged(next ?? false)
-                    : null,
-              ),
-            ),
-            SizedBox(width: tokens.space2),
-            Flexible(
-              child: Text(
-                '记住密码（系统加密保存）',
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: enabled ? tokens.textSecondary : tokens.textMuted,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: Theme.of(context).platform == TargetPlatform.android
+                ? tokens.touchTargetMin
+                : 0,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              SizedBox(
+                width: 20,
+                height: 20,
+                child: Checkbox(
+                  key: const ValueKey<String>('account_sync_remember_password'),
+                  value: value,
+                  onChanged: enabled
+                      ? (bool? next) => onChanged(next ?? false)
+                      : null,
                 ),
               ),
-            ),
-          ],
+              SizedBox(width: tokens.space2),
+              Flexible(
+                child: Text(
+                  '记住密码（系统加密保存）',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: enabled ? tokens.textSecondary : tokens.textMuted,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

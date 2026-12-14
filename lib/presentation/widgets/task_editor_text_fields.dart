@@ -5,6 +5,7 @@ import '../../core/theme/app_tokens.dart';
 class TaskEditorTextFields extends StatelessWidget {
   const TaskEditorTextFields({
     super.key,
+    required this.touchTarget,
     required this.titleController,
     required this.noteController,
     required this.titleFocus,
@@ -18,7 +19,7 @@ class TaskEditorTextFields extends StatelessWidget {
   final TextEditingController titleController;
   final TextEditingController noteController;
   final FocusNode titleFocus;
-  final bool autofocus;
+  final bool autofocus, touchTarget;
   final String? titleError;
   final TextInputAction? titleAction;
   final ValueChanged<String> onTitleChanged;
@@ -28,6 +29,9 @@ class TaskEditorTextFields extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppTokens tokens = context.tokens;
     final TextTheme textTheme = Theme.of(context).textTheme;
+    final constraints = touchTarget
+        ? BoxConstraints(minHeight: tokens.touchTargetMin)
+        : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -39,6 +43,8 @@ class TaskEditorTextFields extends StatelessWidget {
           textInputAction: titleAction,
           style: textTheme.bodyMedium,
           decoration: InputDecoration(
+            constraints: constraints,
+            labelText: touchTarget ? '任务标题' : null,
             hintText: '任务标题（必填）',
             errorText: titleError,
           ),
@@ -52,7 +58,10 @@ class TaskEditorTextFields extends StatelessWidget {
           maxLines: 3,
           minLines: 2,
           style: textTheme.bodySmall?.copyWith(color: tokens.textPrimary),
-          decoration: const InputDecoration(hintText: '备注（可选）'),
+          decoration: InputDecoration(
+            labelText: touchTarget ? '备注' : null,
+            hintText: '备注（可选）',
+          ),
         ),
       ],
     );

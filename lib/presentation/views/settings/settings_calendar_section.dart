@@ -31,9 +31,9 @@ class SettingsCalendarSection extends StatelessWidget {
   static const Map<Granularity, String> _mobileDescriptions =
       <Granularity, String>{
         Granularity.day: '当日任务、排期与近期逾期',
-        Granularity.week: '本周目标与每日任务摘要',
-        Granularity.month: '本月目标与每日任务摘要',
-        Granularity.year: '年度目标与各月任务摘要',
+        Granularity.week: '本周目标、七日条带与每日议程',
+        Granularity.month: '本月目标、月历与日期明细',
+        Granularity.year: '年度目标与全年任务分布',
       };
 
   @override
@@ -63,7 +63,7 @@ class SettingsCalendarSection extends StatelessWidget {
           key: const ValueKey<String>('setting_toggle_day_timeline'),
           label: desktop ? '日视图右侧时间轴' : '分组显示已排期任务',
           description: settings.dayViewEnabled
-              ? (desktop ? '在日视图右侧显示 00:00–24:00 拖拽排期时间轴' : '在日视图按排期时间分组显示任务')
+              ? (desktop ? '在日视图右侧显示 00:00–24:00 拖拽排期时间轴' : '日清单按排期分组，可切换至时间轴')
               : '日视图已隐藏，开启日视图后生效',
           value: settings.dayTimelineEnabled,
           onChanged: (bool next) =>

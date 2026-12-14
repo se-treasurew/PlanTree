@@ -14,6 +14,7 @@ class AppSettings {
     this.monthViewEnabled = true,
     this.yearViewEnabled = true,
     this.dayTimelineEnabled = true,
+    this.mobileOverdueExpanded = false,
     this.timelineZoomPanEnabled = true,
     this.timelineDragLockThresholdPercent =
         defaultTimelineDragLockThresholdPercent,
@@ -35,6 +36,7 @@ class AppSettings {
   static const String keyMonthViewEnabled = 'month_view_enabled';
   static const String keyYearViewEnabled = 'year_view_enabled';
   static const String keyDayTimelineEnabled = 'day_timeline_enabled';
+  static const String keyMobileOverdueExpanded = 'mobile_overdue_expanded';
   static const String keyTimelineZoomPanEnabled = 'timeline_zoom_pan_enabled';
   static const String keyTimelineDragLockThresholdPercent =
       'timeline_drag_lock_threshold_percent';
@@ -50,6 +52,7 @@ class AppSettings {
   final bool monthViewEnabled;
   final bool yearViewEnabled;
   final bool dayTimelineEnabled;
+  final bool mobileOverdueExpanded;
   final bool timelineZoomPanEnabled;
   final int timelineDragLockThresholdPercent;
   final bool launchAtStartupEnabled;
@@ -131,6 +134,7 @@ class AppSettings {
     bool? monthViewEnabled,
     bool? yearViewEnabled,
     bool? dayTimelineEnabled,
+    bool? mobileOverdueExpanded,
     bool? timelineZoomPanEnabled,
     int? timelineDragLockThresholdPercent,
     bool? launchAtStartupEnabled,
@@ -145,6 +149,7 @@ class AppSettings {
       monthViewEnabled: monthViewEnabled ?? this.monthViewEnabled,
       yearViewEnabled: yearViewEnabled ?? this.yearViewEnabled,
       dayTimelineEnabled: dayTimelineEnabled ?? this.dayTimelineEnabled,
+      mobileOverdueExpanded: mobileOverdueExpanded ?? this.mobileOverdueExpanded,
       timelineZoomPanEnabled:
           timelineZoomPanEnabled ?? this.timelineZoomPanEnabled,
       timelineDragLockThresholdPercent: timelineDragLockThresholdPercent ??
@@ -168,6 +173,7 @@ class AppSettings {
             monthViewEnabled == other.monthViewEnabled &&
             yearViewEnabled == other.yearViewEnabled &&
             dayTimelineEnabled == other.dayTimelineEnabled &&
+            mobileOverdueExpanded == other.mobileOverdueExpanded &&
             timelineZoomPanEnabled == other.timelineZoomPanEnabled &&
             timelineDragLockThresholdPercent ==
                 other.timelineDragLockThresholdPercent &&
@@ -185,6 +191,7 @@ class AppSettings {
         monthViewEnabled,
         yearViewEnabled,
         dayTimelineEnabled,
+        mobileOverdueExpanded,
         timelineZoomPanEnabled,
         timelineDragLockThresholdPercent,
         launchAtStartupEnabled,

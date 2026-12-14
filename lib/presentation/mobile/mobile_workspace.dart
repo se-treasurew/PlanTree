@@ -6,7 +6,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/platform/screen_orientation_service.dart';
 import '../../core/theme/app_tokens.dart';
+import '../../core/utils/period_key_utils.dart';
 import '../../domain/models/app_settings.dart';
+import '../providers/day_view_providers.dart';
 import '../providers/repository_providers.dart';
 import '../providers/shell_navigation_provider.dart';
 import '../views/settings/settings_view.dart';
@@ -36,10 +38,25 @@ class MobileWorkspace extends ConsumerStatefulWidget {
 class _MobileWorkspaceState extends ConsumerState<MobileWorkspace> {
   AppSection _lastCalendar = AppSection.day;
   bool _confirmingExit = false;
+  late final AppLifecycleListener _lifecycle;
+  Timer? _midnight;
+
+  void _refreshToday() {
+    if (!mounted) return;
+    _midnight?.cancel();
+    final now = ref.read(localClockProvider)();
+    if (PeriodKeyUtils.dateOnly(now) != ref.read(localCalendarDayProvider)) {
+      ref.invalidate(localCalendarDayProvider);
+    }
+    final tomorrow = DateTime(now.year, now.month, now.day + 1);
+    _midnight = Timer(tomorrow.difference(now), _refreshToday);
+  }
 
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _refreshToday);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _refreshToday());
     ref.listenManual(_workspaceScreenOrientationProvider, (
       _,
       ScreenOrientationPreference preference,
@@ -50,6 +67,8 @@ class _MobileWorkspaceState extends ConsumerState<MobileWorkspace> {
 
   @override
   void dispose() {
+    _midnight?.cancel();
+    _lifecycle.dispose();
     ScreenOrientationService.instance.release(this);
     super.dispose();
   }
@@ -89,8 +108,7 @@ class _MobileWorkspaceState extends ConsumerState<MobileWorkspace> {
 
     final bool landscape =
         MediaQuery.orientationOf(context) == Orientation.landscape;
-    final bool useSideRail =
-        landscape && !keyboardVisible && section == AppSection.treeReview;
+    final bool useSideRail = landscape && !keyboardVisible;
     final Widget content = switch (section) {
       AppSection.settings => SettingsView(
         showDesktopSections: false,
@@ -111,6 +129,13 @@ class _MobileWorkspaceState extends ConsumerState<MobileWorkspace> {
             ),
           );
 
+    final Widget nav = MobileBottomNavigation(
+      section: section,
+      lastCalendar: _lastCalendar,
+      settings: settings,
+      onSelect: openSection,
+      vertical: useSideRail,
+    );
     return PopScope<Object?>(
       canPop: false,
       onPopInvokedWithResult: (bool didPop, Object? _) {
@@ -118,35 +143,21 @@ class _MobileWorkspaceState extends ConsumerState<MobileWorkspace> {
       },
       child: Scaffold(
         backgroundColor: tokens.bgCanvas,
-        body: useSideRail
-            ? Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  MobileBottomNavigation(
-                    section: section,
-                    lastCalendar: _lastCalendar,
-                    settings: settings,
-                    onSelect: openSection,
-                    vertical: true,
-                  ),
-                  Expanded(
-                    child: SafeArea(
-                      left: false,
-                      bottom: false,
-                      child: bodyContent,
-                    ),
-                  ),
-                ],
-              )
-            : SafeArea(bottom: false, child: bodyContent),
-        bottomNavigationBar: keyboardVisible || useSideRail
-            ? null
-            : MobileBottomNavigation(
-                section: section,
-                lastCalendar: _lastCalendar,
-                settings: settings,
-                onSelect: openSection,
+        body: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (useSideRail) nav,
+            Expanded(
+              key: const ValueKey('mobile_workspace_body'),
+              child: SafeArea(
+                left: !useSideRail,
+                bottom: useSideRail,
+                child: bodyContent,
               ),
+            ),
+          ],
+        ),
+        bottomNavigationBar: keyboardVisible || useSideRail ? null : nav,
       ),
     );
   }

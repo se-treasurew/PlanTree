@@ -53,10 +53,20 @@ class MobileTaskRow extends ConsumerWidget {
       task: task,
       workflow: workflow,
       onOpenRelations: onOpenRelations,
+      onAddChild: () => workflow.openCreateDialog(
+        initialGranularity: childGranularityFor(task.granularity),
+        initialParentId: task.id,
+      ),
       onSchedule: onSchedule,
       onUnschedule: onUnschedule,
     );
 
+    final String toggleLabel = task.isCancelled
+        ? '已取消'
+        : (task.isDone ? '恢复待办' : '完成任务');
+    final VoidCallback? toggle = task.isCancelled
+        ? null
+        : () => workflow.toggleDone(task);
     return Padding(
       padding: EdgeInsets.only(bottom: tokens.space1),
       child: Material(
@@ -74,17 +84,22 @@ class MobileTaskRow extends ConsumerWidget {
             SizedBox(
               width: tokens.touchTargetMin,
               height: tokens.touchTargetMin,
-              child: Tooltip(
-                message: task.isCancelled
-                    ? '已取消'
-                    : (task.isDone ? '恢复待办' : '完成任务'),
-                child: GestureDetector(
-                  key: ValueKey<String>('mobile_task_status_${task.id}'),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: task.isCancelled
-                      ? null
-                      : () => workflow.toggleDone(task),
-                  child: Center(child: TaskStatusCheckbox(status: task.status)),
+              child: Semantics(
+                enabled: toggle != null,
+                checked: task.isDone,
+                label: '$toggleLabel，${task.title}',
+                onTap: toggle,
+                excludeSemantics: true,
+                child: Tooltip(
+                  message: toggleLabel,
+                  child: GestureDetector(
+                    key: ValueKey<String>('mobile_task_status_${task.id}'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: toggle,
+                    child: Center(
+                      child: TaskStatusCheckbox(status: task.status),
+                    ),
+                  ),
                 ),
               ),
             ),

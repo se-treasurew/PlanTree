@@ -26,6 +26,13 @@ class TaskEditorLayout extends StatelessWidget {
 
   Widget _actions(BuildContext context) {
     final AppTokens tokens = context.tokens;
+    final save = LinearSurfaceButton(
+      key: const ValueKey<String>('editor_save_button'),
+      label: submitLabel,
+      isPrimary: true,
+      touchTarget: fullScreen,
+      onTap: saving ? null : onSubmit,
+    );
     return Row(
       mainAxisAlignment: MainAxisAlignment.end,
       children: <Widget>[
@@ -36,13 +43,7 @@ class TaskEditorLayout extends StatelessWidget {
           onTap: saving ? null : () => Navigator.of(context).pop(),
         ),
         SizedBox(width: tokens.space2),
-        LinearSurfaceButton(
-          key: const ValueKey<String>('editor_save_button'),
-          label: submitLabel,
-          isPrimary: true,
-          touchTarget: fullScreen,
-          onTap: saving ? null : onSubmit,
-        ),
+        if (fullScreen) Expanded(child: save) else save,
       ],
     );
   }
@@ -100,6 +101,29 @@ class TaskEditorLayout extends StatelessWidget {
     );
     final bool keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
     void dismissInput() => FocusManager.instance.primaryFocus?.unfocus();
+    final header = DecoratedBox(
+      key: const ValueKey('mobile_editor_heading'),
+      decoration: BoxDecoration(border: Border(bottom: separator)),
+      child: Row(
+        children: [
+          IconButton(
+            tooltip: '返回',
+            style: IconButton.styleFrom(
+              minimumSize: Size.square(tokens.touchTargetMin),
+              visualDensity: VisualDensity.standard,
+            ),
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.arrow_back),
+          ),
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text(title, style: titleStyle),
+            ),
+          ),
+        ],
+      ),
+    );
     return PopScope<Object?>(
       canPop: !keyboardVisible,
       onPopInvokedWithResult: (bool didPop, Object? _) {
@@ -116,55 +140,53 @@ class TaskEditorLayout extends StatelessWidget {
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 560),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    Expanded(
-                      child: SingleChildScrollView(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: <Widget>[
-                            DecoratedBox(
-                              decoration: BoxDecoration(
-                                border: Border(bottom: separator),
-                              ),
-                              child: Row(
-                                children: <Widget>[
-                                  IconButton(
-                                    tooltip: '返回',
-                                    onPressed: () =>
-                                        Navigator.of(context).pop(),
-                                    icon: const Icon(Icons.arrow_back),
+                child: LayoutBuilder(
+                  builder: (context, bounds) {
+                    // In landscape a raised keyboard may leave only enough
+                    // room for a single field above the action bar.
+                    final pinHeader =
+                        bounds.maxHeight >= tokens.touchTargetMin * 5;
+                    final inset = pinHeader ? tokens.space4 : tokens.space2;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (pinHeader) header,
+                        Expanded(
+                          key: const ValueKey('mobile_editor_body'),
+                          child: SingleChildScrollView(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (!pinHeader) header,
+                                Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: tokens.space4,
+                                    vertical: inset,
                                   ),
-                                  Expanded(
-                                    child: Semantics(
-                                      header: true,
-                                      child: Text(title, style: titleStyle),
-                                    ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: fields,
                                   ),
-                                ],
-                              ),
+                                ),
+                              ],
                             ),
-                            Padding(
-                              padding: EdgeInsets.all(tokens.space3),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: fields,
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
-                      ),
-                    ),
-                    Container(
-                      decoration: BoxDecoration(border: Border(top: separator)),
-                      padding: EdgeInsets.symmetric(
-                        horizontal: tokens.space3,
-                        vertical: tokens.space2,
-                      ),
-                      child: _actions(context),
-                    ),
-                  ],
+                        Container(
+                          decoration: BoxDecoration(
+                            border: Border(top: separator),
+                            color: tokens.bgCanvas,
+                          ),
+                          padding: EdgeInsets.symmetric(
+                            horizontal: tokens.space4,
+                            vertical: pinHeader ? tokens.space2 : tokens.space1,
+                          ),
+                          child: _actions(context),
+                        ),
+                      ],
+                    );
+                  },
                 ),
               ),
             ),

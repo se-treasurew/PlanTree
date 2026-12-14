@@ -4,6 +4,7 @@ import 'package:plantree/core/theme/app_theme.dart';
 import 'package:plantree/domain/models/task_color.dart';
 import 'package:plantree/domain/models/task_item.dart';
 import 'package:plantree/presentation/widgets/task_editor_dialog.dart';
+import 'package:plantree/presentation/widgets/task_schedule_reminder_field.dart';
 
 const ValueKey<String> _openEditor = ValueKey<String>('open_test_editor');
 const ValueKey<String> _saveTask = ValueKey<String>('editor_save_button');
@@ -67,6 +68,65 @@ Future<void> _openEditorRoute(
 }
 
 void main() {
+  testWidgets(
+    'header and save stay visible while changing fields and rotating',
+    (tester) async {
+      TaskEditorResult? result;
+      await _openEditorRoute(
+        tester,
+        viewport: const Size(320, 660),
+        onComplete: (value) => result = value,
+      );
+      final header = find.byKey(const ValueKey('mobile_editor_heading'));
+      final save = find.byKey(_saveTask);
+      final title = find.byKey(_title);
+      final start = find.byKey(_startInput);
+      final y = tester.getTopLeft(header).dy;
+      await tester.enterText(title, '横竖屏保留标题');
+      await tester.ensureVisible(start);
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(header).dy, y);
+      expect(save.hitTestable(), findsOneWidget);
+      await tester.enterText(start, '2105');
+      tester.view.physicalSize = const Size(660, 320);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 200);
+      await tester.pumpAndSettle();
+      expect(find.text('2105'), findsOneWidget);
+      expect(find.text('横竖屏保留标题'), findsOneWidget);
+      expect(tester.getBottomRight(save).dy, lessThanOrEqualTo(120));
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(result?.title, '横竖屏保留标题');
+      expect(result?.startMinute, 1265);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('existing non-preset lead time remains selected on mobile', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.crispLight(),
+        home: Scaffold(
+          body: SizedBox(
+            width: 230,
+            child: TaskScheduleReminderField(
+              offset: 17,
+              onChanged: (_) {},
+              touchTarget: true,
+            ),
+          ),
+        ),
+      ),
+    );
+    final picker = find.byKey(const ValueKey('editor_reminder_picker'));
+    expect(tester.widget<DropdownButton<int?>>(picker).value, 17);
+    expect(find.text('提前 17 分钟'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('chooses a named color on a narrow phone', (
     WidgetTester tester,
   ) async {

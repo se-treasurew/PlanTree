@@ -8,7 +8,9 @@ import '../../core/utils/period_key_utils.dart';
 import '../../domain/models/granularity.dart';
 import '../../domain/models/task_item.dart';
 import '../../domain/models/task_status.dart';
+import '../../domain/services/period_calendar_service.dart';
 import '../providers/day_view_providers.dart';
+import '../providers/repository_providers.dart';
 import '../widgets/overdue_collapsible_bar.dart';
 import '../widgets/task_workflow_helper.dart';
 import 'mobile_day_controls.dart';
@@ -26,6 +28,7 @@ class MobileDayView extends ConsumerStatefulWidget {
     required this.now,
     required this.timelineEnabled,
     required this.keyboardVisible,
+    this.compactEntry = false,
     this.header,
   });
 
@@ -33,6 +36,7 @@ class MobileDayView extends ConsumerStatefulWidget {
   final DateTime now;
   final bool timelineEnabled;
   final bool keyboardVisible;
+  final bool compactEntry;
   final Widget? header;
 
   @override
@@ -67,17 +71,16 @@ class _MobileDayViewState extends ConsumerState<MobileDayView> {
       today: today,
       fullScreenEditor: true,
     );
-    final MobileDayScheduleActions schedule = MobileDayScheduleActions(workflow);
+    final MobileDayScheduleActions schedule = MobileDayScheduleActions(
+      workflow,
+    );
     final AsyncValue<List<TaskItem>> tasks = ref.watch(
       selectedDayTasksProvider,
     );
     final Widget content = tasks.when(
       data: (List<TaskItem> all) {
-        final List<TaskItem> scheduled =
-            all.where((TaskItem task) => task.isScheduled).toList()..sort(
-              (TaskItem a, TaskItem b) =>
-                  a.startMinute!.compareTo(b.startMinute!),
-            );
+        final ordered = all.toList()..sort(PeriodCalendarService.compareTasks);
+        final scheduled = ordered.where((task) => task.isScheduled).toList();
         if (_showTimeline) {
           return ListenableBuilder(
             key: const ValueKey<String>('day_timeline'),
@@ -107,10 +110,11 @@ class _MobileDayViewState extends ConsumerState<MobileDayView> {
         return MobileDayList(
           key: const ValueKey<String>('day_list'),
           day: day,
-          all: all,
+          all: ordered,
           scheduled: scheduled,
           groupSchedule: widget.timelineEnabled,
-          overdue: _MobileOverdue(workflow: workflow),
+          overdue: (inline) =>
+              _MobileOverdue(workflow: workflow, inline: inline),
           row: (TaskItem task) => MobileTaskRow(
             key: ValueKey<String>(task.id),
             task: task,
@@ -132,82 +136,24 @@ class _MobileDayViewState extends ConsumerState<MobileDayView> {
         ),
       ),
     );
-    final AppTokens tokens = context.tokens;
     return Column(
       children: <Widget>[
         Expanded(
-          child: LayoutBuilder(
-            builder: (BuildContext context, BoxConstraints constraints) =>
-                SingleChildScrollView(
-                  primary: false,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints.tightFor(
-                      height: constraints.maxHeight.clamp(
-                        // Only reserve space for the date and scale rows
-                        // when they scroll with the content above the IME.
-                        widget.header == null ? 160.0 : 304.0,
-                        double.infinity,
-                      ),
-                    ),
-                    child: Column(
-                      children: <Widget>[
-                        ?widget.header,
-                        MobileDayControls(
-                          date: date,
-                          today: today,
-                          timelineEnabled: widget.timelineEnabled,
-                          showTimeline: _showTimeline,
-                          selectTimeline: (bool show) =>
-                              setState(() => _showTimeline = show),
-                        ),
-                        Expanded(
-                          child: AnimatedSwitcher(
-                            duration: tokens.motionFast,
-                            layoutBuilder:
-                                (
-                                  Widget? currentChild,
-                                  List<Widget> previousChildren,
-                                ) => Stack(
-                                  fit: StackFit.expand,
-                                  children: <Widget>[
-                                    ...previousChildren.map(
-                                      (Widget child) =>
-                                          IgnorePointer(child: child),
-                                    ),
-                                    ?currentChild,
-                                  ],
-                                ),
-                            transitionBuilder:
-                                (Widget child, Animation<double> animation) =>
-                                    AnimatedBuilder(
-                                      animation: animation,
-                                      builder:
-                                          (
-                                            BuildContext context,
-                                            Widget? inner,
-                                          ) {
-                                            final double t = Curves.easeOutCubic
-                                                .transform(animation.value);
-                                            return Opacity(
-                                              opacity: t,
-                                              child: Transform.translate(
-                                                offset: Offset(0, 8 * (1 - t)),
-                                                child: inner,
-                                              ),
-                                            );
-                                          },
-                                      child: child,
-                                    ),
-                            child: content,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+          child: _DayBody(
+            header: widget.header,
+            controls: MobileDayControls(
+              date: date,
+              today: today,
+              timelineEnabled: widget.timelineEnabled,
+              showTimeline: _showTimeline,
+              selectTimeline: (bool show) =>
+                  setState(() => _showTimeline = show),
+            ),
+            child: content,
           ),
         ),
         MobileQuickDayEntry(
+          compact: widget.compactEntry,
           key: ValueKey<String>(day),
           date: date,
           focusNode: _quickEntryFocus,
@@ -217,23 +163,84 @@ class _MobileDayViewState extends ConsumerState<MobileDayView> {
   }
 }
 
+/// When the IME leaves only a few lines, scroll the calendar and controls
+/// together. The separate entry field keeps its focus, selection and draft.
+class _DayBody extends StatelessWidget {
+  const _DayBody({required this.controls, required this.child, this.header});
+  final Widget? header;
+  final Widget controls;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final target = context.tokens.touchTargetMin;
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final compact = bounds.maxWidth >= 10 * target;
+        // Reserve space for wrapped controls, the toolbar and a portion of
+        // the scrollable content. Keep both header and body mounted with IME.
+        final minimum =
+            target * (compact ? 3 : 4.5) + (header == null ? 0 : 3 * target);
+        return SingleChildScrollView(
+          primary: false,
+          child: SizedBox(
+            height: bounds.maxHeight.clamp(minimum, double.infinity),
+            child: Column(
+              children: [
+                ?header,
+                controls,
+                Expanded(
+                  child: AnimatedSwitcher(
+                    duration: context.tokens.motionFast,
+                    layoutBuilder: (current, previous) => Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        for (final old in previous) IgnorePointer(child: old),
+                        ?current,
+                      ],
+                    ),
+                    child: child,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 class _MobileOverdue extends ConsumerWidget {
-  const _MobileOverdue({required this.workflow});
+  const _MobileOverdue({required this.workflow, required this.inline});
+  final bool inline;
 
   final TaskWorkflowHelper workflow;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => OverdueCollapsibleBar(
-    page: ref.watch(overdueDayPageProvider),
-    expanded: ref.watch(overdueExpandedProvider),
-    onToggleExpanded: ref.read(overdueExpandedProvider.notifier).toggle,
-    onLoadMore: ref.read(overdueExpansionStepsProvider.notifier).loadMore,
-    onCompleteCatchUp: (TaskItem task) => workflow.changeStatus(task, TaskStatus.done),
-    onDeferToToday: (TaskItem task) => workflow.deferTask(
-      task,
-      Granularity.day.periodKeyForDate(workflow.today),
-    ),
-    onDeferPickDate: workflow.handleDeferPick,
-    onCancelTask: (TaskItem task) => workflow.changeStatus(task, TaskStatus.cancelled),
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final bool expanded =
+        ref.watch(appSettingsStreamProvider).value?.mobileOverdueExpanded ??
+        false;
+    return OverdueCollapsibleBar(
+      inline: inline,
+      page: ref.watch(overdueDayPageProvider),
+      expanded: expanded,
+      onToggleExpanded: () => workflow.runAction(() async {
+        await ref
+            .read(settingsRepositoryProvider)
+            .setMobileOverdueExpanded(!expanded);
+      }),
+      onLoadMore: ref.read(overdueExpansionStepsProvider.notifier).loadMore,
+      onCompleteCatchUp: (TaskItem task) =>
+          workflow.changeStatus(task, TaskStatus.done),
+      onDeferToToday: (TaskItem task) => workflow.deferTask(
+        task,
+        Granularity.day.periodKeyForDate(workflow.today),
+      ),
+      onDeferPickDate: workflow.handleDeferPick,
+      onCancelTask: (TaskItem task) =>
+          workflow.changeStatus(task, TaskStatus.cancelled),
+    );
+  }
 }

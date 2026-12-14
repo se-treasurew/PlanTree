@@ -74,8 +74,14 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SettingsLayout(
+    touch: !widget.showDesktopSections,
+    child: _settingsBody(context),
+  );
+
+  Widget _settingsBody(BuildContext context) {
     final AppTokens tokens = context.tokens;
+    final inset = widget.showDesktopSections ? tokens.space6 : tokens.space4;
     final TextTheme textTheme = Theme.of(context).textTheme;
     final AppSettings settings =
         ref.watch(appSettingsStreamProvider).value ?? AppSettings.defaults;
@@ -96,7 +102,7 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
         children: <Widget>[
           Container(
             height: 52,
-            padding: EdgeInsets.symmetric(horizontal: tokens.space6),
+            padding: EdgeInsets.symmetric(horizontal: inset),
             alignment: Alignment.centerLeft,
             decoration: BoxDecoration(
               color: tokens.bgSurface,
@@ -115,7 +121,7 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
           ),
           Expanded(
             child: SingleChildScrollView(
-              padding: EdgeInsets.all(tokens.space6),
+              padding: EdgeInsets.all(inset),
               child: Align(
                 alignment: Alignment.topCenter,
                 child: ConstrainedBox(
@@ -200,6 +206,7 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
                 icon: Icons.upload_file_outlined,
                 label: _backupBusy ? '处理中...' : '导出备份',
                 isPrimary: true,
+                touchTarget: !widget.showDesktopSections,
                 onTap: _backupBusy
                     ? null
                     : () => _runBackupOp(
@@ -211,6 +218,7 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
                 key: const ValueKey<String>('settings_restore_json_button'),
                 icon: Icons.download_outlined,
                 label: '从 JSON 恢复',
+                touchTarget: !widget.showDesktopSections,
                 onTap: _backupBusy
                     ? null
                     : () => _runBackupOp(

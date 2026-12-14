@@ -175,7 +175,6 @@ class _TaskEditorFormState extends State<TaskEditorForm> {
     final AppTokens tokens = context.tokens;
     final ParentCandidateCatalog parentCatalog = _buildParentCatalog();
     final ParentCandidateEntry? selectedParent = parentCatalog.currentSelection;
-
     return TaskEditorLayout(
       fullScreen: widget.fullScreen,
       title: _isEditing ? '编辑任务' : '新建任务',
@@ -199,6 +198,7 @@ class _TaskEditorFormState extends State<TaskEditorForm> {
         ),
         SizedBox(height: tokens.space3),
         TaskEditorTextFields(
+          touchTarget: widget.fullScreen,
           titleController: _titleController,
           noteController: _noteController,
           titleFocus: _titleFocus,

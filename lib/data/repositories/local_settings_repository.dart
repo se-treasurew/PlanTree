@@ -52,6 +52,14 @@ class LocalSettingsRepository implements SettingsRepository {
   }
 
   @override
+  Future<AppSettings> setMobileOverdueExpanded(bool expanded) {
+    return _db.transaction(() async {
+      await _upsertBool(AppSettings.keyMobileOverdueExpanded, expanded);
+      return getSettings();
+    });
+  }
+
+  @override
   Future<AppSettings> setTimelineZoomPanEnabled(bool enabled) {
     return _db.transaction(() async {
       await _upsertBool(AppSettings.keyTimelineZoomPanEnabled, enabled);
@@ -172,6 +180,8 @@ class LocalSettingsRepository implements SettingsRepository {
           AppSettings.defaults.yearViewEnabled,
       dayTimelineEnabled: readBool(AppSettings.keyDayTimelineEnabled) ??
           AppSettings.defaults.dayTimelineEnabled,
+      mobileOverdueExpanded: readBool(AppSettings.keyMobileOverdueExpanded) ??
+          AppSettings.defaults.mobileOverdueExpanded,
       timelineZoomPanEnabled:
           readBool(AppSettings.keyTimelineZoomPanEnabled) ??
               AppSettings.defaults.timelineZoomPanEnabled,

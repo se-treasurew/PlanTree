@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../domain/models/app_settings.dart';
 import '../../domain/models/domain_exception.dart';
-import '../../domain/models/granularity.dart';
 import '../../domain/models/task_item.dart';
 import '../../domain/models/task_tree_node.dart';
 import '../providers/day_view_providers.dart';
@@ -17,6 +16,7 @@ import '../widgets/linear_surface_button.dart';
 import '../widgets/task_workflow_helper.dart';
 import 'mobile_goal_tree_branch.dart';
 import 'mobile_goal_tree_orientation.dart';
+import 'mobile_task_actions.dart' show childGranularityFor;
 import 'mobile_tree_reparent_actions.dart';
 
 Future<void> showMobileTaskRelations(
@@ -70,13 +70,8 @@ class _RelationSheet extends ConsumerWidget {
     );
 
     Future<void> addChild(TaskItem parent) async {
-      final Granularity childGranularity = switch (parent.granularity) {
-        Granularity.year => Granularity.month,
-        Granularity.month => Granularity.week,
-        Granularity.week || Granularity.day => Granularity.day,
-      };
       await workflow.openCreateDialog(
-        initialGranularity: childGranularity,
+        initialGranularity: childGranularityFor(parent.granularity),
         initialParentId: parent.id,
       );
     }
@@ -167,9 +162,8 @@ class _RelationSheet extends ConsumerWidget {
                   padding: EdgeInsets.all(tokens.space4),
                   child: Text(
                     '任务已不存在。',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: tokens.textSecondary,
-                    ),
+                    style: Theme.of(context).textTheme.bodyMedium
+                        ?.copyWith(color: tokens.textSecondary),
                   ),
                 ),
             ],

@@ -3,6 +3,9 @@ part of 'mobile_day_timeline.dart';
 class _TimelineToolbar extends StatelessWidget {
   const _TimelineToolbar({
     required this.selected,
+    required this.zoom,
+    required this.onZoom,
+    required this.onClear,
     required this.onCreate,
     required this.onPick,
     required this.onEdit,
@@ -10,6 +13,9 @@ class _TimelineToolbar extends StatelessWidget {
   });
 
   final TaskItem? selected;
+  final _TimelineZoom zoom;
+  final ValueChanged<_TimelineZoom> onZoom;
+  final VoidCallback onClear;
   final VoidCallback onCreate;
   final VoidCallback? onPick;
   final ValueChanged<TaskItem> onEdit;
@@ -29,48 +35,34 @@ class _TimelineToolbar extends StatelessWidget {
           ),
         ),
       ),
-      child: Row(
-        children: <Widget>[
-          Expanded(
-            child: Padding(
-              padding: EdgeInsetsDirectional.only(start: tokens.space3),
-              child: task == null
-                  ? Text(
-                      '00:00–24:00',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTheme.tabular(
-                        Theme.of(context).textTheme.titleSmall!,
-                      ),
-                    )
-                  : _SelectedTaskDescription(task: task),
+      child: task == null
+          ? _ZoomToolbar(
+              zoom: zoom,
+              onZoom: onZoom,
+              onPick: onPick,
+              onCreate: onCreate,
+            )
+          : Row(
+              children: [
+                IconButton(
+                  key: const ValueKey('mobile_timeline_clear'),
+                  tooltip: '取消选择',
+                  icon: const Icon(Icons.close),
+                  onPressed: onClear,
+                ),
+                Expanded(child: _SelectedTaskDescription(task: task)),
+                IconButton(
+                  tooltip: '编辑排期任务',
+                  onPressed: () => onEdit(task),
+                  icon: const Icon(Icons.edit_outlined),
+                ),
+                IconButton(
+                  tooltip: '取消排期',
+                  onPressed: () => onUnschedule(task),
+                  icon: const Icon(Icons.event_busy_outlined),
+                ),
+              ],
             ),
-          ),
-          if (task != null) ...<Widget>[
-            IconButton(
-              tooltip: '编辑排期任务',
-              onPressed: () => onEdit(task),
-              icon: const Icon(Icons.edit_outlined),
-            ),
-            IconButton(
-              tooltip: '取消排期',
-              onPressed: () => onUnschedule(task),
-              icon: const Icon(Icons.event_busy_outlined),
-            ),
-          ],
-          IconButton(
-            tooltip: '浏览已排期任务',
-            onPressed: onPick,
-            icon: const Icon(Icons.list_alt_outlined),
-          ),
-          IconButton(
-            tooltip: '新建排期任务',
-            color: tokens.accentPrimary,
-            onPressed: onCreate,
-            icon: const Icon(Icons.add_alarm_outlined),
-          ),
-        ],
-      ),
     );
   }
 }

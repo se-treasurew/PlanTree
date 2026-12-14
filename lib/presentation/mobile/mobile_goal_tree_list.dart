@@ -1,17 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_tokens.dart';
-import '../../domain/models/granularity.dart';
 import '../../domain/models/task_item.dart';
 import '../../domain/models/task_tree_node.dart';
 import '../widgets/linear_surface_button.dart';
 import 'mobile_goal_tree_branch.dart';
-
-Granularity childGranularityFor(Granularity parent) => switch (parent) {
-  Granularity.year => Granularity.month,
-  Granularity.month => Granularity.week,
-  Granularity.week || Granularity.day => Granularity.day,
-};
 
 ({int total, List<String> parentIds}) summarizeMobileForest(
   List<TaskTreeNode> forest,

@@ -13,10 +13,12 @@ class MobileQuickDayEntry extends ConsumerStatefulWidget {
     super.key,
     required this.date,
     required this.focusNode,
+    this.compact = false,
   });
 
   final DateTime date;
   final FocusNode focusNode;
+  final bool compact;
 
   @override
   ConsumerState<MobileQuickDayEntry> createState() =>
@@ -73,7 +75,7 @@ class _MobileQuickDayEntryState extends ConsumerState<MobileQuickDayEntry> {
       child: Padding(
         padding: EdgeInsets.symmetric(
           horizontal: tokens.space3,
-          vertical: tokens.space2,
+          vertical: widget.compact ? tokens.space1 : tokens.space2,
         ),
         child: Row(
           children: <Widget>[
@@ -88,7 +90,7 @@ class _MobileQuickDayEntryState extends ConsumerState<MobileQuickDayEntry> {
                   constraints: BoxConstraints(minHeight: tokens.touchTargetMin),
                   contentPadding: EdgeInsets.symmetric(
                     horizontal: tokens.space3,
-                    vertical: tokens.space3,
+                    vertical: widget.compact ? tokens.space1 : tokens.space3,
                   ),
                 ),
                 onTapOutside: (_) => widget.focusNode.unfocus(),

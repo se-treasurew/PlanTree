@@ -112,10 +112,13 @@ class _LinearSurfaceButtonState extends State<LinearSurfaceButton> {
               if (widget.icon != null && widget.label != null)
                 const SizedBox(width: 6),
               if (widget.label != null)
-                Text(
-                  widget.label!,
-                  style: Theme.of(context).textTheme.bodySmall
-                      ?.copyWith(color: fg, fontWeight: FontWeight.w500),
+                Flexible(
+                  child: Text(
+                    widget.label!,
+                    textAlign: widget.touchTarget ? TextAlign.center : null,
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: fg, fontWeight: FontWeight.w500),
+                  ),
                 ),
             ],
           ),

@@ -78,7 +78,7 @@ class TaskTextContent extends StatelessWidget {
         ],
         TaskMetaBadges(
           task: task,
-          compactDefer: !touchLayout && task.granularity == Granularity.day,
+          compactDefer: touchLayout || task.granularity == Granularity.day,
           parentTask: parentTask,
           showPeriod: showPeriod,
           viewHidden: viewHidden,

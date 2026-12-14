@@ -19,6 +19,7 @@ import 'mobile_goal_tree_list.dart';
 import 'mobile_goal_tree_locator.dart';
 import 'mobile_goal_tree_orientation.dart';
 import 'mobile_goal_tree_viewport.dart';
+import 'mobile_task_actions.dart' show childGranularityFor;
 import 'mobile_tree_reparent_actions.dart';
 
 export 'mobile_task_relations_dialog.dart' show showMobileTaskRelations;
@@ -149,11 +150,13 @@ class _MobileGoalTreeState extends ConsumerState<MobileGoalTree> {
       (_, List<TaskTreeNode> next) => _focusCommittedMove(next),
     );
     void chooseParent(TaskItem task) => unawaited(reparent.chooseParent(task));
-    void addChild(TaskItem parent) => unawaited(_openCreateTask(today, parent: parent));
+    void addChild(TaskItem parent) =>
+        unawaited(_openCreateTask(today, parent: parent));
     void collapseAll() => ref
         .read(collapsedTreeNodeIdsProvider.notifier)
         .collapseAll(summary.parentIds);
-    void expandAll() => ref.read(collapsedTreeNodeIdsProvider.notifier).expandAll();
+    void expandAll() =>
+        ref.read(collapsedTreeNodeIdsProvider.notifier).expandAll();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

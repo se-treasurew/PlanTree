@@ -21,46 +21,67 @@ class TaskScheduleReminderField extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppTokens tokens = context.tokens;
     final TextTheme textTheme = Theme.of(context).textTheme;
-    return Row(
-      children: <Widget>[
-        Text('提醒提前量', style: textTheme.bodySmall),
-        SizedBox(width: tokens.space3),
-        Expanded(
-          child: DropdownButtonHideUnderline(
-            child: Container(
-              constraints: touchTarget
-                  ? const BoxConstraints(minHeight: 48)
-                  : null,
-              padding: EdgeInsets.symmetric(horizontal: tokens.space2),
-              decoration: BoxDecoration(
-                color: tokens.bgSurface,
-                borderRadius: BorderRadius.circular(tokens.radiusMd),
-                border: Border.all(
-                  color: tokens.borderSubtle,
-                  width: tokens.borderWidth,
-                ),
-              ),
-              child: DropdownButton<int?>(
-                isExpanded: true,
-                isDense: !touchTarget,
-                value: _presetOffsets.contains(offset) ? offset : null,
-                dropdownColor: tokens.bgSurface,
-                elevation: 0,
-                style: AppTheme.tabular(textTheme.bodySmall!),
-                items: <DropdownMenuItem<int?>>[
-                  const DropdownMenuItem<int?>(value: null, child: Text('不提醒')),
-                  for (final int offset in _presetOffsets)
-                    DropdownMenuItem<int?>(
-                      value: offset,
-                      child: Text(offset == 0 ? '准点提醒' : '提前 $offset 分钟'),
-                    ),
-                ],
-                onChanged: onChanged,
-              ),
-            ),
+    final choices = <int>{..._presetOffsets, ?offset}.toList()..sort();
+    final label = Text('提醒提前量', style: textTheme.bodySmall);
+    final picker = DropdownButtonHideUnderline(
+      child: Container(
+        constraints: touchTarget
+            ? BoxConstraints(minHeight: tokens.touchTargetMin)
+            : null,
+        padding: EdgeInsets.symmetric(horizontal: tokens.space2),
+        decoration: BoxDecoration(
+          color: tokens.bgSurface,
+          borderRadius: BorderRadius.circular(tokens.radiusMd),
+          border: Border.all(
+            color: tokens.borderSubtle,
+            width: tokens.borderWidth,
           ),
         ),
-      ],
+        child: DropdownButton<int?>(
+          isExpanded: true,
+          isDense: !touchTarget,
+          key: const ValueKey('editor_reminder_picker'),
+          value: offset,
+          dropdownColor: tokens.bgSurface,
+          elevation: 0,
+          style: AppTheme.tabular(textTheme.bodySmall!),
+          items: <DropdownMenuItem<int?>>[
+            const DropdownMenuItem<int?>(value: null, child: Text('不提醒')),
+            for (final int offset in choices)
+              DropdownMenuItem<int?>(
+                value: offset,
+                child: Text(
+                  offset == 0 ? '准点提醒' : '提前 $offset 分钟',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+          ],
+          onChanged: onChanged,
+        ),
+      ),
+    );
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final em = MediaQuery.textScalerOf(context).scale(12);
+        if (touchTarget && bounds.maxWidth < em * 13 + tokens.touchTargetMin) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              label,
+              SizedBox(height: tokens.space1),
+              picker,
+            ],
+          );
+        }
+        return Row(
+          children: [
+            label,
+            SizedBox(width: tokens.space3),
+            Expanded(child: picker),
+          ],
+        );
+      },
     );
   }
 }

@@ -13,6 +13,9 @@ abstract class SettingsRepository {
 
   Future<AppSettings> setDayTimelineEnabled(bool enabled);
 
+  /// Local to this workspace. This preference is not part of cloud sync.
+  Future<AppSettings> setMobileOverdueExpanded(bool expanded);
+
   Future<AppSettings> setTimelineZoomPanEnabled(bool enabled);
 
   Future<AppSettings> setTimelineDragLockThresholdPercent(int percent);

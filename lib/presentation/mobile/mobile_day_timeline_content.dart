@@ -3,6 +3,8 @@ part of 'mobile_day_timeline.dart';
 class _TimelineContent extends StatelessWidget {
   const _TimelineContent({
     required this.tasks,
+    required this.pixelsPerMinute,
+    required this.now,
     required this.currentTime,
     required this.selected,
     required this.preview,
@@ -18,6 +20,8 @@ class _TimelineContent extends StatelessWidget {
   });
 
   final List<TaskItem> tasks;
+  final double pixelsPerMinute;
+  final DateTime now;
   final DateTime? currentTime;
   final TaskItem? selected;
   final TimelineSlotRange? preview;
@@ -37,10 +41,13 @@ class _TimelineContent extends StatelessWidget {
     final double inset = tokens.space3;
     final double verticalPadding = tokens.space6;
     final double labelWidth = tokens.space6 * 2;
-    const double dayHeight = MinuteUtils.maxEndMinute * _pixelsPerMinute;
-    final List<TimelineBlockLayout> blocks = _layout.layoutBlocks(tasks);
+    final double dayHeight = MinuteUtils.maxEndMinute * pixelsPerMinute;
+    final blocks = _layout.layoutTouchBlocks(
+      tasks,
+      pixelsPerMinute: pixelsPerMinute,
+    );
     return ColoredBox(
-      color: tokens.bgSurface,
+      color: tokens.bgSunken,
       child: SizedBox(
         height: dayHeight + verticalPadding * 2,
         child: LayoutBuilder(
@@ -55,7 +62,7 @@ class _TimelineContent extends StatelessWidget {
                     painter: TimelineGridPainter(
                       tokens: tokens,
                       labelStyle: Theme.of(context).textTheme.labelSmall!,
-                      pixelsPerMinute: _pixelsPerMinute,
+                      pixelsPerMinute: pixelsPerMinute,
                       labelWidth: labelWidth,
                       verticalPadding: verticalPadding,
                     ),
@@ -79,7 +86,7 @@ class _TimelineContent extends StatelessWidget {
                     ),
                   ),
                 ),
-                for (final TimelineBlockLayout block in blocks)
+                for (final TimelinePositionedItem<TaskItem> block in blocks)
                   _positionedBlock(block, labelWidth, verticalPadding, width),
                 if (currentTime case final DateTime now)
                   TimelineCurrentTimeLine(
@@ -88,7 +95,7 @@ class _TimelineContent extends StatelessWidget {
                     labelWidth: labelWidth,
                     rightPadding: inset,
                     verticalPadding: verticalPadding,
-                    pixelsPerMinute: _pixelsPerMinute,
+                    pixelsPerMinute: pixelsPerMinute,
                     layoutService: _layout,
                   ),
                 if (preview case final TimelineSlotRange range)
@@ -98,7 +105,7 @@ class _TimelineContent extends StatelessWidget {
                     trackWidth: width,
                     labelWidth: labelWidth,
                     verticalPadding: verticalPadding,
-                    pixelsPerMinute: _pixelsPerMinute,
+                    pixelsPerMinute: pixelsPerMinute,
                     layoutService: _layout,
                   ),
                 if (selected case final TaskItem task) ...<Widget>[
@@ -114,24 +121,26 @@ class _TimelineContent extends StatelessWidget {
   }
 
   Widget _positionedBlock(
-    TimelineBlockLayout block,
+    TimelinePositionedItem<TaskItem> block,
     double labelWidth,
     double padding,
     double width,
   ) {
     final double columnWidth = width / block.columnCount;
+    final double gap = (columnWidth / 4).clamp(0.0, 4.0);
     return Positioned(
-      key: ValueKey<String>('mobile_timeline_position_${block.task.id}'),
-      left: labelWidth + block.columnIndex * columnWidth,
-      top: padding + block.startMinute * _pixelsPerMinute,
-      width: columnWidth,
-      height: (block.endMinute - block.startMinute) * _pixelsPerMinute,
+      key: ValueKey<String>('mobile_timeline_position_${block.item.id}'),
+      left: labelWidth + block.columnIndex * columnWidth + gap / 2,
+      top: padding + block.startMinute * pixelsPerMinute,
+      width: columnWidth - gap,
+      height: (block.endMinute - block.startMinute) * pixelsPerMinute,
       child: _TimelineBlock(
-        task: block.task,
-        selected: selected?.id == block.task.id,
-        onSelect: () => onSelect(block.task),
+        task: block.item,
+        overdue: const TaskLifecycleService().isOverdue(block.item, now),
+        selected: selected?.id == block.item.id,
+        onSelect: () => onSelect(block.item),
         onHold: (LongPressStartDetails details) =>
-            onMoveStart(block.task, details.globalPosition.dy),
+            onMoveStart(block.item, details.globalPosition.dy),
         onMove: onMove,
         onFinish: onFinish,
       ),
@@ -152,7 +161,7 @@ class _TimelineContent extends StatelessWidget {
         : task.startMinute! <= MinuteUtils.maxEndMinute - minDuration;
     return Positioned(
       right: start ? inset + target : inset,
-      top: verticalPadding + (minute * _pixelsPerMinute) - (target / 2),
+      top: verticalPadding + (minute * pixelsPerMinute) - (target / 2),
       width: target,
       height: target,
       child: _ResizeHandle(
@@ -165,85 +174,6 @@ class _TimelineContent extends StatelessWidget {
         onMove: onMove,
         onFinish: onFinish,
         onCancel: onCancel,
-      ),
-    );
-  }
-}
-
-class _TimelineBlock extends StatelessWidget {
-  const _TimelineBlock({
-    required this.task,
-    required this.selected,
-    required this.onSelect,
-    required this.onHold,
-    required this.onMove,
-    required this.onFinish,
-  });
-
-  final TaskItem task;
-  final bool selected;
-  final VoidCallback onSelect, onFinish;
-  final ValueChanged<LongPressStartDetails> onHold;
-  final ValueChanged<double> onMove;
-  @override
-  Widget build(BuildContext context) {
-    final AppTokens tokens = context.tokens;
-    final String range = PeriodFormatters.formatScheduleRange(
-      task.startMinute!,
-      task.endMinute!,
-    );
-    final taskColor = task.color;
-    final String colorLabel = taskColor == null ? '' : '，色标：${taskColorName(taskColor)}';
-    return Semantics(
-      label: '${task.title}，$range，${task.status.label}$colorLabel',
-      button: true,
-      selected: selected,
-      onTap: onSelect,
-      excludeSemantics: true,
-      child: GestureDetector(
-        key: ValueKey<String>('mobile_timeline_block_${task.id}'),
-        excludeFromSemantics: true,
-        behavior: HitTestBehavior.opaque,
-        onTap: onSelect,
-        onLongPressStart: onHold,
-        onLongPressMoveUpdate: (LongPressMoveUpdateDetails details) =>
-            onMove(details.globalPosition.dy),
-        onLongPressEnd: (_) => onFinish(),
-        child: Padding(
-          padding: EdgeInsets.only(right: tokens.borderWidth),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: task.isTodo ? tokens.bgSelected : tokens.bgCanvas,
-              borderRadius: BorderRadius.circular(tokens.radiusMd),
-              border: Border.all(
-                width: tokens.borderWidth,
-                color: selected ? tokens.accentPrimary : tokens.borderStrong,
-              ),
-            ),
-            child: ClipRect(
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: tokens.space1),
-                  child: TaskColorText(
-                    task.title,
-                    color: taskColor,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: task.isTodo
-                          ? tokens.textPrimary
-                          : tokens.textSecondary,
-                      decoration: task.isTodo
-                          ? null
-                          : TextDecoration.lineThrough,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }

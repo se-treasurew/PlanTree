@@ -272,13 +272,18 @@ final dayUpperReferenceSectionsProvider = Provider<List<UpperReferenceSection>>(
   },
 );
 
+/// The calendar day changes independently of the period being browsed.
+final localCalendarDayProvider = Provider<DateTime>((Ref ref) {
+  return PeriodKeyUtils.dateOnly(ref.watch(localClockProvider)());
+});
+
 final overdueDayTasksStreamProvider = StreamProvider<List<TaskItem>>((Ref ref) {
-  final DateTime today = PeriodKeyUtils.dateOnly(ref.watch(localClockProvider)());
+  final DateTime today = ref.watch(localCalendarDayProvider);
   return ref.watch(taskRepositoryProvider).watchOverdueDayTasks(today);
 });
 
 final overdueDayPageProvider = Provider<OverdueDayPage>((Ref ref) {
-  final DateTime today = PeriodKeyUtils.dateOnly(ref.watch(localClockProvider)());
+  final DateTime today = ref.watch(localCalendarDayProvider);
   final int steps = ref.watch(overdueExpansionStepsProvider);
   final List<TaskItem> overdueTasks =
       ref.watch(overdueDayTasksStreamProvider).value ?? const <TaskItem>[];

@@ -17,6 +17,105 @@ import 'package:plantree/presentation/views/settings/account_sync_feedback.dart'
 import 'package:plantree/presentation/views/settings/account_sync_section.dart';
 
 void main() {
+  testWidgets('late password read respects an explicit opt-out until sign-in', (
+    tester,
+  ) async {
+    final pending = Completer<String?>();
+    final controller = _Controller()
+      ..allowRegistration = true
+      ..rememberedUsername = 'planner'
+      ..rememberedPasswordFlag = true
+      ..pendingPassword = pending;
+    addTearDown(controller.dispose);
+    await _open(tester, controller);
+    await tester.tap(find.text('连接服务器'));
+    await tester.pumpAndSettle();
+    final remember = find.byKey(
+      const ValueKey('account_sync_remember_password'),
+    );
+    final password = find.byKey(const ValueKey('account_sync_password'));
+    expect(tester.widget<Checkbox>(remember).value, isTrue);
+    await tester.tap(remember);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Checkbox>(remember).value, isFalse);
+
+    pending.complete('previous credential');
+    await tester.pumpAndSettle();
+    void checkOptOut() {
+      expect(tester.widget<Checkbox>(remember).value, isFalse);
+      expect(tester.widget<TextFormField>(password).controller!.text, isEmpty);
+    }
+
+    checkOptOut();
+    await tester.tap(find.text('注册账号'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('登录账号'));
+    await tester.pumpAndSettle();
+    checkOptOut();
+    await tester.enterText(password, 'OnlyForThisTest!');
+    await tester.tap(find.text('连接并同步'));
+    await tester.pumpAndSettle();
+    expect(controller.connectedRememberPassword, isFalse);
+    expect(controller.connectedPassword, 'OnlyForThisTest!');
+  });
+
+  testWidgets('delayed saved password never populates the registration form', (
+    tester,
+  ) async {
+    final pending = Completer<String?>();
+    final controller = _Controller()
+      ..allowRegistration = true
+      ..rememberedUsername = 'planner'
+      ..pendingPassword = pending;
+    addTearDown(controller.dispose);
+    await _open(tester, controller, viewport: const Size(320, 640));
+    await tester.tap(find.text('连接服务器'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('注册账号'));
+    await tester.pumpAndSettle();
+    pending.complete('synthetic password');
+    await tester.pumpAndSettle();
+    String password() => tester
+        .widget<EditableText>(
+          find.descendant(
+            of: find.byKey(const ValueKey('account_sync_password')),
+            matching: find.byType(EditableText),
+          ),
+        )
+        .controller
+        .text;
+    expect(password(), isEmpty);
+    await tester.tap(find.text('登录账号'));
+    await tester.pumpAndSettle();
+    expect(password(), 'synthetic password');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'sign-in fields remain editable with a short landscape viewport',
+    (tester) async {
+      final controller = _Controller();
+      addTearDown(controller.dispose);
+      await _open(tester, controller, viewport: const Size(700, 360));
+      await tester.tap(find.text('连接服务器'));
+      await tester.pumpAndSettle();
+      final name = find.byKey(const ValueKey('account_sync_username'));
+      await tester.ensureVisible(name);
+      await tester.pumpAndSettle();
+      await tester.enterText(name, 'planner');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 228);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(name);
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(name).dy, lessThan(132));
+      expect(find.text('planner'), findsOneWidget);
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      expect(find.text('planner'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets(
     'checks server capability, shows inline offline merge choice, and connects',
     (tester) async {
@@ -631,6 +730,7 @@ class _Controller implements AccountSyncController {
   String? rememberedUsername;
   bool rememberedAllowHttp = false;
   bool rememberedPasswordFlag = false;
+  Completer<String?>? pendingPassword;
   final Map<String, String> savedPasswords = <String, String>{};
   bool allowRegistration = false;
   bool requireEmailVerification = false;
@@ -675,7 +775,11 @@ class _Controller implements AccountSyncController {
     required Uri server,
     required String identifier,
     bool allowInsecureHttp = false,
-  }) async => savedPasswords['$server|${identifier.trim().toLowerCase()}'];
+  }) async {
+    final pending = pendingPassword;
+    if (pending != null) return pending.future;
+    return savedPasswords['$server|${identifier.trim().toLowerCase()}'];
+  }
 
   @override
   Future<int> offlineTaskCount() async {
