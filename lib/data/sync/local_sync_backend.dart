@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../domain/repositories/sync_backend.dart';
 import '../local/app_database.dart';
+import '../local/planning_scope.dart';
 import 'sync_projection.dart';
 import 'sync_record.dart';
 
@@ -29,6 +30,9 @@ class DriftSyncBackend implements LocalSyncBackend {
   Future<void> initializeAccount(String userId) => _db.transaction(() async {
     if (userId.isEmpty) {
       throw ArgumentError.value(userId, 'userId', 'Account ID is required.');
+    }
+    if (await hasPlanningData(_db)) {
+      throw StateError('此本地规划库不能绑定旧版同步账号。');
     }
     final String? previous = await _readMeta(_accountKey);
     if (previous != null && previous != userId) {

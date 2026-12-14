@@ -3,6 +3,662 @@
 part of 'app_database.dart';
 
 // ignore_for_file: type=lint
+class $LongTermGoalsTable extends LongTermGoals
+    with TableInfo<$LongTermGoalsTable, LongTermGoalRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $LongTermGoalsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  @override
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+    'title',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _noteMeta = const VerificationMeta('note');
+  @override
+  late final GeneratedColumn<String> note = GeneratedColumn<String>(
+    'note',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _colorKeyMeta = const VerificationMeta(
+    'colorKey',
+  );
+  @override
+  late final GeneratedColumn<String> colorKey = GeneratedColumn<String>(
+    'color_key',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sortOrderMeta = const VerificationMeta(
+    'sortOrder',
+  );
+  @override
+  late final GeneratedColumn<double> sortOrder = GeneratedColumn<double>(
+    'sort_order',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0.0),
+  );
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<int> status = GeneratedColumn<int>(
+    'status',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<int> createdAt = GeneratedColumn<int>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<int> updatedAt = GeneratedColumn<int>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _completedAtMeta = const VerificationMeta(
+    'completedAt',
+  );
+  @override
+  late final GeneratedColumn<int> completedAt = GeneratedColumn<int>(
+    'completed_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _archivedAtMeta = const VerificationMeta(
+    'archivedAt',
+  );
+  @override
+  late final GeneratedColumn<int> archivedAt = GeneratedColumn<int>(
+    'archived_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _deletedAtMeta = const VerificationMeta(
+    'deletedAt',
+  );
+  @override
+  late final GeneratedColumn<int> deletedAt = GeneratedColumn<int>(
+    'deleted_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    title,
+    note,
+    colorKey,
+    sortOrder,
+    status,
+    createdAt,
+    updatedAt,
+    completedAt,
+    archivedAt,
+    deletedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'long_term_goals';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<LongTermGoalRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('title')) {
+      context.handle(
+        _titleMeta,
+        title.isAcceptableOrUnknown(data['title']!, _titleMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_titleMeta);
+    }
+    if (data.containsKey('note')) {
+      context.handle(
+        _noteMeta,
+        note.isAcceptableOrUnknown(data['note']!, _noteMeta),
+      );
+    }
+    if (data.containsKey('color_key')) {
+      context.handle(
+        _colorKeyMeta,
+        colorKey.isAcceptableOrUnknown(data['color_key']!, _colorKeyMeta),
+      );
+    }
+    if (data.containsKey('sort_order')) {
+      context.handle(
+        _sortOrderMeta,
+        sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta),
+      );
+    }
+    if (data.containsKey('status')) {
+      context.handle(
+        _statusMeta,
+        status.isAcceptableOrUnknown(data['status']!, _statusMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    if (data.containsKey('completed_at')) {
+      context.handle(
+        _completedAtMeta,
+        completedAt.isAcceptableOrUnknown(
+          data['completed_at']!,
+          _completedAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('archived_at')) {
+      context.handle(
+        _archivedAtMeta,
+        archivedAt.isAcceptableOrUnknown(data['archived_at']!, _archivedAtMeta),
+      );
+    }
+    if (data.containsKey('deleted_at')) {
+      context.handle(
+        _deletedAtMeta,
+        deletedAt.isAcceptableOrUnknown(data['deleted_at']!, _deletedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  LongTermGoalRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LongTermGoalRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      title: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}title'],
+      )!,
+      note: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}note'],
+      ),
+      colorKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}color_key'],
+      ),
+      sortOrder: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}sort_order'],
+      )!,
+      status: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}status'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      completedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}completed_at'],
+      ),
+      archivedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}archived_at'],
+      ),
+      deletedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}deleted_at'],
+      ),
+    );
+  }
+
+  @override
+  $LongTermGoalsTable createAlias(String alias) {
+    return $LongTermGoalsTable(attachedDatabase, alias);
+  }
+}
+
+class LongTermGoalRow extends DataClass implements Insertable<LongTermGoalRow> {
+  final String id;
+  final String title;
+  final String? note;
+  final String? colorKey;
+  final double sortOrder;
+  final int status;
+  final int createdAt;
+  final int updatedAt;
+  final int? completedAt;
+  final int? archivedAt;
+  final int? deletedAt;
+  const LongTermGoalRow({
+    required this.id,
+    required this.title,
+    this.note,
+    this.colorKey,
+    required this.sortOrder,
+    required this.status,
+    required this.createdAt,
+    required this.updatedAt,
+    this.completedAt,
+    this.archivedAt,
+    this.deletedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['title'] = Variable<String>(title);
+    if (!nullToAbsent || note != null) {
+      map['note'] = Variable<String>(note);
+    }
+    if (!nullToAbsent || colorKey != null) {
+      map['color_key'] = Variable<String>(colorKey);
+    }
+    map['sort_order'] = Variable<double>(sortOrder);
+    map['status'] = Variable<int>(status);
+    map['created_at'] = Variable<int>(createdAt);
+    map['updated_at'] = Variable<int>(updatedAt);
+    if (!nullToAbsent || completedAt != null) {
+      map['completed_at'] = Variable<int>(completedAt);
+    }
+    if (!nullToAbsent || archivedAt != null) {
+      map['archived_at'] = Variable<int>(archivedAt);
+    }
+    if (!nullToAbsent || deletedAt != null) {
+      map['deleted_at'] = Variable<int>(deletedAt);
+    }
+    return map;
+  }
+
+  LongTermGoalsCompanion toCompanion(bool nullToAbsent) {
+    return LongTermGoalsCompanion(
+      id: Value(id),
+      title: Value(title),
+      note: note == null && nullToAbsent ? const Value.absent() : Value(note),
+      colorKey: colorKey == null && nullToAbsent
+          ? const Value.absent()
+          : Value(colorKey),
+      sortOrder: Value(sortOrder),
+      status: Value(status),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+      completedAt: completedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(completedAt),
+      archivedAt: archivedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(archivedAt),
+      deletedAt: deletedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deletedAt),
+    );
+  }
+
+  factory LongTermGoalRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LongTermGoalRow(
+      id: serializer.fromJson<String>(json['id']),
+      title: serializer.fromJson<String>(json['title']),
+      note: serializer.fromJson<String?>(json['note']),
+      colorKey: serializer.fromJson<String?>(json['colorKey']),
+      sortOrder: serializer.fromJson<double>(json['sortOrder']),
+      status: serializer.fromJson<int>(json['status']),
+      createdAt: serializer.fromJson<int>(json['createdAt']),
+      updatedAt: serializer.fromJson<int>(json['updatedAt']),
+      completedAt: serializer.fromJson<int?>(json['completedAt']),
+      archivedAt: serializer.fromJson<int?>(json['archivedAt']),
+      deletedAt: serializer.fromJson<int?>(json['deletedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'title': serializer.toJson<String>(title),
+      'note': serializer.toJson<String?>(note),
+      'colorKey': serializer.toJson<String?>(colorKey),
+      'sortOrder': serializer.toJson<double>(sortOrder),
+      'status': serializer.toJson<int>(status),
+      'createdAt': serializer.toJson<int>(createdAt),
+      'updatedAt': serializer.toJson<int>(updatedAt),
+      'completedAt': serializer.toJson<int?>(completedAt),
+      'archivedAt': serializer.toJson<int?>(archivedAt),
+      'deletedAt': serializer.toJson<int?>(deletedAt),
+    };
+  }
+
+  LongTermGoalRow copyWith({
+    String? id,
+    String? title,
+    Value<String?> note = const Value.absent(),
+    Value<String?> colorKey = const Value.absent(),
+    double? sortOrder,
+    int? status,
+    int? createdAt,
+    int? updatedAt,
+    Value<int?> completedAt = const Value.absent(),
+    Value<int?> archivedAt = const Value.absent(),
+    Value<int?> deletedAt = const Value.absent(),
+  }) => LongTermGoalRow(
+    id: id ?? this.id,
+    title: title ?? this.title,
+    note: note.present ? note.value : this.note,
+    colorKey: colorKey.present ? colorKey.value : this.colorKey,
+    sortOrder: sortOrder ?? this.sortOrder,
+    status: status ?? this.status,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+    completedAt: completedAt.present ? completedAt.value : this.completedAt,
+    archivedAt: archivedAt.present ? archivedAt.value : this.archivedAt,
+    deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
+  );
+  LongTermGoalRow copyWithCompanion(LongTermGoalsCompanion data) {
+    return LongTermGoalRow(
+      id: data.id.present ? data.id.value : this.id,
+      title: data.title.present ? data.title.value : this.title,
+      note: data.note.present ? data.note.value : this.note,
+      colorKey: data.colorKey.present ? data.colorKey.value : this.colorKey,
+      sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+      status: data.status.present ? data.status.value : this.status,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      completedAt: data.completedAt.present
+          ? data.completedAt.value
+          : this.completedAt,
+      archivedAt: data.archivedAt.present
+          ? data.archivedAt.value
+          : this.archivedAt,
+      deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LongTermGoalRow(')
+          ..write('id: $id, ')
+          ..write('title: $title, ')
+          ..write('note: $note, ')
+          ..write('colorKey: $colorKey, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('status: $status, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('completedAt: $completedAt, ')
+          ..write('archivedAt: $archivedAt, ')
+          ..write('deletedAt: $deletedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    title,
+    note,
+    colorKey,
+    sortOrder,
+    status,
+    createdAt,
+    updatedAt,
+    completedAt,
+    archivedAt,
+    deletedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LongTermGoalRow &&
+          other.id == this.id &&
+          other.title == this.title &&
+          other.note == this.note &&
+          other.colorKey == this.colorKey &&
+          other.sortOrder == this.sortOrder &&
+          other.status == this.status &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt &&
+          other.completedAt == this.completedAt &&
+          other.archivedAt == this.archivedAt &&
+          other.deletedAt == this.deletedAt);
+}
+
+class LongTermGoalsCompanion extends UpdateCompanion<LongTermGoalRow> {
+  final Value<String> id;
+  final Value<String> title;
+  final Value<String?> note;
+  final Value<String?> colorKey;
+  final Value<double> sortOrder;
+  final Value<int> status;
+  final Value<int> createdAt;
+  final Value<int> updatedAt;
+  final Value<int?> completedAt;
+  final Value<int?> archivedAt;
+  final Value<int?> deletedAt;
+  final Value<int> rowid;
+  const LongTermGoalsCompanion({
+    this.id = const Value.absent(),
+    this.title = const Value.absent(),
+    this.note = const Value.absent(),
+    this.colorKey = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+    this.status = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.completedAt = const Value.absent(),
+    this.archivedAt = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  LongTermGoalsCompanion.insert({
+    required String id,
+    required String title,
+    this.note = const Value.absent(),
+    this.colorKey = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+    this.status = const Value.absent(),
+    required int createdAt,
+    required int updatedAt,
+    this.completedAt = const Value.absent(),
+    this.archivedAt = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       title = Value(title),
+       createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt);
+  static Insertable<LongTermGoalRow> custom({
+    Expression<String>? id,
+    Expression<String>? title,
+    Expression<String>? note,
+    Expression<String>? colorKey,
+    Expression<double>? sortOrder,
+    Expression<int>? status,
+    Expression<int>? createdAt,
+    Expression<int>? updatedAt,
+    Expression<int>? completedAt,
+    Expression<int>? archivedAt,
+    Expression<int>? deletedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (title != null) 'title': title,
+      if (note != null) 'note': note,
+      if (colorKey != null) 'color_key': colorKey,
+      if (sortOrder != null) 'sort_order': sortOrder,
+      if (status != null) 'status': status,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (completedAt != null) 'completed_at': completedAt,
+      if (archivedAt != null) 'archived_at': archivedAt,
+      if (deletedAt != null) 'deleted_at': deletedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  LongTermGoalsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? title,
+    Value<String?>? note,
+    Value<String?>? colorKey,
+    Value<double>? sortOrder,
+    Value<int>? status,
+    Value<int>? createdAt,
+    Value<int>? updatedAt,
+    Value<int?>? completedAt,
+    Value<int?>? archivedAt,
+    Value<int?>? deletedAt,
+    Value<int>? rowid,
+  }) {
+    return LongTermGoalsCompanion(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      note: note ?? this.note,
+      colorKey: colorKey ?? this.colorKey,
+      sortOrder: sortOrder ?? this.sortOrder,
+      status: status ?? this.status,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      completedAt: completedAt ?? this.completedAt,
+      archivedAt: archivedAt ?? this.archivedAt,
+      deletedAt: deletedAt ?? this.deletedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (note.present) {
+      map['note'] = Variable<String>(note.value);
+    }
+    if (colorKey.present) {
+      map['color_key'] = Variable<String>(colorKey.value);
+    }
+    if (sortOrder.present) {
+      map['sort_order'] = Variable<double>(sortOrder.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<int>(status.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<int>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(updatedAt.value);
+    }
+    if (completedAt.present) {
+      map['completed_at'] = Variable<int>(completedAt.value);
+    }
+    if (archivedAt.present) {
+      map['archived_at'] = Variable<int>(archivedAt.value);
+    }
+    if (deletedAt.present) {
+      map['deleted_at'] = Variable<int>(deletedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LongTermGoalsCompanion(')
+          ..write('id: $id, ')
+          ..write('title: $title, ')
+          ..write('note: $note, ')
+          ..write('colorKey: $colorKey, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('status: $status, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('completedAt: $completedAt, ')
+          ..write('archivedAt: $archivedAt, ')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
   @override
   final GeneratedDatabase attachedDatabase;
@@ -260,6 +916,30 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _goalIdMeta = const VerificationMeta('goalId');
+  @override
+  late final GeneratedColumn<String> goalId = GeneratedColumn<String>(
+    'goal_id',
+    aliasedName,
+    true,
+    check: () => goalId.isNull() | parentId.isNull(),
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES long_term_goals (id)',
+    ),
+  );
+  static const VerificationMeta _planRevisionIdMeta = const VerificationMeta(
+    'planRevisionId',
+  );
+  @override
+  late final GeneratedColumn<String> planRevisionId = GeneratedColumn<String>(
+    'plan_revision_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -284,6 +964,8 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
     syncDirty,
     lastModifiedBy,
     colorKey,
+    goalId,
+    planRevisionId,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -461,6 +1143,21 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
         colorKey.isAcceptableOrUnknown(data['color_key']!, _colorKeyMeta),
       );
     }
+    if (data.containsKey('goal_id')) {
+      context.handle(
+        _goalIdMeta,
+        goalId.isAcceptableOrUnknown(data['goal_id']!, _goalIdMeta),
+      );
+    }
+    if (data.containsKey('plan_revision_id')) {
+      context.handle(
+        _planRevisionIdMeta,
+        planRevisionId.isAcceptableOrUnknown(
+          data['plan_revision_id']!,
+          _planRevisionIdMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -558,6 +1255,14 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
         DriftSqlType.string,
         data['${effectivePrefix}color_key'],
       ),
+      goalId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}goal_id'],
+      ),
+      planRevisionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}plan_revision_id'],
+      ),
     );
   }
 
@@ -590,6 +1295,8 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
   final int syncDirty;
   final String? lastModifiedBy;
   final String? colorKey;
+  final String? goalId;
+  final String? planRevisionId;
   const TaskRow({
     required this.id,
     required this.title,
@@ -613,6 +1320,8 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     required this.syncDirty,
     this.lastModifiedBy,
     this.colorKey,
+    this.goalId,
+    this.planRevisionId,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -659,6 +1368,12 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     if (!nullToAbsent || colorKey != null) {
       map['color_key'] = Variable<String>(colorKey);
     }
+    if (!nullToAbsent || goalId != null) {
+      map['goal_id'] = Variable<String>(goalId);
+    }
+    if (!nullToAbsent || planRevisionId != null) {
+      map['plan_revision_id'] = Variable<String>(planRevisionId);
+    }
     return map;
   }
 
@@ -704,6 +1419,12 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
       colorKey: colorKey == null && nullToAbsent
           ? const Value.absent()
           : Value(colorKey),
+      goalId: goalId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(goalId),
+      planRevisionId: planRevisionId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(planRevisionId),
     );
   }
 
@@ -737,6 +1458,8 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
       syncDirty: serializer.fromJson<int>(json['syncDirty']),
       lastModifiedBy: serializer.fromJson<String?>(json['lastModifiedBy']),
       colorKey: serializer.fromJson<String?>(json['colorKey']),
+      goalId: serializer.fromJson<String?>(json['goalId']),
+      planRevisionId: serializer.fromJson<String?>(json['planRevisionId']),
     );
   }
   @override
@@ -765,6 +1488,8 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
       'syncDirty': serializer.toJson<int>(syncDirty),
       'lastModifiedBy': serializer.toJson<String?>(lastModifiedBy),
       'colorKey': serializer.toJson<String?>(colorKey),
+      'goalId': serializer.toJson<String?>(goalId),
+      'planRevisionId': serializer.toJson<String?>(planRevisionId),
     };
   }
 
@@ -791,6 +1516,8 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     int? syncDirty,
     Value<String?> lastModifiedBy = const Value.absent(),
     Value<String?> colorKey = const Value.absent(),
+    Value<String?> goalId = const Value.absent(),
+    Value<String?> planRevisionId = const Value.absent(),
   }) => TaskRow(
     id: id ?? this.id,
     title: title ?? this.title,
@@ -818,6 +1545,10 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
         ? lastModifiedBy.value
         : this.lastModifiedBy,
     colorKey: colorKey.present ? colorKey.value : this.colorKey,
+    goalId: goalId.present ? goalId.value : this.goalId,
+    planRevisionId: planRevisionId.present
+        ? planRevisionId.value
+        : this.planRevisionId,
   );
   TaskRow copyWithCompanion(TasksCompanion data) {
     return TaskRow(
@@ -861,6 +1592,10 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
           ? data.lastModifiedBy.value
           : this.lastModifiedBy,
       colorKey: data.colorKey.present ? data.colorKey.value : this.colorKey,
+      goalId: data.goalId.present ? data.goalId.value : this.goalId,
+      planRevisionId: data.planRevisionId.present
+          ? data.planRevisionId.value
+          : this.planRevisionId,
     );
   }
 
@@ -888,7 +1623,9 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
           ..write('serverVersion: $serverVersion, ')
           ..write('syncDirty: $syncDirty, ')
           ..write('lastModifiedBy: $lastModifiedBy, ')
-          ..write('colorKey: $colorKey')
+          ..write('colorKey: $colorKey, ')
+          ..write('goalId: $goalId, ')
+          ..write('planRevisionId: $planRevisionId')
           ..write(')'))
         .toString();
   }
@@ -917,6 +1654,8 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     syncDirty,
     lastModifiedBy,
     colorKey,
+    goalId,
+    planRevisionId,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -943,7 +1682,9 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
           other.serverVersion == this.serverVersion &&
           other.syncDirty == this.syncDirty &&
           other.lastModifiedBy == this.lastModifiedBy &&
-          other.colorKey == this.colorKey);
+          other.colorKey == this.colorKey &&
+          other.goalId == this.goalId &&
+          other.planRevisionId == this.planRevisionId);
 }
 
 class TasksCompanion extends UpdateCompanion<TaskRow> {
@@ -969,6 +1710,8 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
   final Value<int> syncDirty;
   final Value<String?> lastModifiedBy;
   final Value<String?> colorKey;
+  final Value<String?> goalId;
+  final Value<String?> planRevisionId;
   final Value<int> rowid;
   const TasksCompanion({
     this.id = const Value.absent(),
@@ -993,6 +1736,8 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     this.syncDirty = const Value.absent(),
     this.lastModifiedBy = const Value.absent(),
     this.colorKey = const Value.absent(),
+    this.goalId = const Value.absent(),
+    this.planRevisionId = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   TasksCompanion.insert({
@@ -1018,6 +1763,8 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     this.syncDirty = const Value.absent(),
     this.lastModifiedBy = const Value.absent(),
     this.colorKey = const Value.absent(),
+    this.goalId = const Value.absent(),
+    this.planRevisionId = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        title = Value(title),
@@ -1049,6 +1796,8 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     Expression<int>? syncDirty,
     Expression<String>? lastModifiedBy,
     Expression<String>? colorKey,
+    Expression<String>? goalId,
+    Expression<String>? planRevisionId,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1075,6 +1824,8 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
       if (syncDirty != null) 'sync_dirty': syncDirty,
       if (lastModifiedBy != null) 'last_modified_by': lastModifiedBy,
       if (colorKey != null) 'color_key': colorKey,
+      if (goalId != null) 'goal_id': goalId,
+      if (planRevisionId != null) 'plan_revision_id': planRevisionId,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1102,6 +1853,8 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     Value<int>? syncDirty,
     Value<String?>? lastModifiedBy,
     Value<String?>? colorKey,
+    Value<String?>? goalId,
+    Value<String?>? planRevisionId,
     Value<int>? rowid,
   }) {
     return TasksCompanion(
@@ -1127,6 +1880,8 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
       syncDirty: syncDirty ?? this.syncDirty,
       lastModifiedBy: lastModifiedBy ?? this.lastModifiedBy,
       colorKey: colorKey ?? this.colorKey,
+      goalId: goalId ?? this.goalId,
+      planRevisionId: planRevisionId ?? this.planRevisionId,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1200,6 +1955,12 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     if (colorKey.present) {
       map['color_key'] = Variable<String>(colorKey.value);
     }
+    if (goalId.present) {
+      map['goal_id'] = Variable<String>(goalId.value);
+    }
+    if (planRevisionId.present) {
+      map['plan_revision_id'] = Variable<String>(planRevisionId.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1231,6 +1992,837 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
           ..write('syncDirty: $syncDirty, ')
           ..write('lastModifiedBy: $lastModifiedBy, ')
           ..write('colorKey: $colorKey, ')
+          ..write('goalId: $goalId, ')
+          ..write('planRevisionId: $planRevisionId, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $PlanEventsTable extends PlanEvents
+    with TableInfo<$PlanEventsTable, PlanEventRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PlanEventsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _taskIdMeta = const VerificationMeta('taskId');
+  @override
+  late final GeneratedColumn<String> taskId = GeneratedColumn<String>(
+    'task_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES tasks (id)',
+    ),
+  );
+  static const VerificationMeta _previousIdMeta = const VerificationMeta(
+    'previousId',
+  );
+  @override
+  late final GeneratedColumn<String> previousId = GeneratedColumn<String>(
+    'previous_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES plan_events (id)',
+    ),
+  );
+  static const VerificationMeta _actionMeta = const VerificationMeta('action');
+  @override
+  late final GeneratedColumn<String> action = GeneratedColumn<String>(
+    'action',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _occurredAtMeta = const VerificationMeta(
+    'occurredAt',
+  );
+  @override
+  late final GeneratedColumn<int> occurredAt = GeneratedColumn<int>(
+    'occurred_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _localDayMeta = const VerificationMeta(
+    'localDay',
+  );
+  @override
+  late final GeneratedColumn<String> localDay = GeneratedColumn<String>(
+    'local_day',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  @override
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+    'title',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _parentPathMeta = const VerificationMeta(
+    'parentPath',
+  );
+  @override
+  late final GeneratedColumn<String> parentPath = GeneratedColumn<String>(
+    'parent_path',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _fromPeriodMeta = const VerificationMeta(
+    'fromPeriod',
+  );
+  @override
+  late final GeneratedColumn<String> fromPeriod = GeneratedColumn<String>(
+    'from_period',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _toPeriodMeta = const VerificationMeta(
+    'toPeriod',
+  );
+  @override
+  late final GeneratedColumn<String> toPeriod = GeneratedColumn<String>(
+    'to_period',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _beforeScheduleMeta = const VerificationMeta(
+    'beforeSchedule',
+  );
+  @override
+  late final GeneratedColumn<String> beforeSchedule = GeneratedColumn<String>(
+    'before_schedule',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _afterScheduleMeta = const VerificationMeta(
+    'afterSchedule',
+  );
+  @override
+  late final GeneratedColumn<String> afterSchedule = GeneratedColumn<String>(
+    'after_schedule',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _beforeStatusMeta = const VerificationMeta(
+    'beforeStatus',
+  );
+  @override
+  late final GeneratedColumn<int> beforeStatus = GeneratedColumn<int>(
+    'before_status',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _afterStatusMeta = const VerificationMeta(
+    'afterStatus',
+  );
+  @override
+  late final GeneratedColumn<int> afterStatus = GeneratedColumn<int>(
+    'after_status',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    taskId,
+    previousId,
+    action,
+    occurredAt,
+    localDay,
+    title,
+    parentPath,
+    fromPeriod,
+    toPeriod,
+    beforeSchedule,
+    afterSchedule,
+    beforeStatus,
+    afterStatus,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'plan_events';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PlanEventRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('task_id')) {
+      context.handle(
+        _taskIdMeta,
+        taskId.isAcceptableOrUnknown(data['task_id']!, _taskIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_taskIdMeta);
+    }
+    if (data.containsKey('previous_id')) {
+      context.handle(
+        _previousIdMeta,
+        previousId.isAcceptableOrUnknown(data['previous_id']!, _previousIdMeta),
+      );
+    }
+    if (data.containsKey('action')) {
+      context.handle(
+        _actionMeta,
+        action.isAcceptableOrUnknown(data['action']!, _actionMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_actionMeta);
+    }
+    if (data.containsKey('occurred_at')) {
+      context.handle(
+        _occurredAtMeta,
+        occurredAt.isAcceptableOrUnknown(data['occurred_at']!, _occurredAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_occurredAtMeta);
+    }
+    if (data.containsKey('local_day')) {
+      context.handle(
+        _localDayMeta,
+        localDay.isAcceptableOrUnknown(data['local_day']!, _localDayMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_localDayMeta);
+    }
+    if (data.containsKey('title')) {
+      context.handle(
+        _titleMeta,
+        title.isAcceptableOrUnknown(data['title']!, _titleMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_titleMeta);
+    }
+    if (data.containsKey('parent_path')) {
+      context.handle(
+        _parentPathMeta,
+        parentPath.isAcceptableOrUnknown(data['parent_path']!, _parentPathMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_parentPathMeta);
+    }
+    if (data.containsKey('from_period')) {
+      context.handle(
+        _fromPeriodMeta,
+        fromPeriod.isAcceptableOrUnknown(data['from_period']!, _fromPeriodMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_fromPeriodMeta);
+    }
+    if (data.containsKey('to_period')) {
+      context.handle(
+        _toPeriodMeta,
+        toPeriod.isAcceptableOrUnknown(data['to_period']!, _toPeriodMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_toPeriodMeta);
+    }
+    if (data.containsKey('before_schedule')) {
+      context.handle(
+        _beforeScheduleMeta,
+        beforeSchedule.isAcceptableOrUnknown(
+          data['before_schedule']!,
+          _beforeScheduleMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_beforeScheduleMeta);
+    }
+    if (data.containsKey('after_schedule')) {
+      context.handle(
+        _afterScheduleMeta,
+        afterSchedule.isAcceptableOrUnknown(
+          data['after_schedule']!,
+          _afterScheduleMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_afterScheduleMeta);
+    }
+    if (data.containsKey('before_status')) {
+      context.handle(
+        _beforeStatusMeta,
+        beforeStatus.isAcceptableOrUnknown(
+          data['before_status']!,
+          _beforeStatusMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_beforeStatusMeta);
+    }
+    if (data.containsKey('after_status')) {
+      context.handle(
+        _afterStatusMeta,
+        afterStatus.isAcceptableOrUnknown(
+          data['after_status']!,
+          _afterStatusMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_afterStatusMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  PlanEventRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PlanEventRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      taskId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}task_id'],
+      )!,
+      previousId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}previous_id'],
+      ),
+      action: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}action'],
+      )!,
+      occurredAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}occurred_at'],
+      )!,
+      localDay: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}local_day'],
+      )!,
+      title: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}title'],
+      )!,
+      parentPath: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}parent_path'],
+      )!,
+      fromPeriod: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}from_period'],
+      )!,
+      toPeriod: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}to_period'],
+      )!,
+      beforeSchedule: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}before_schedule'],
+      )!,
+      afterSchedule: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}after_schedule'],
+      )!,
+      beforeStatus: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}before_status'],
+      )!,
+      afterStatus: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}after_status'],
+      )!,
+    );
+  }
+
+  @override
+  $PlanEventsTable createAlias(String alias) {
+    return $PlanEventsTable(attachedDatabase, alias);
+  }
+}
+
+class PlanEventRow extends DataClass implements Insertable<PlanEventRow> {
+  final String id;
+  final String taskId;
+  final String? previousId;
+  final String action;
+  final int occurredAt;
+  final String localDay;
+  final String title;
+  final String parentPath;
+  final String fromPeriod;
+  final String toPeriod;
+  final String beforeSchedule;
+  final String afterSchedule;
+  final int beforeStatus;
+  final int afterStatus;
+  const PlanEventRow({
+    required this.id,
+    required this.taskId,
+    this.previousId,
+    required this.action,
+    required this.occurredAt,
+    required this.localDay,
+    required this.title,
+    required this.parentPath,
+    required this.fromPeriod,
+    required this.toPeriod,
+    required this.beforeSchedule,
+    required this.afterSchedule,
+    required this.beforeStatus,
+    required this.afterStatus,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['task_id'] = Variable<String>(taskId);
+    if (!nullToAbsent || previousId != null) {
+      map['previous_id'] = Variable<String>(previousId);
+    }
+    map['action'] = Variable<String>(action);
+    map['occurred_at'] = Variable<int>(occurredAt);
+    map['local_day'] = Variable<String>(localDay);
+    map['title'] = Variable<String>(title);
+    map['parent_path'] = Variable<String>(parentPath);
+    map['from_period'] = Variable<String>(fromPeriod);
+    map['to_period'] = Variable<String>(toPeriod);
+    map['before_schedule'] = Variable<String>(beforeSchedule);
+    map['after_schedule'] = Variable<String>(afterSchedule);
+    map['before_status'] = Variable<int>(beforeStatus);
+    map['after_status'] = Variable<int>(afterStatus);
+    return map;
+  }
+
+  PlanEventsCompanion toCompanion(bool nullToAbsent) {
+    return PlanEventsCompanion(
+      id: Value(id),
+      taskId: Value(taskId),
+      previousId: previousId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(previousId),
+      action: Value(action),
+      occurredAt: Value(occurredAt),
+      localDay: Value(localDay),
+      title: Value(title),
+      parentPath: Value(parentPath),
+      fromPeriod: Value(fromPeriod),
+      toPeriod: Value(toPeriod),
+      beforeSchedule: Value(beforeSchedule),
+      afterSchedule: Value(afterSchedule),
+      beforeStatus: Value(beforeStatus),
+      afterStatus: Value(afterStatus),
+    );
+  }
+
+  factory PlanEventRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PlanEventRow(
+      id: serializer.fromJson<String>(json['id']),
+      taskId: serializer.fromJson<String>(json['taskId']),
+      previousId: serializer.fromJson<String?>(json['previousId']),
+      action: serializer.fromJson<String>(json['action']),
+      occurredAt: serializer.fromJson<int>(json['occurredAt']),
+      localDay: serializer.fromJson<String>(json['localDay']),
+      title: serializer.fromJson<String>(json['title']),
+      parentPath: serializer.fromJson<String>(json['parentPath']),
+      fromPeriod: serializer.fromJson<String>(json['fromPeriod']),
+      toPeriod: serializer.fromJson<String>(json['toPeriod']),
+      beforeSchedule: serializer.fromJson<String>(json['beforeSchedule']),
+      afterSchedule: serializer.fromJson<String>(json['afterSchedule']),
+      beforeStatus: serializer.fromJson<int>(json['beforeStatus']),
+      afterStatus: serializer.fromJson<int>(json['afterStatus']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'taskId': serializer.toJson<String>(taskId),
+      'previousId': serializer.toJson<String?>(previousId),
+      'action': serializer.toJson<String>(action),
+      'occurredAt': serializer.toJson<int>(occurredAt),
+      'localDay': serializer.toJson<String>(localDay),
+      'title': serializer.toJson<String>(title),
+      'parentPath': serializer.toJson<String>(parentPath),
+      'fromPeriod': serializer.toJson<String>(fromPeriod),
+      'toPeriod': serializer.toJson<String>(toPeriod),
+      'beforeSchedule': serializer.toJson<String>(beforeSchedule),
+      'afterSchedule': serializer.toJson<String>(afterSchedule),
+      'beforeStatus': serializer.toJson<int>(beforeStatus),
+      'afterStatus': serializer.toJson<int>(afterStatus),
+    };
+  }
+
+  PlanEventRow copyWith({
+    String? id,
+    String? taskId,
+    Value<String?> previousId = const Value.absent(),
+    String? action,
+    int? occurredAt,
+    String? localDay,
+    String? title,
+    String? parentPath,
+    String? fromPeriod,
+    String? toPeriod,
+    String? beforeSchedule,
+    String? afterSchedule,
+    int? beforeStatus,
+    int? afterStatus,
+  }) => PlanEventRow(
+    id: id ?? this.id,
+    taskId: taskId ?? this.taskId,
+    previousId: previousId.present ? previousId.value : this.previousId,
+    action: action ?? this.action,
+    occurredAt: occurredAt ?? this.occurredAt,
+    localDay: localDay ?? this.localDay,
+    title: title ?? this.title,
+    parentPath: parentPath ?? this.parentPath,
+    fromPeriod: fromPeriod ?? this.fromPeriod,
+    toPeriod: toPeriod ?? this.toPeriod,
+    beforeSchedule: beforeSchedule ?? this.beforeSchedule,
+    afterSchedule: afterSchedule ?? this.afterSchedule,
+    beforeStatus: beforeStatus ?? this.beforeStatus,
+    afterStatus: afterStatus ?? this.afterStatus,
+  );
+  PlanEventRow copyWithCompanion(PlanEventsCompanion data) {
+    return PlanEventRow(
+      id: data.id.present ? data.id.value : this.id,
+      taskId: data.taskId.present ? data.taskId.value : this.taskId,
+      previousId: data.previousId.present
+          ? data.previousId.value
+          : this.previousId,
+      action: data.action.present ? data.action.value : this.action,
+      occurredAt: data.occurredAt.present
+          ? data.occurredAt.value
+          : this.occurredAt,
+      localDay: data.localDay.present ? data.localDay.value : this.localDay,
+      title: data.title.present ? data.title.value : this.title,
+      parentPath: data.parentPath.present
+          ? data.parentPath.value
+          : this.parentPath,
+      fromPeriod: data.fromPeriod.present
+          ? data.fromPeriod.value
+          : this.fromPeriod,
+      toPeriod: data.toPeriod.present ? data.toPeriod.value : this.toPeriod,
+      beforeSchedule: data.beforeSchedule.present
+          ? data.beforeSchedule.value
+          : this.beforeSchedule,
+      afterSchedule: data.afterSchedule.present
+          ? data.afterSchedule.value
+          : this.afterSchedule,
+      beforeStatus: data.beforeStatus.present
+          ? data.beforeStatus.value
+          : this.beforeStatus,
+      afterStatus: data.afterStatus.present
+          ? data.afterStatus.value
+          : this.afterStatus,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PlanEventRow(')
+          ..write('id: $id, ')
+          ..write('taskId: $taskId, ')
+          ..write('previousId: $previousId, ')
+          ..write('action: $action, ')
+          ..write('occurredAt: $occurredAt, ')
+          ..write('localDay: $localDay, ')
+          ..write('title: $title, ')
+          ..write('parentPath: $parentPath, ')
+          ..write('fromPeriod: $fromPeriod, ')
+          ..write('toPeriod: $toPeriod, ')
+          ..write('beforeSchedule: $beforeSchedule, ')
+          ..write('afterSchedule: $afterSchedule, ')
+          ..write('beforeStatus: $beforeStatus, ')
+          ..write('afterStatus: $afterStatus')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    taskId,
+    previousId,
+    action,
+    occurredAt,
+    localDay,
+    title,
+    parentPath,
+    fromPeriod,
+    toPeriod,
+    beforeSchedule,
+    afterSchedule,
+    beforeStatus,
+    afterStatus,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PlanEventRow &&
+          other.id == this.id &&
+          other.taskId == this.taskId &&
+          other.previousId == this.previousId &&
+          other.action == this.action &&
+          other.occurredAt == this.occurredAt &&
+          other.localDay == this.localDay &&
+          other.title == this.title &&
+          other.parentPath == this.parentPath &&
+          other.fromPeriod == this.fromPeriod &&
+          other.toPeriod == this.toPeriod &&
+          other.beforeSchedule == this.beforeSchedule &&
+          other.afterSchedule == this.afterSchedule &&
+          other.beforeStatus == this.beforeStatus &&
+          other.afterStatus == this.afterStatus);
+}
+
+class PlanEventsCompanion extends UpdateCompanion<PlanEventRow> {
+  final Value<String> id;
+  final Value<String> taskId;
+  final Value<String?> previousId;
+  final Value<String> action;
+  final Value<int> occurredAt;
+  final Value<String> localDay;
+  final Value<String> title;
+  final Value<String> parentPath;
+  final Value<String> fromPeriod;
+  final Value<String> toPeriod;
+  final Value<String> beforeSchedule;
+  final Value<String> afterSchedule;
+  final Value<int> beforeStatus;
+  final Value<int> afterStatus;
+  final Value<int> rowid;
+  const PlanEventsCompanion({
+    this.id = const Value.absent(),
+    this.taskId = const Value.absent(),
+    this.previousId = const Value.absent(),
+    this.action = const Value.absent(),
+    this.occurredAt = const Value.absent(),
+    this.localDay = const Value.absent(),
+    this.title = const Value.absent(),
+    this.parentPath = const Value.absent(),
+    this.fromPeriod = const Value.absent(),
+    this.toPeriod = const Value.absent(),
+    this.beforeSchedule = const Value.absent(),
+    this.afterSchedule = const Value.absent(),
+    this.beforeStatus = const Value.absent(),
+    this.afterStatus = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PlanEventsCompanion.insert({
+    required String id,
+    required String taskId,
+    this.previousId = const Value.absent(),
+    required String action,
+    required int occurredAt,
+    required String localDay,
+    required String title,
+    required String parentPath,
+    required String fromPeriod,
+    required String toPeriod,
+    required String beforeSchedule,
+    required String afterSchedule,
+    required int beforeStatus,
+    required int afterStatus,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       taskId = Value(taskId),
+       action = Value(action),
+       occurredAt = Value(occurredAt),
+       localDay = Value(localDay),
+       title = Value(title),
+       parentPath = Value(parentPath),
+       fromPeriod = Value(fromPeriod),
+       toPeriod = Value(toPeriod),
+       beforeSchedule = Value(beforeSchedule),
+       afterSchedule = Value(afterSchedule),
+       beforeStatus = Value(beforeStatus),
+       afterStatus = Value(afterStatus);
+  static Insertable<PlanEventRow> custom({
+    Expression<String>? id,
+    Expression<String>? taskId,
+    Expression<String>? previousId,
+    Expression<String>? action,
+    Expression<int>? occurredAt,
+    Expression<String>? localDay,
+    Expression<String>? title,
+    Expression<String>? parentPath,
+    Expression<String>? fromPeriod,
+    Expression<String>? toPeriod,
+    Expression<String>? beforeSchedule,
+    Expression<String>? afterSchedule,
+    Expression<int>? beforeStatus,
+    Expression<int>? afterStatus,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (taskId != null) 'task_id': taskId,
+      if (previousId != null) 'previous_id': previousId,
+      if (action != null) 'action': action,
+      if (occurredAt != null) 'occurred_at': occurredAt,
+      if (localDay != null) 'local_day': localDay,
+      if (title != null) 'title': title,
+      if (parentPath != null) 'parent_path': parentPath,
+      if (fromPeriod != null) 'from_period': fromPeriod,
+      if (toPeriod != null) 'to_period': toPeriod,
+      if (beforeSchedule != null) 'before_schedule': beforeSchedule,
+      if (afterSchedule != null) 'after_schedule': afterSchedule,
+      if (beforeStatus != null) 'before_status': beforeStatus,
+      if (afterStatus != null) 'after_status': afterStatus,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PlanEventsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? taskId,
+    Value<String?>? previousId,
+    Value<String>? action,
+    Value<int>? occurredAt,
+    Value<String>? localDay,
+    Value<String>? title,
+    Value<String>? parentPath,
+    Value<String>? fromPeriod,
+    Value<String>? toPeriod,
+    Value<String>? beforeSchedule,
+    Value<String>? afterSchedule,
+    Value<int>? beforeStatus,
+    Value<int>? afterStatus,
+    Value<int>? rowid,
+  }) {
+    return PlanEventsCompanion(
+      id: id ?? this.id,
+      taskId: taskId ?? this.taskId,
+      previousId: previousId ?? this.previousId,
+      action: action ?? this.action,
+      occurredAt: occurredAt ?? this.occurredAt,
+      localDay: localDay ?? this.localDay,
+      title: title ?? this.title,
+      parentPath: parentPath ?? this.parentPath,
+      fromPeriod: fromPeriod ?? this.fromPeriod,
+      toPeriod: toPeriod ?? this.toPeriod,
+      beforeSchedule: beforeSchedule ?? this.beforeSchedule,
+      afterSchedule: afterSchedule ?? this.afterSchedule,
+      beforeStatus: beforeStatus ?? this.beforeStatus,
+      afterStatus: afterStatus ?? this.afterStatus,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (taskId.present) {
+      map['task_id'] = Variable<String>(taskId.value);
+    }
+    if (previousId.present) {
+      map['previous_id'] = Variable<String>(previousId.value);
+    }
+    if (action.present) {
+      map['action'] = Variable<String>(action.value);
+    }
+    if (occurredAt.present) {
+      map['occurred_at'] = Variable<int>(occurredAt.value);
+    }
+    if (localDay.present) {
+      map['local_day'] = Variable<String>(localDay.value);
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (parentPath.present) {
+      map['parent_path'] = Variable<String>(parentPath.value);
+    }
+    if (fromPeriod.present) {
+      map['from_period'] = Variable<String>(fromPeriod.value);
+    }
+    if (toPeriod.present) {
+      map['to_period'] = Variable<String>(toPeriod.value);
+    }
+    if (beforeSchedule.present) {
+      map['before_schedule'] = Variable<String>(beforeSchedule.value);
+    }
+    if (afterSchedule.present) {
+      map['after_schedule'] = Variable<String>(afterSchedule.value);
+    }
+    if (beforeStatus.present) {
+      map['before_status'] = Variable<int>(beforeStatus.value);
+    }
+    if (afterStatus.present) {
+      map['after_status'] = Variable<int>(afterStatus.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PlanEventsCompanion(')
+          ..write('id: $id, ')
+          ..write('taskId: $taskId, ')
+          ..write('previousId: $previousId, ')
+          ..write('action: $action, ')
+          ..write('occurredAt: $occurredAt, ')
+          ..write('localDay: $localDay, ')
+          ..write('title: $title, ')
+          ..write('parentPath: $parentPath, ')
+          ..write('fromPeriod: $fromPeriod, ')
+          ..write('toPeriod: $toPeriod, ')
+          ..write('beforeSchedule: $beforeSchedule, ')
+          ..write('afterSchedule: $afterSchedule, ')
+          ..write('beforeStatus: $beforeStatus, ')
+          ..write('afterStatus: $afterStatus, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -2866,7 +4458,9 @@ class SyncShadowsCompanion extends UpdateCompanion<SyncShadowRow> {
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
+  late final $LongTermGoalsTable longTermGoals = $LongTermGoalsTable(this);
   late final $TasksTable tasks = $TasksTable(this);
+  late final $PlanEventsTable planEvents = $PlanEventsTable(this);
   late final $AppSettingsEntriesTable appSettingsEntries =
       $AppSettingsEntriesTable(this);
   late final $SyncMetaTable syncMeta = $SyncMetaTable(this);
@@ -2881,9 +4475,21 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'idx_tasks_parent_id',
     'CREATE INDEX idx_tasks_parent_id ON tasks (parent_id)',
   );
+  late final Index idxTasksGoalId = Index(
+    'idx_tasks_goal_id',
+    'CREATE INDEX idx_tasks_goal_id ON tasks (goal_id)',
+  );
   late final Index idxTasksReminderScan = Index(
     'idx_tasks_reminder_scan',
     'CREATE INDEX idx_tasks_reminder_scan ON tasks (deleted_at, granularity, status, notified_at, period_key)',
+  );
+  late final Index idxPlanEventsTask = Index(
+    'idx_plan_events_task',
+    'CREATE INDEX idx_plan_events_task ON plan_events (task_id, occurred_at, id)',
+  );
+  late final Index idxPlanEventsPeriod = Index(
+    'idx_plan_events_period',
+    'CREATE INDEX idx_plan_events_period ON plan_events (from_period, task_id)',
   );
   late final Index idxSyncOutboxEntity = Index(
     'idx_sync_outbox_entity',
@@ -2894,7 +4500,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
   @override
   List<DatabaseSchemaEntity> get allSchemaEntities => [
+    longTermGoals,
     tasks,
+    planEvents,
     appSettingsEntries,
     syncMeta,
     syncOutbox,
@@ -2902,11 +4510,440 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     syncShadows,
     idxTasksGranularityPeriod,
     idxTasksParentId,
+    idxTasksGoalId,
     idxTasksReminderScan,
+    idxPlanEventsTask,
+    idxPlanEventsPeriod,
     idxSyncOutboxEntity,
   ];
 }
 
+typedef $$LongTermGoalsTableCreateCompanionBuilder =
+    LongTermGoalsCompanion Function({
+      required String id,
+      required String title,
+      Value<String?> note,
+      Value<String?> colorKey,
+      Value<double> sortOrder,
+      Value<int> status,
+      required int createdAt,
+      required int updatedAt,
+      Value<int?> completedAt,
+      Value<int?> archivedAt,
+      Value<int?> deletedAt,
+      Value<int> rowid,
+    });
+typedef $$LongTermGoalsTableUpdateCompanionBuilder =
+    LongTermGoalsCompanion Function({
+      Value<String> id,
+      Value<String> title,
+      Value<String?> note,
+      Value<String?> colorKey,
+      Value<double> sortOrder,
+      Value<int> status,
+      Value<int> createdAt,
+      Value<int> updatedAt,
+      Value<int?> completedAt,
+      Value<int?> archivedAt,
+      Value<int?> deletedAt,
+      Value<int> rowid,
+    });
+
+final class $$LongTermGoalsTableReferences
+    extends
+        BaseReferences<_$AppDatabase, $LongTermGoalsTable, LongTermGoalRow> {
+  $$LongTermGoalsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static MultiTypedResultKey<$TasksTable, List<TaskRow>> _tasksRefsTable(
+    _$AppDatabase db,
+  ) => MultiTypedResultKey.fromTable(
+    db.tasks,
+    aliasName: 'long_term_goals__id__tasks__goal_id',
+  );
+
+  $$TasksTableProcessedTableManager get tasksRefs {
+    final manager = $$TasksTableTableManager(
+      $_db,
+      $_db.tasks,
+    ).filter((f) => f.goalId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_tasksRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$LongTermGoalsTableFilterComposer
+    extends Composer<_$AppDatabase, $LongTermGoalsTable> {
+  $$LongTermGoalsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get note => $composableBuilder(
+    column: $table.note,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get colorKey => $composableBuilder(
+    column: $table.colorKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get completedAt => $composableBuilder(
+    column: $table.completedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get archivedAt => $composableBuilder(
+    column: $table.archivedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  Expression<bool> tasksRefs(
+    Expression<bool> Function($$TasksTableFilterComposer f) f,
+  ) {
+    final $$TasksTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.tasks,
+      getReferencedColumn: (t) => t.goalId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TasksTableFilterComposer(
+            $db: $db,
+            $table: $db.tasks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$LongTermGoalsTableOrderingComposer
+    extends Composer<_$AppDatabase, $LongTermGoalsTable> {
+  $$LongTermGoalsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get note => $composableBuilder(
+    column: $table.note,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get colorKey => $composableBuilder(
+    column: $table.colorKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get completedAt => $composableBuilder(
+    column: $table.completedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get archivedAt => $composableBuilder(
+    column: $table.archivedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$LongTermGoalsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $LongTermGoalsTable> {
+  $$LongTermGoalsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => column);
+
+  GeneratedColumn<String> get note =>
+      $composableBuilder(column: $table.note, builder: (column) => column);
+
+  GeneratedColumn<String> get colorKey =>
+      $composableBuilder(column: $table.colorKey, builder: (column) => column);
+
+  GeneratedColumn<double> get sortOrder =>
+      $composableBuilder(column: $table.sortOrder, builder: (column) => column);
+
+  GeneratedColumn<int> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<int> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<int> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<int> get completedAt => $composableBuilder(
+    column: $table.completedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get archivedAt => $composableBuilder(
+    column: $table.archivedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get deletedAt =>
+      $composableBuilder(column: $table.deletedAt, builder: (column) => column);
+
+  Expression<T> tasksRefs<T extends Object>(
+    Expression<T> Function($$TasksTableAnnotationComposer a) f,
+  ) {
+    final $$TasksTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.tasks,
+      getReferencedColumn: (t) => t.goalId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TasksTableAnnotationComposer(
+            $db: $db,
+            $table: $db.tasks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$LongTermGoalsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $LongTermGoalsTable,
+          LongTermGoalRow,
+          $$LongTermGoalsTableFilterComposer,
+          $$LongTermGoalsTableOrderingComposer,
+          $$LongTermGoalsTableAnnotationComposer,
+          $$LongTermGoalsTableCreateCompanionBuilder,
+          $$LongTermGoalsTableUpdateCompanionBuilder,
+          (LongTermGoalRow, $$LongTermGoalsTableReferences),
+          LongTermGoalRow,
+          PrefetchHooks Function({bool tasksRefs})
+        > {
+  $$LongTermGoalsTableTableManager(_$AppDatabase db, $LongTermGoalsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$LongTermGoalsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$LongTermGoalsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$LongTermGoalsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> title = const Value.absent(),
+                Value<String?> note = const Value.absent(),
+                Value<String?> colorKey = const Value.absent(),
+                Value<double> sortOrder = const Value.absent(),
+                Value<int> status = const Value.absent(),
+                Value<int> createdAt = const Value.absent(),
+                Value<int> updatedAt = const Value.absent(),
+                Value<int?> completedAt = const Value.absent(),
+                Value<int?> archivedAt = const Value.absent(),
+                Value<int?> deletedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => LongTermGoalsCompanion(
+                id: id,
+                title: title,
+                note: note,
+                colorKey: colorKey,
+                sortOrder: sortOrder,
+                status: status,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                completedAt: completedAt,
+                archivedAt: archivedAt,
+                deletedAt: deletedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String title,
+                Value<String?> note = const Value.absent(),
+                Value<String?> colorKey = const Value.absent(),
+                Value<double> sortOrder = const Value.absent(),
+                Value<int> status = const Value.absent(),
+                required int createdAt,
+                required int updatedAt,
+                Value<int?> completedAt = const Value.absent(),
+                Value<int?> archivedAt = const Value.absent(),
+                Value<int?> deletedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => LongTermGoalsCompanion.insert(
+                id: id,
+                title: title,
+                note: note,
+                colorKey: colorKey,
+                sortOrder: sortOrder,
+                status: status,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                completedAt: completedAt,
+                archivedAt: archivedAt,
+                deletedAt: deletedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$LongTermGoalsTable, LongTermGoalRow>(table),
+                  $$LongTermGoalsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({tasksRefs = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [if (tasksRefs) db.tasks],
+              addJoins: null,
+              getPrefetchedDataCallback: (items) async {
+                return [
+                  if (tasksRefs)
+                    await $_getPrefetchedDataByColumns<
+                      LongTermGoalRow,
+                      $LongTermGoalsTable,
+                      TaskRow,
+                      $TasksTable
+                    >(
+                      currentTable: table,
+                      referencedTable: $$LongTermGoalsTableReferences
+                          ._tasksRefsTable(db),
+                      managerFromTypedResult: (p0) =>
+                          $$LongTermGoalsTableReferences(
+                            db,
+                            table,
+                            p0,
+                          ).tasksRefs,
+                      currentColumn: 'id',
+                      referencedColumn: 'goal_id',
+                      typedResults: items,
+                    ),
+                ];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$LongTermGoalsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $LongTermGoalsTable,
+      LongTermGoalRow,
+      $$LongTermGoalsTableFilterComposer,
+      $$LongTermGoalsTableOrderingComposer,
+      $$LongTermGoalsTableAnnotationComposer,
+      $$LongTermGoalsTableCreateCompanionBuilder,
+      $$LongTermGoalsTableUpdateCompanionBuilder,
+      (LongTermGoalRow, $$LongTermGoalsTableReferences),
+      LongTermGoalRow,
+      PrefetchHooks Function({bool tasksRefs})
+    >;
 typedef $$TasksTableCreateCompanionBuilder = TasksCompanion Function({
   required String id,
   required String title,
@@ -2930,6 +4967,8 @@ typedef $$TasksTableCreateCompanionBuilder = TasksCompanion Function({
   Value<int> syncDirty,
   Value<String?> lastModifiedBy,
   Value<String?> colorKey,
+  Value<String?> goalId,
+  Value<String?> planRevisionId,
   Value<int> rowid,
 });
 typedef $$TasksTableUpdateCompanionBuilder = TasksCompanion Function({
@@ -2955,6 +4994,8 @@ typedef $$TasksTableUpdateCompanionBuilder = TasksCompanion Function({
   Value<int> syncDirty,
   Value<String?> lastModifiedBy,
   Value<String?> colorKey,
+  Value<String?> goalId,
+  Value<String?> planRevisionId,
   Value<int> rowid,
 });
 
@@ -2976,6 +5017,41 @@ final class $$TasksTableReferences
     if (item == null) return manager;
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $LongTermGoalsTable _goalIdTable(_$AppDatabase db) =>
+      db.longTermGoals.createAlias('tasks__goal_id__long_term_goals__id');
+
+  $$LongTermGoalsTableProcessedTableManager? get goalId {
+    final $_column = $_itemColumn<String>('goal_id');
+    if ($_column == null) return null;
+    final manager = $$LongTermGoalsTableTableManager(
+      $_db,
+      $_db.longTermGoals,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_goalIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static MultiTypedResultKey<$PlanEventsTable, List<PlanEventRow>>
+  _planEventsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.planEvents,
+    aliasName: 'tasks__id__plan_events__task_id',
+  );
+
+  $$PlanEventsTableProcessedTableManager get planEventsRefs {
+    final manager = $$PlanEventsTableTableManager(
+      $_db,
+      $_db.planEvents,
+    ).filter((f) => f.taskId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_planEventsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
     );
   }
 }
@@ -3093,6 +5169,11 @@ class $$TasksTableFilterComposer extends Composer<_$AppDatabase, $TasksTable> {
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get planRevisionId => $composableBuilder(
+    column: $table.planRevisionId,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$TasksTableFilterComposer get parentId {
     final $$TasksTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -3114,6 +5195,54 @@ class $$TasksTableFilterComposer extends Composer<_$AppDatabase, $TasksTable> {
           ),
     );
     return composer;
+  }
+
+  $$LongTermGoalsTableFilterComposer get goalId {
+    final $$LongTermGoalsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.goalId,
+      referencedTable: $db.longTermGoals,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$LongTermGoalsTableFilterComposer(
+            $db: $db,
+            $table: $db.longTermGoals,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<bool> planEventsRefs(
+    Expression<bool> Function($$PlanEventsTableFilterComposer f) f,
+  ) {
+    final $$PlanEventsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.planEvents,
+      getReferencedColumn: (t) => t.taskId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PlanEventsTableFilterComposer(
+            $db: $db,
+            $table: $db.planEvents,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
   }
 }
 
@@ -3231,6 +5360,11 @@ class $$TasksTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get planRevisionId => $composableBuilder(
+    column: $table.planRevisionId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$TasksTableOrderingComposer get parentId {
     final $$TasksTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -3245,6 +5379,29 @@ class $$TasksTableOrderingComposer
           }) => $$TasksTableOrderingComposer(
             $db: $db,
             $table: $db.tasks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$LongTermGoalsTableOrderingComposer get goalId {
+    final $$LongTermGoalsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.goalId,
+      referencedTable: $db.longTermGoals,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$LongTermGoalsTableOrderingComposer(
+            $db: $db,
+            $table: $db.longTermGoals,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -3345,6 +5502,11 @@ class $$TasksTableAnnotationComposer
   GeneratedColumn<String> get colorKey =>
       $composableBuilder(column: $table.colorKey, builder: (column) => column);
 
+  GeneratedColumn<String> get planRevisionId => $composableBuilder(
+    column: $table.planRevisionId,
+    builder: (column) => column,
+  );
+
   $$TasksTableAnnotationComposer get parentId {
     final $$TasksTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -3367,6 +5529,54 @@ class $$TasksTableAnnotationComposer
     );
     return composer;
   }
+
+  $$LongTermGoalsTableAnnotationComposer get goalId {
+    final $$LongTermGoalsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.goalId,
+      referencedTable: $db.longTermGoals,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$LongTermGoalsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.longTermGoals,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<T> planEventsRefs<T extends Object>(
+    Expression<T> Function($$PlanEventsTableAnnotationComposer a) f,
+  ) {
+    final $$PlanEventsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.planEvents,
+      getReferencedColumn: (t) => t.taskId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PlanEventsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.planEvents,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$TasksTableTableManager
@@ -3382,7 +5592,11 @@ class $$TasksTableTableManager
           $$TasksTableUpdateCompanionBuilder,
           (TaskRow, $$TasksTableReferences),
           TaskRow,
-          PrefetchHooks Function({bool parentId})
+          PrefetchHooks Function({
+            bool parentId,
+            bool goalId,
+            bool planEventsRefs,
+          })
         > {
   $$TasksTableTableManager(_$AppDatabase db, $TasksTable table)
     : super(
@@ -3419,6 +5633,8 @@ class $$TasksTableTableManager
                 Value<int> syncDirty = const Value.absent(),
                 Value<String?> lastModifiedBy = const Value.absent(),
                 Value<String?> colorKey = const Value.absent(),
+                Value<String?> goalId = const Value.absent(),
+                Value<String?> planRevisionId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => TasksCompanion(
                 id: id,
@@ -3443,6 +5659,8 @@ class $$TasksTableTableManager
                 syncDirty: syncDirty,
                 lastModifiedBy: lastModifiedBy,
                 colorKey: colorKey,
+                goalId: goalId,
+                planRevisionId: planRevisionId,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -3469,6 +5687,8 @@ class $$TasksTableTableManager
                 Value<int> syncDirty = const Value.absent(),
                 Value<String?> lastModifiedBy = const Value.absent(),
                 Value<String?> colorKey = const Value.absent(),
+                Value<String?> goalId = const Value.absent(),
+                Value<String?> planRevisionId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => TasksCompanion.insert(
                 id: id,
@@ -3493,6 +5713,8 @@ class $$TasksTableTableManager
                 syncDirty: syncDirty,
                 lastModifiedBy: lastModifiedBy,
                 colorKey: colorKey,
+                goalId: goalId,
+                planRevisionId: planRevisionId,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -3503,7 +5725,611 @@ class $$TasksTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({parentId = false}) {
+          prefetchHooksCallback:
+              ({parentId = false, goalId = false, planEventsRefs = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [if (planEventsRefs) db.planEvents],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (parentId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.parentId,
+                            referencedTable: $$TasksTableReferences
+                                ._parentIdTable(db),
+                            referencedColumn: $$TasksTableReferences
+                                ._parentIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+                        if (goalId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.goalId,
+                            referencedTable: $$TasksTableReferences
+                                ._goalIdTable(db),
+                            referencedColumn: $$TasksTableReferences
+                                ._goalIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (planEventsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          TaskRow,
+                          $TasksTable,
+                          PlanEventRow,
+                          $PlanEventsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$TasksTableReferences
+                              ._planEventsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$TasksTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).planEventsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'task_id',
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$TasksTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $TasksTable,
+      TaskRow,
+      $$TasksTableFilterComposer,
+      $$TasksTableOrderingComposer,
+      $$TasksTableAnnotationComposer,
+      $$TasksTableCreateCompanionBuilder,
+      $$TasksTableUpdateCompanionBuilder,
+      (TaskRow, $$TasksTableReferences),
+      TaskRow,
+      PrefetchHooks Function({bool parentId, bool goalId, bool planEventsRefs})
+    >;
+typedef $$PlanEventsTableCreateCompanionBuilder = PlanEventsCompanion Function({
+  required String id,
+  required String taskId,
+  Value<String?> previousId,
+  required String action,
+  required int occurredAt,
+  required String localDay,
+  required String title,
+  required String parentPath,
+  required String fromPeriod,
+  required String toPeriod,
+  required String beforeSchedule,
+  required String afterSchedule,
+  required int beforeStatus,
+  required int afterStatus,
+  Value<int> rowid,
+});
+typedef $$PlanEventsTableUpdateCompanionBuilder = PlanEventsCompanion Function({
+  Value<String> id,
+  Value<String> taskId,
+  Value<String?> previousId,
+  Value<String> action,
+  Value<int> occurredAt,
+  Value<String> localDay,
+  Value<String> title,
+  Value<String> parentPath,
+  Value<String> fromPeriod,
+  Value<String> toPeriod,
+  Value<String> beforeSchedule,
+  Value<String> afterSchedule,
+  Value<int> beforeStatus,
+  Value<int> afterStatus,
+  Value<int> rowid,
+});
+
+final class $$PlanEventsTableReferences
+    extends BaseReferences<_$AppDatabase, $PlanEventsTable, PlanEventRow> {
+  $$PlanEventsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $TasksTable _taskIdTable(_$AppDatabase db) =>
+      db.tasks.createAlias('plan_events__task_id__tasks__id');
+
+  $$TasksTableProcessedTableManager get taskId {
+    final $_column = $_itemColumn<String>('task_id')!;
+
+    final manager = $$TasksTableTableManager(
+      $_db,
+      $_db.tasks,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_taskIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $PlanEventsTable _previousIdTable(_$AppDatabase db) =>
+      db.planEvents.createAlias('plan_events__previous_id__plan_events__id');
+
+  $$PlanEventsTableProcessedTableManager? get previousId {
+    final $_column = $_itemColumn<String>('previous_id');
+    if ($_column == null) return null;
+    final manager = $$PlanEventsTableTableManager(
+      $_db,
+      $_db.planEvents,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_previousIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$PlanEventsTableFilterComposer
+    extends Composer<_$AppDatabase, $PlanEventsTable> {
+  $$PlanEventsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get action => $composableBuilder(
+    column: $table.action,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get occurredAt => $composableBuilder(
+    column: $table.occurredAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get localDay => $composableBuilder(
+    column: $table.localDay,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get parentPath => $composableBuilder(
+    column: $table.parentPath,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fromPeriod => $composableBuilder(
+    column: $table.fromPeriod,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get toPeriod => $composableBuilder(
+    column: $table.toPeriod,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get beforeSchedule => $composableBuilder(
+    column: $table.beforeSchedule,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get afterSchedule => $composableBuilder(
+    column: $table.afterSchedule,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get beforeStatus => $composableBuilder(
+    column: $table.beforeStatus,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get afterStatus => $composableBuilder(
+    column: $table.afterStatus,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$TasksTableFilterComposer get taskId {
+    final $$TasksTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.taskId,
+      referencedTable: $db.tasks,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TasksTableFilterComposer(
+            $db: $db,
+            $table: $db.tasks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$PlanEventsTableFilterComposer get previousId {
+    final $$PlanEventsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.previousId,
+      referencedTable: $db.planEvents,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PlanEventsTableFilterComposer(
+            $db: $db,
+            $table: $db.planEvents,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PlanEventsTableOrderingComposer
+    extends Composer<_$AppDatabase, $PlanEventsTable> {
+  $$PlanEventsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get action => $composableBuilder(
+    column: $table.action,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get occurredAt => $composableBuilder(
+    column: $table.occurredAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get localDay => $composableBuilder(
+    column: $table.localDay,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get parentPath => $composableBuilder(
+    column: $table.parentPath,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get fromPeriod => $composableBuilder(
+    column: $table.fromPeriod,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get toPeriod => $composableBuilder(
+    column: $table.toPeriod,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get beforeSchedule => $composableBuilder(
+    column: $table.beforeSchedule,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get afterSchedule => $composableBuilder(
+    column: $table.afterSchedule,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get beforeStatus => $composableBuilder(
+    column: $table.beforeStatus,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get afterStatus => $composableBuilder(
+    column: $table.afterStatus,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$TasksTableOrderingComposer get taskId {
+    final $$TasksTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.taskId,
+      referencedTable: $db.tasks,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TasksTableOrderingComposer(
+            $db: $db,
+            $table: $db.tasks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$PlanEventsTableOrderingComposer get previousId {
+    final $$PlanEventsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.previousId,
+      referencedTable: $db.planEvents,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PlanEventsTableOrderingComposer(
+            $db: $db,
+            $table: $db.planEvents,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PlanEventsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PlanEventsTable> {
+  $$PlanEventsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get action =>
+      $composableBuilder(column: $table.action, builder: (column) => column);
+
+  GeneratedColumn<int> get occurredAt => $composableBuilder(
+    column: $table.occurredAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get localDay =>
+      $composableBuilder(column: $table.localDay, builder: (column) => column);
+
+  GeneratedColumn<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => column);
+
+  GeneratedColumn<String> get parentPath => $composableBuilder(
+    column: $table.parentPath,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get fromPeriod => $composableBuilder(
+    column: $table.fromPeriod,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get toPeriod =>
+      $composableBuilder(column: $table.toPeriod, builder: (column) => column);
+
+  GeneratedColumn<String> get beforeSchedule => $composableBuilder(
+    column: $table.beforeSchedule,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get afterSchedule => $composableBuilder(
+    column: $table.afterSchedule,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get beforeStatus => $composableBuilder(
+    column: $table.beforeStatus,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get afterStatus => $composableBuilder(
+    column: $table.afterStatus,
+    builder: (column) => column,
+  );
+
+  $$TasksTableAnnotationComposer get taskId {
+    final $$TasksTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.taskId,
+      referencedTable: $db.tasks,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TasksTableAnnotationComposer(
+            $db: $db,
+            $table: $db.tasks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$PlanEventsTableAnnotationComposer get previousId {
+    final $$PlanEventsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.previousId,
+      referencedTable: $db.planEvents,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PlanEventsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.planEvents,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PlanEventsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PlanEventsTable,
+          PlanEventRow,
+          $$PlanEventsTableFilterComposer,
+          $$PlanEventsTableOrderingComposer,
+          $$PlanEventsTableAnnotationComposer,
+          $$PlanEventsTableCreateCompanionBuilder,
+          $$PlanEventsTableUpdateCompanionBuilder,
+          (PlanEventRow, $$PlanEventsTableReferences),
+          PlanEventRow,
+          PrefetchHooks Function({bool taskId, bool previousId})
+        > {
+  $$PlanEventsTableTableManager(_$AppDatabase db, $PlanEventsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PlanEventsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PlanEventsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PlanEventsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> taskId = const Value.absent(),
+                Value<String?> previousId = const Value.absent(),
+                Value<String> action = const Value.absent(),
+                Value<int> occurredAt = const Value.absent(),
+                Value<String> localDay = const Value.absent(),
+                Value<String> title = const Value.absent(),
+                Value<String> parentPath = const Value.absent(),
+                Value<String> fromPeriod = const Value.absent(),
+                Value<String> toPeriod = const Value.absent(),
+                Value<String> beforeSchedule = const Value.absent(),
+                Value<String> afterSchedule = const Value.absent(),
+                Value<int> beforeStatus = const Value.absent(),
+                Value<int> afterStatus = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PlanEventsCompanion(
+                id: id,
+                taskId: taskId,
+                previousId: previousId,
+                action: action,
+                occurredAt: occurredAt,
+                localDay: localDay,
+                title: title,
+                parentPath: parentPath,
+                fromPeriod: fromPeriod,
+                toPeriod: toPeriod,
+                beforeSchedule: beforeSchedule,
+                afterSchedule: afterSchedule,
+                beforeStatus: beforeStatus,
+                afterStatus: afterStatus,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String taskId,
+                Value<String?> previousId = const Value.absent(),
+                required String action,
+                required int occurredAt,
+                required String localDay,
+                required String title,
+                required String parentPath,
+                required String fromPeriod,
+                required String toPeriod,
+                required String beforeSchedule,
+                required String afterSchedule,
+                required int beforeStatus,
+                required int afterStatus,
+                Value<int> rowid = const Value.absent(),
+              }) => PlanEventsCompanion.insert(
+                id: id,
+                taskId: taskId,
+                previousId: previousId,
+                action: action,
+                occurredAt: occurredAt,
+                localDay: localDay,
+                title: title,
+                parentPath: parentPath,
+                fromPeriod: fromPeriod,
+                toPeriod: toPeriod,
+                beforeSchedule: beforeSchedule,
+                afterSchedule: afterSchedule,
+                beforeStatus: beforeStatus,
+                afterStatus: afterStatus,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PlanEventsTable, PlanEventRow>(table),
+                  $$PlanEventsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({taskId = false, previousId = false}) {
             return PrefetchHooks(
               db: db,
               explicitlyWatchedTables: [],
@@ -3523,15 +6349,25 @@ class $$TasksTableTableManager
                       dynamic
                     >
                   >(state) {
-                    if (parentId) {
+                    if (taskId) {
                       state = state.withJoin(
                         currentTable: table,
-                        currentColumn: table.parentId,
-                        referencedTable: $$TasksTableReferences._parentIdTable(
-                          db,
-                        ),
-                        referencedColumn: $$TasksTableReferences
-                            ._parentIdTable(db)
+                        currentColumn: table.taskId,
+                        referencedTable: $$PlanEventsTableReferences
+                            ._taskIdTable(db),
+                        referencedColumn: $$PlanEventsTableReferences
+                            ._taskIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+                    if (previousId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.previousId,
+                        referencedTable: $$PlanEventsTableReferences
+                            ._previousIdTable(db),
+                        referencedColumn: $$PlanEventsTableReferences
+                            ._previousIdTable(db)
                             .id,
                       ) as T;
                     }
@@ -3547,19 +6383,19 @@ class $$TasksTableTableManager
       );
 }
 
-typedef $$TasksTableProcessedTableManager =
+typedef $$PlanEventsTableProcessedTableManager =
     ProcessedTableManager<
       _$AppDatabase,
-      $TasksTable,
-      TaskRow,
-      $$TasksTableFilterComposer,
-      $$TasksTableOrderingComposer,
-      $$TasksTableAnnotationComposer,
-      $$TasksTableCreateCompanionBuilder,
-      $$TasksTableUpdateCompanionBuilder,
-      (TaskRow, $$TasksTableReferences),
-      TaskRow,
-      PrefetchHooks Function({bool parentId})
+      $PlanEventsTable,
+      PlanEventRow,
+      $$PlanEventsTableFilterComposer,
+      $$PlanEventsTableOrderingComposer,
+      $$PlanEventsTableAnnotationComposer,
+      $$PlanEventsTableCreateCompanionBuilder,
+      $$PlanEventsTableUpdateCompanionBuilder,
+      (PlanEventRow, $$PlanEventsTableReferences),
+      PlanEventRow,
+      PrefetchHooks Function({bool taskId, bool previousId})
     >;
 typedef $$AppSettingsEntriesTableCreateCompanionBuilder =
     AppSettingsEntriesCompanion Function({
@@ -4532,8 +7368,12 @@ typedef $$SyncShadowsTableProcessedTableManager =
 class $AppDatabaseManager {
   final _$AppDatabase _db;
   $AppDatabaseManager(this._db);
+  $$LongTermGoalsTableTableManager get longTermGoals =>
+      $$LongTermGoalsTableTableManager(_db, _db.longTermGoals);
   $$TasksTableTableManager get tasks =>
       $$TasksTableTableManager(_db, _db.tasks);
+  $$PlanEventsTableTableManager get planEvents =>
+      $$PlanEventsTableTableManager(_db, _db.planEvents);
   $$AppSettingsEntriesTableTableManager get appSettingsEntries =>
       $$AppSettingsEntriesTableTableManager(_db, _db.appSettingsEntries);
   $$SyncMetaTableTableManager get syncMeta =>

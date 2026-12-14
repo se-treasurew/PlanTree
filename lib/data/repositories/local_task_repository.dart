@@ -7,12 +7,14 @@ import '../../domain/models/granularity.dart';
 import '../../domain/models/schedule_overlap.dart';
 import '../../domain/models/task_color.dart';
 import '../../domain/models/task_item.dart';
+import '../../domain/models/task_parent.dart';
 import '../../domain/models/task_status.dart';
 import '../../domain/repositories/task_repository.dart';
 import '../../domain/services/backup_validator_service.dart';
 import '../../domain/services/task_lifecycle_service.dart';
 import '../../domain/services/task_relation_service.dart';
 import '../local/app_database.dart';
+import '../local/planning_scope.dart';
 
 /// Drift/SQLite implementation of [TaskRepository].
 class LocalTaskRepository implements TaskRepository {
@@ -23,8 +25,8 @@ class LocalTaskRepository implements TaskRepository {
     this.backupValidator = const BackupValidatorService(),
     String Function()? idGenerator,
     DateTime Function()? clockUtc,
-  })  : _idGenerator = idGenerator ?? _defaultUuidV7,
-        _clockUtc = clockUtc ?? _defaultUtcNow;
+  }) : _idGenerator = idGenerator ?? _defaultUuidV7,
+       _clockUtc = clockUtc ?? _defaultUtcNow;
 
   static const Uuid _uuid = Uuid();
   static String _defaultUuidV7() => _uuid.v7();
@@ -43,9 +45,10 @@ class LocalTaskRepository implements TaskRepository {
     String periodKey,
   ) {
     lifecycleService.validatePeriodKey(periodKey, granularity);
-    return _periodQuery(granularity, periodKey)
-        .watch()
-        .map((List<TaskRow> rows) => rows.map(_toDomain).toList());
+    return _periodQuery(
+      granularity,
+      periodKey,
+    ).watch().map((List<TaskRow> rows) => rows.map(taskFromRow).toList());
   }
 
   @override
@@ -55,45 +58,44 @@ class LocalTaskRepository implements TaskRepository {
   ) async {
     lifecycleService.validatePeriodKey(periodKey, granularity);
     final List<TaskRow> rows = await _periodQuery(granularity, periodKey).get();
-    return rows.map(_toDomain).toList();
+    return rows.map(taskFromRow).toList();
   }
 
   @override
   Future<TaskItem?> getById(String id, {bool includeDeleted = false}) async {
     final SimpleSelectStatement<$TasksTable, TaskRow> query =
-        _db.select(_db.tasks)
-          ..where(($TasksTable t) {
-            final Expression<bool> byId = t.id.equals(id);
-            return includeDeleted ? byId : byId & t.deletedAt.isNull();
-          });
+        _db.select(_db.tasks)..where(($TasksTable t) {
+          final Expression<bool> byId = t.id.equals(id);
+          return includeDeleted ? byId : byId & t.deletedAt.isNull();
+        });
     final TaskRow? row = await query.getSingleOrNull();
-    return row == null ? null : _toDomain(row);
+    return row == null ? null : taskFromRow(row);
   }
 
   @override
   Stream<List<TaskItem>> watchAllLive() {
-    return _allLiveQuery()
-        .watch()
-        .map((List<TaskRow> rows) => rows.map(_toDomain).toList());
+    return _allLiveQuery().watch().map(
+      (List<TaskRow> rows) => rows.map(taskFromRow).toList(),
+    );
   }
 
   @override
   Future<List<TaskItem>> getAllLive() async {
     final List<TaskRow> rows = await _allLiveQuery().get();
-    return rows.map(_toDomain).toList();
+    return rows.map(taskFromRow).toList();
   }
 
   @override
   Stream<List<TaskItem>> watchOverdueDayTasks(DateTime localToday) {
     return _overdueDayQuery(localToday)
         .watch()
-        .map((List<TaskRow> rows) => rows.map(_toDomain).toList());
+        .map((List<TaskRow> rows) => rows.map(taskFromRow).toList());
   }
 
   @override
   Future<List<TaskItem>> getOverdueDayTasks(DateTime localToday) async {
     final List<TaskRow> rows = await _overdueDayQuery(localToday).get();
-    return rows.map(_toDomain).toList();
+    return rows.map(taskFromRow).toList();
   }
 
   @override
@@ -121,7 +123,7 @@ class LocalTaskRepository implements TaskRepository {
           ]);
 
     final List<TaskRow> rows = await query.get();
-    return rows.map(_toDomain).toList();
+    return rows.map(taskFromRow).toList();
   }
 
   @override
@@ -131,8 +133,9 @@ class LocalTaskRepository implements TaskRepository {
     ScheduleOverlapApproval? overlapApproval,
   }) {
     return _db.transaction(() async {
-      final String title =
-          lifecycleService.validateAndNormalizeTitle(input.title);
+      final String title = lifecycleService.validateAndNormalizeTitle(
+        input.title,
+      );
       lifecycleService.validatePeriodKey(input.periodKey, input.granularity);
       lifecycleService.validateSchedule(
         granularity: input.granularity,
@@ -141,6 +144,10 @@ class LocalTaskRepository implements TaskRepository {
         remindOffsetMinutes: input.remindOffsetMinutes,
       );
 
+      final attribution = input.parent;
+      if (attribution.goalId case final goalId?) {
+        await _requireAvailableGoal(goalId);
+      }
       if (input.parentId != null) {
         final TaskItem? parent = await getById(
           input.parentId!,
@@ -164,6 +171,7 @@ class LocalTaskRepository implements TaskRepository {
         note: input.note,
         color: input.color,
         parentId: input.parentId,
+        goalId: attribution.goalId,
         granularity: input.granularity,
         periodKey: input.periodKey,
         originalPeriodKey: input.periodKey,
@@ -183,7 +191,7 @@ class LocalTaskRepository implements TaskRepository {
       if (checkScheduleOverlap) {
         await _checkScheduleOverlap(created, overlapApproval);
       }
-      await _db.into(_db.tasks).insert(_toInsertCompanion(created));
+      await _db.into(_db.tasks).insert(taskToInsert(created));
       return created;
     });
   }
@@ -197,8 +205,11 @@ class LocalTaskRepository implements TaskRepository {
     return _db.transaction(() async {
       final TaskItem existing = await _requireLiveTask(input.taskId);
       final Object? expectedParentId = input.expectedParentId;
-      if (!identical(expectedParentId, unsetField) &&
-          existing.parentId != expectedParentId) {
+      if ((input.expectedParent != null &&
+              existing.parent != input.expectedParent) ||
+          (!identical(expectedParentId, unsetField) &&
+              (existing.parentId != expectedParentId ||
+                  existing.goalId != null))) {
         throw const DomainValidationException('上级目标已变化，请重新查看后再操作。');
       }
       final TaskItem? expectedSchedule = input.expectedSchedule;
@@ -225,9 +236,18 @@ class LocalTaskRepository implements TaskRepository {
         throw const DomainValidationException('任务色标无效。');
       }
 
-      final String? nextParentId = identical(input.parentId, unsetField)
-          ? existing.parentId
-          : input.parentId as String?;
+      if (input.parent != null && !identical(input.parentId, unsetField)) {
+        throw const InvalidParentRelationException('上级不能重复指定。');
+      }
+      final TaskParent attribution =
+          input.parent ??
+          (identical(input.parentId, unsetField)
+              ? existing.parent
+              : TaskParent.fromIds(parentId: input.parentId as String?));
+      final String? nextParentId = attribution.taskId;
+      if (attribution.goalId != null && attribution.goalId != existing.goalId) {
+        await _requireAvailableGoal(attribution.goalId!);
+      }
 
       if (nextParentId != null && nextParentId != existing.parentId) {
         final TaskItem? parent = await getById(
@@ -246,10 +266,10 @@ class LocalTaskRepository implements TaskRepository {
 
       final bool explicitlyClearedRange =
           !identical(input.startMinute, unsetField) &&
-              !identical(input.endMinute, unsetField) &&
-              input.startMinute == null &&
-              input.endMinute == null &&
-              identical(input.remindOffsetMinutes, unsetField);
+          !identical(input.endMinute, unsetField) &&
+          input.startMinute == null &&
+          input.endMinute == null &&
+          identical(input.remindOffsetMinutes, unsetField);
 
       final int? nextStartMinute;
       final int? nextEndMinute;
@@ -267,8 +287,8 @@ class LocalTaskRepository implements TaskRepository {
             : input.endMinute as int?;
         nextRemindOffsetMinutes =
             identical(input.remindOffsetMinutes, unsetField)
-                ? existing.remindOffsetMinutes
-                : input.remindOffsetMinutes as int?;
+            ? existing.remindOffsetMinutes
+            : input.remindOffsetMinutes as int?;
       }
 
       lifecycleService.validateSchedule(
@@ -278,7 +298,8 @@ class LocalTaskRepository implements TaskRepository {
         remindOffsetMinutes: nextRemindOffsetMinutes,
       );
 
-      final bool resetNotification = input.clearSchedule ||
+      final bool resetNotification =
+          input.clearSchedule ||
           lifecycleService.shouldResetNotification(
             before: existing,
             nextPeriodKey: nextPeriodKey,
@@ -292,6 +313,7 @@ class LocalTaskRepository implements TaskRepository {
         note: nextNote,
         color: nextColor,
         parentId: nextParentId,
+        goalId: attribution.goalId,
         periodKey: nextPeriodKey,
         startMinute: nextStartMinute,
         endMinute: nextEndMinute,
@@ -307,14 +329,15 @@ class LocalTaskRepository implements TaskRepository {
               updated.endMinute != existing.endMinute)) {
         await _checkScheduleOverlap(updated, overlapApproval);
       }
-      await (_db.update(_db.tasks)
-            ..where(($TasksTable t) => t.id.equals(existing.id)))
-          .write(
+      await (_db.update(
+        _db.tasks,
+      )..where(($TasksTable t) => t.id.equals(existing.id))).write(
         TasksCompanion(
           title: Value<String>(updated.title),
           note: Value<String?>(updated.note),
           colorKey: Value<String?>(updated.color?.key),
           parentId: Value<String?>(updated.parentId),
+          goalId: Value<String?>(updated.goalId),
           periodKey: Value<String>(updated.periodKey),
           startMinute: Value<int?>(updated.startMinute),
           endMinute: Value<int?>(updated.endMinute),
@@ -350,9 +373,9 @@ class LocalTaskRepository implements TaskRepository {
       if (checkScheduleOverlap) {
         await _checkScheduleOverlap(deferred, overlapApproval);
       }
-      await (_db.update(_db.tasks)
-            ..where(($TasksTable t) => t.id.equals(existing.id)))
-          .write(
+      await (_db.update(
+        _db.tasks,
+      )..where(($TasksTable t) => t.id.equals(existing.id))).write(
         TasksCompanion(
           periodKey: Value<String>(deferred.periodKey),
           deferCount: Value<int>(deferred.deferCount),
@@ -385,9 +408,9 @@ class LocalTaskRepository implements TaskRepository {
               (existing.isCancelled && !updated.isCancelled))) {
         await _checkScheduleOverlap(updated, overlapApproval);
       }
-      await (_db.update(_db.tasks)
-            ..where(($TasksTable t) => t.id.equals(existing.id)))
-          .write(
+      await (_db.update(
+        _db.tasks,
+      )..where(($TasksTable t) => t.id.equals(existing.id))).write(
         TasksCompanion(
           status: Value<int>(updated.status.dbValue),
           completedAt: Value<int?>(updated.completedAtUtcMs),
@@ -403,12 +426,7 @@ class LocalTaskRepository implements TaskRepository {
     required String taskId,
     required String? newParentId,
   }) {
-    return updateTask(
-      UpdateTaskInput(
-        taskId: taskId,
-        parentId: newParentId,
-      ),
-    );
+    return updateTask(UpdateTaskInput(taskId: taskId, parentId: newParentId));
   }
 
   @override
@@ -426,9 +444,9 @@ class LocalTaskRepository implements TaskRepository {
       );
 
       if (!calc.needsRebalance) {
-        await (_db.update(_db.tasks)
-              ..where(($TasksTable t) => t.id.equals(existing.id)))
-            .write(
+        await (_db.update(
+          _db.tasks,
+        )..where(($TasksTable t) => t.id.equals(existing.id))).write(
           TasksCompanion(
             sortOrder: Value<double>(calc.sortOrder),
             updatedAt: Value<int>(nowMs),
@@ -446,8 +464,9 @@ class LocalTaskRepository implements TaskRepository {
         existing.granularity,
         existing.periodKey,
       );
-      final List<TaskItem> others =
-          periodTasks.where((TaskItem t) => t.id != existing.id).toList();
+      final List<TaskItem> others = periodTasks
+          .where((TaskItem t) => t.id != existing.id)
+          .toList();
 
       int insertIndex = others.length;
       if (beforeSortOrder == null && afterSortOrder != null) {
@@ -467,15 +486,14 @@ class LocalTaskRepository implements TaskRepository {
 
       late TaskItem movedUpdated;
       for (int i = 0; i < others.length; i++) {
-        final double newWeight =
-            (i + 1) * TaskLifecycleService.sortOrderStep;
+        final double newWeight = (i + 1) * TaskLifecycleService.sortOrderStep;
         final TaskItem item = others[i];
         final bool isMoved = item.id == existing.id;
         final bool weightChanged = item.sortOrder != newWeight;
         if (isMoved || weightChanged) {
-          await (_db.update(_db.tasks)
-                ..where(($TasksTable t) => t.id.equals(item.id)))
-              .write(
+          await (_db.update(
+            _db.tasks,
+          )..where(($TasksTable t) => t.id.equals(item.id))).write(
             TasksCompanion(
               sortOrder: Value<double>(newWeight),
               updatedAt: Value<int>(nowMs),
@@ -503,6 +521,10 @@ class LocalTaskRepository implements TaskRepository {
     return _db.transaction(() async {
       final TaskItem source = await _requireLiveTask(sourceTaskId);
       bool keepParentId = false;
+      if (source.goalId case final goalId?) {
+        await _requireAvailableGoal(goalId);
+        keepParentId = true;
+      }
       if (source.parentId != null) {
         final TaskItem? parent = await getById(source.parentId!);
         if (parent != null &&
@@ -528,7 +550,7 @@ class LocalTaskRepository implements TaskRepository {
       if (checkScheduleOverlap) {
         await _checkScheduleOverlap(copied, overlapApproval);
       }
-      await _db.into(_db.tasks).insert(_toInsertCompanion(copied));
+      await _db.into(_db.tasks).insert(taskToInsert(copied));
       return copied;
     });
   }
@@ -552,21 +574,21 @@ class LocalTaskRepository implements TaskRepository {
       await _requireLiveTask(taskId);
       final int nowMs = _clockUtc().toUtc().millisecondsSinceEpoch;
 
-      final int detachedCount = await (_db.update(_db.tasks)
-            ..where(
-              ($TasksTable t) =>
-                  t.deletedAt.isNull() & t.parentId.equals(taskId),
-            ))
-          .write(
-        TasksCompanion(
-          parentId: const Value<String?>(null),
-          updatedAt: Value<int>(nowMs),
-        ),
-      );
+      final int detachedCount =
+          await (_db.update(_db.tasks)..where(
+                ($TasksTable t) =>
+                    t.deletedAt.isNull() & t.parentId.equals(taskId),
+              ))
+              .write(
+                TasksCompanion(
+                  parentId: const Value<String?>(null),
+                  updatedAt: Value<int>(nowMs),
+                ),
+              );
 
-      await (_db.update(_db.tasks)
-            ..where(($TasksTable t) => t.id.equals(taskId)))
-          .write(
+      await (_db.update(
+        _db.tasks,
+      )..where(($TasksTable t) => t.id.equals(taskId))).write(
         TasksCompanion(
           deletedAt: Value<int?>(nowMs),
           updatedAt: Value<int>(nowMs),
@@ -587,29 +609,32 @@ class LocalTaskRepository implements TaskRepository {
   }) {
     return _db.transaction(() async {
       final int notifiedMs = notifiedAtUtc.toUtc().millisecondsSinceEpoch;
-      final int affected = await (_db.update(_db.tasks)
-            ..where(
-              ($TasksTable t) =>
-                  t.id.equals(taskId) &
-                  t.deletedAt.isNull() &
-                  t.status.equals(TaskStatus.todo.dbValue) &
-                  t.periodKey.equals(expectedPeriodKey) &
-                  t.startMinute.equals(expectedStartMinute) &
-                  t.remindOffsetMinutes.equals(expectedRemindOffsetMinutes) &
-                  t.notifiedAt.isNull(),
-            ))
-          .write(
-        // Intentionally writes ONLY `notified_at` and NEVER touches `updated_at`.
-        TasksCompanion(notifiedAt: Value<int?>(notifiedMs)),
-      );
+      final int affected =
+          await (_db.update(_db.tasks)..where(
+                ($TasksTable t) =>
+                    t.id.equals(taskId) &
+                    t.deletedAt.isNull() &
+                    t.status.equals(TaskStatus.todo.dbValue) &
+                    t.periodKey.equals(expectedPeriodKey) &
+                    t.startMinute.equals(expectedStartMinute) &
+                    t.remindOffsetMinutes.equals(expectedRemindOffsetMinutes) &
+                    t.notifiedAt.isNull(),
+              ))
+              .write(
+                // Intentionally writes ONLY `notified_at` and NEVER touches `updated_at`.
+                TasksCompanion(notifiedAt: Value<int?>(notifiedMs)),
+              );
       return affected == 1;
     });
   }
 
   @override
   Future<Map<String, dynamic>> exportBackupPayload() async {
+    if (await hasPlanningData(_db)) {
+      throw const BackupValidationException('请从本地规划工作区导出完整备份。');
+    }
     final List<TaskRow> allRows = await _db.select(_db.tasks).get();
-    final List<TaskItem> items = allRows.map(_toDomain).toList();
+    final List<TaskItem> items = allRows.map(taskFromRow).toList();
     return backupValidator.serializeBackup(items);
   }
 
@@ -618,28 +643,36 @@ class LocalTaskRepository implements TaskRepository {
     return _db.transaction(() async {
       final Expression<int> countExpr = _db.tasks.id.count();
       final JoinedSelectStatement<$TasksTable, TaskRow> countQuery =
-          _db.selectOnly(_db.tasks)..addColumns(<Expression<Object>>[countExpr]);
+          _db.selectOnly(_db.tasks)
+            ..addColumns(<Expression<Object>>[countExpr]);
       final int existingRowCount =
           (await countQuery.getSingle()).read(countExpr) ?? 0;
 
-      if (existingRowCount > 0) {
+      if (existingRowCount > 0 || await hasPlanningData(_db)) {
         throw const RestoreNotAllowedException();
       }
 
       // Returns records sorted by `granularity DESC` (`YEAR -> MONTH -> WEEK -> DAY`)
       // so parents are guaranteed to be inserted before children with FK ON.
-      final List<TaskItem> sortedTasks =
-          backupValidator.parseAndValidateForRestore(payload);
+      final List<TaskItem> sortedTasks = backupValidator
+          .parseAndValidateForRestore(payload);
 
       await _db.batch((Batch batch) {
-        batch.insertAll(
-          _db.tasks,
-          sortedTasks.map(_toInsertCompanion).toList(),
-        );
+        batch.insertAll(_db.tasks, sortedTasks.map(taskToInsert).toList());
       });
 
       return sortedTasks.length;
     });
+  }
+
+  Future<void> _requireAvailableGoal(String goalId) async {
+    await requireOfflinePlanning(_db);
+    final goal = await (_db.select(
+      _db.longTermGoals,
+    )..where((row) => row.id.equals(goalId))).getSingleOrNull();
+    if (goal == null || goal.deletedAt != null || goal.archivedAt != null) {
+      throw const InvalidParentRelationException('长期目标不存在、已删除或已归档，请重新选择。');
+    }
   }
 
   Future<TaskItem> _requireLiveTask(String taskId) async {
@@ -683,9 +716,10 @@ class LocalTaskRepository implements TaskRepository {
             ($TasksTable t) => OrderingTerm.asc(t.id),
           ]);
     final List<TaskItem> conflicts = (await overlaps.get())
-        .map(_toDomain)
+        .map(taskFromRow)
         .toList();
-    if (conflicts.isEmpty || (approval?.includesConflicts(conflicts) ?? false)) {
+    if (conflicts.isEmpty ||
+        (approval?.includesConflicts(conflicts) ?? false)) {
       return;
     }
     throw ScheduleOverlapException(
@@ -767,13 +801,15 @@ class LocalTaskRepository implements TaskRepository {
       ]);
   }
 
-  TaskItem _toDomain(TaskRow row) {
+  static TaskItem taskFromRow(TaskRow row) {
     return TaskItem(
       id: row.id,
       title: row.title,
       note: row.note,
       color: TaskColor.tryParse(row.colorKey),
       parentId: row.parentId,
+      goalId: row.goalId,
+      planRevisionId: row.planRevisionId,
       granularity: Granularity.fromDbValue(row.granularity),
       periodKey: row.periodKey,
       originalPeriodKey: row.originalPeriodKey,
@@ -791,13 +827,15 @@ class LocalTaskRepository implements TaskRepository {
     );
   }
 
-  TasksCompanion _toInsertCompanion(TaskItem item) {
+  static TasksCompanion taskToInsert(TaskItem item) {
     return TasksCompanion.insert(
       id: item.id,
       title: item.title,
       note: Value<String?>(item.note),
       colorKey: Value<String?>(item.color?.key),
       parentId: Value<String?>(item.parentId),
+      goalId: Value<String?>(item.goalId),
+      planRevisionId: Value<String?>(item.planRevisionId),
       granularity: item.granularity.dbValue,
       periodKey: item.periodKey,
       originalPeriodKey: item.originalPeriodKey,

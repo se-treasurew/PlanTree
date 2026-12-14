@@ -2,6 +2,7 @@ import '../models/granularity.dart';
 import '../models/schedule_overlap.dart';
 import '../models/task_color.dart';
 import '../models/task_item.dart';
+import '../models/task_parent.dart';
 import '../models/task_status.dart';
 
 /// Sentinel allowing [UpdateTaskInput] to distinguish "unchanged" from
@@ -15,6 +16,7 @@ class CreateTaskInput {
     this.note,
     this.color,
     this.parentId,
+    this.goalId,
     required this.granularity,
     required this.periodKey,
     this.startMinute,
@@ -26,6 +28,10 @@ class CreateTaskInput {
   final String? note;
   final TaskColor? color;
   final String? parentId;
+  final String? goalId;
+
+  TaskParent get parent =>
+      TaskParent.fromIds(parentId: parentId, goalId: goalId);
   final Granularity granularity;
   final String periodKey;
   final int? startMinute;
@@ -42,6 +48,8 @@ class UpdateTaskInput {
     this.note = unsetField,
     this.color = unsetField,
     this.parentId = unsetField,
+    this.parent,
+    this.expectedParent,
     this.periodKey,
     this.startMinute = unsetField,
     this.endMinute = unsetField,
@@ -58,6 +66,10 @@ class UpdateTaskInput {
   /// [TaskColor] selects a marker, null clears it, and [unsetField] keeps it.
   final Object? color;
   final Object? parentId;
+
+  /// A complete V3 attribution change, including explicit detachment.
+  final TaskParent? parent;
+  final TaskParent? expectedParent;
   final String? periodKey;
   final Object? startMinute;
   final Object? endMinute;
@@ -83,10 +95,7 @@ abstract class TaskRepository {
     String periodKey,
   );
 
-  Future<List<TaskItem>> getByPeriod(
-    Granularity granularity,
-    String periodKey,
-  );
+  Future<List<TaskItem>> getByPeriod(Granularity granularity, String periodKey);
 
   Future<TaskItem?> getById(String id, {bool includeDeleted = false});
 

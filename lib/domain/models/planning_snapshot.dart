@@ -1,14 +1,9 @@
 import 'granularity.dart';
 import 'layout_tree_node.dart';
+import 'long_term_goal.dart';
 import 'task_item.dart';
 
-/// A goal has no period. Only a task with no task parent can attach directly.
-class LongTermGoal {
-  const LongTermGoal(this.id, this.title);
-
-  final String id;
-  final String title;
-}
+export 'long_term_goal.dart';
 
 /// A closed occurrence, recorded when an arrangement changed. Never an
 /// actionable task. Old backups have no such facts and supply no records.
@@ -38,22 +33,27 @@ class PlanningSnapshot {
     required Iterable<TaskItem> tasks,
     required this.today,
     this.readOnly = true,
+    this.isLocal = false,
+    this.canRestore = false,
     Iterable<LongTermGoal> goals = const [],
-    Map<String, String> links = const {},
     Iterable<PlanRecord> history = const [],
   }) : tasks = Map.unmodifiable({
          for (final task in tasks)
            if (!task.isDeleted) task.id: task,
        }),
-       goals = Map.unmodifiable({for (final goal in goals) goal.id: goal}),
-       goalLinks = Map.unmodifiable(links),
+       goals = Map.unmodifiable({
+         for (final goal in goals)
+           if (!goal.isDeleted) goal.id: goal,
+       }),
        history = List.unmodifiable(history);
 
   final DateTime today;
   final bool readOnly;
+  final bool isLocal;
+  final bool canRestore;
+  bool get isTrial => !isLocal && !readOnly;
   final Map<String, TaskItem> tasks;
   final Map<String, LongTermGoal> goals;
-  final Map<String, String> goalLinks;
   final List<PlanRecord> history;
 
   late final Map<String, List<PlanRecord>> _historyByTask = _indexHistory();
@@ -81,7 +81,7 @@ class PlanningSnapshot {
       path.add(parent.title);
       current = parent;
     }
-    final goal = goals[goalLinks[current.id]];
+    final goal = goals[current.goalId];
     if (goal != null) path.add(goal.title);
     return List.unmodifiable(path.reversed);
   }

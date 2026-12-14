@@ -38,7 +38,19 @@ const Map<String, String> _preferenceGroups = <String, String>{
       AppSettings.keyTimelineDragLockThresholdPercent,
 };
 
+Future<void> dropSyncCapture(GeneratedDatabase database) async {
+  for (final name in const [
+    'sync_tasks_insert',
+    'sync_tasks_update',
+    'sync_preferences_insert',
+    'sync_preferences_update',
+  ]) {
+    await database.customStatement('DROP TRIGGER IF EXISTS $name');
+  }
+}
+
 Future<void> installSyncCapture(GeneratedDatabase database) async {
+  await dropSyncCapture(database);
   final String taskSnapshot = _taskSnapshot();
   final Map<String, String> changedGroups = <String, String>{
     for (final MapEntry<String, List<String>> group in _taskGroups.entries)
@@ -53,7 +65,6 @@ Future<void> installSyncCapture(GeneratedDatabase database) async {
   ))
   ''';
 
-  await database.customStatement('DROP TRIGGER IF EXISTS sync_tasks_insert');
   await database.customStatement('''
     CREATE TRIGGER sync_tasks_insert AFTER INSERT ON tasks
     WHEN $_captureEnabled
@@ -64,7 +75,6 @@ Future<void> installSyncCapture(GeneratedDatabase database) async {
       UPDATE tasks SET sync_dirty = 1 WHERE id = NEW.id AND sync_dirty = 0;
     END
   ''');
-  await database.customStatement('DROP TRIGGER IF EXISTS sync_tasks_update');
   await database.customStatement('''
     CREATE TRIGGER sync_tasks_update AFTER UPDATE ON tasks
     WHEN $_captureEnabled AND (${changedGroups.values.join(' OR ')})
@@ -119,7 +129,6 @@ Future<void> _installPreferenceCapture(
   ''';
   final String snapshot = _preferenceSnapshot();
 
-  await database.customStatement('DROP TRIGGER IF EXISTS $triggerName');
   await database.customStatement('''
     CREATE TRIGGER $triggerName $event ON app_settings
     WHEN $_captureEnabled AND NEW.key IN ($keys)

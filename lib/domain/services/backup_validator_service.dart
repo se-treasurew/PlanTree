@@ -18,12 +18,25 @@ class BackupValidatorService {
   static const int currentFormatVersion = 1;
 
   Map<String, dynamic> serializeBackup(List<TaskItem> allTasks) {
-    final List<TaskItem> ordered = List<TaskItem>.of(allTasks)
-      ..sort(_compareForRestoreInsert);
     return <String, dynamic>{
       'format_version': currentFormatVersion,
-      'tasks': ordered.map(_taskToJson).toList(),
+      'tasks': serializeTasks(allTasks),
     };
+  }
+
+  List<Map<String, dynamic>> serializeTasks(
+    Iterable<TaskItem> allTasks, {
+    bool planning = false,
+  }) {
+    final List<TaskItem> ordered = List<TaskItem>.of(allTasks)
+      ..sort(_compareForRestoreInsert);
+    if (!planning &&
+        ordered.any(
+          (task) => task.goalId != null || task.planRevisionId != null,
+        )) {
+      throw const BackupValidationException('规划数据需要使用新版备份格式。');
+    }
+    return ordered.map((task) => _taskToJson(task, planning)).toList();
   }
 
   /// Validates [payload] strictly and returns tasks sorted in FK-safe
@@ -39,7 +52,13 @@ class BackupValidatorService {
       );
     }
 
-    final Object? rawTasks = payload['tasks'];
+    if (payload.containsKey('goals') || payload.containsKey('plan_events')) {
+      throw const BackupValidationException('版本 1 不能携带长期目标或历史。');
+    }
+    return parseTaskRows(payload['tasks']);
+  }
+
+  List<TaskItem> parseTaskRows(Object? rawTasks, {bool planning = false}) {
     if (rawTasks is! List<dynamic>) {
       throw const BackupValidationException('备份缺少合法的 tasks 数组。');
     }
@@ -52,7 +71,7 @@ class BackupValidatorService {
       if (entry is! Map<String, dynamic>) {
         throw BackupValidationException('tasks[$index] 不是合法的对象结构。');
       }
-      final TaskItem item = _parseSingleTask(entry, index);
+      final TaskItem item = _parseSingleTask(entry, index, planning);
       if (byId.containsKey(item.id)) {
         throw BackupValidationException('备份包含重复的任务 ID：${item.id}');
       }
@@ -70,9 +89,7 @@ class BackupValidatorService {
       }
       final TaskItem? parent = byId[parentId];
       if (parent == null) {
-        throw BackupValidationException(
-          '任务 ${item.id} 引用了不存在的父节点：$parentId',
-        );
+        throw BackupValidationException('任务 ${item.id} 引用了不存在的父节点：$parentId');
       }
       if (!parent.granularity.canBeParentOf(item.granularity)) {
         throw BackupValidationException(
@@ -91,13 +108,15 @@ class BackupValidatorService {
     return List<TaskItem>.unmodifiable(parsed);
   }
 
-  Map<String, dynamic> _taskToJson(TaskItem task) {
+  Map<String, dynamic> _taskToJson(TaskItem task, bool planning) {
     return <String, dynamic>{
       'id': task.id,
       'title': task.title,
       'note': task.note,
       if (task.color case final TaskColor color) 'color_key': color.key,
       'parent_id': task.parentId,
+      if (planning) 'goal_id': task.goalId,
+      if (planning) 'plan_revision_id': task.planRevisionId,
       'granularity': task.granularity.dbValue,
       'period_key': task.periodKey,
       'original_period_key': task.originalPeriodKey,
@@ -114,7 +133,11 @@ class BackupValidatorService {
     };
   }
 
-  TaskItem _parseSingleTask(Map<String, dynamic> map, int index) {
+  TaskItem _parseSingleTask(
+    Map<String, dynamic> map,
+    int index,
+    bool planning,
+  ) {
     final String id = _requireNonEmptyString(map, 'id', index);
     final String rawTitle = _requireNonEmptyString(map, 'title', index);
     final String? note = _optionalString(map, 'note', index);
@@ -124,6 +147,14 @@ class BackupValidatorService {
       throw BackupValidationException('tasks[$index].color_key 不是支持的任务色标。');
     }
     final String? parentId = _optionalString(map, 'parent_id', index);
+    final goalId = _optionalString(map, 'goal_id', index);
+    final revision = _optionalString(map, 'plan_revision_id', index);
+    if (!planning && (goalId != null || revision != null)) {
+      throw BackupValidationException('tasks[$index] 包含旧版不支持的关联。');
+    }
+    if (goalId != null && (goalId.trim().isEmpty || parentId != null)) {
+      throw BackupValidationException('tasks[$index] 的长期目标无效或重复指定了上级。');
+    }
     if (parentId != null && parentId.trim().isEmpty) {
       throw BackupValidationException('tasks[$index].parent_id 不能为空白字符串。');
     }
@@ -137,8 +168,11 @@ class BackupValidatorService {
     }
 
     final String periodKey = _requireNonEmptyString(map, 'period_key', index);
-    final String originalPeriodKey =
-        _requireNonEmptyString(map, 'original_period_key', index);
+    final String originalPeriodKey = _requireNonEmptyString(
+      map,
+      'original_period_key',
+      index,
+    );
     if (!granularity.isValidPeriodKey(periodKey)) {
       throw BackupValidationException(
         'tasks[$index].period_key "$periodKey" 与粒度 ${granularity.label} 不匹配。',
@@ -158,8 +192,11 @@ class BackupValidatorService {
 
     final int? startMinute = _optionalInt(map, 'start_minute', index);
     final int? endMinute = _optionalInt(map, 'end_minute', index);
-    final int? remindOffsetMinutes =
-        _optionalInt(map, 'remind_offset_minutes', index);
+    final int? remindOffsetMinutes = _optionalInt(
+      map,
+      'remind_offset_minutes',
+      index,
+    );
     final String? scheduleError = MinuteUtils.validateSchedule(
       isDayTask: granularity == Granularity.day,
       startMinute: startMinute,
@@ -199,6 +236,8 @@ class BackupValidatorService {
       note: note,
       color: color,
       parentId: parentId,
+      goalId: goalId,
+      planRevisionId: revision,
       granularity: granularity,
       periodKey: periodKey,
       originalPeriodKey: originalPeriodKey,
@@ -262,7 +301,11 @@ class BackupValidatorService {
     return value;
   }
 
-  static double _requireDouble(Map<String, dynamic> map, String key, int index) {
+  static double _requireDouble(
+    Map<String, dynamic> map,
+    String key,
+    int index,
+  ) {
     final Object? value = map[key];
     if (value is num && value.isFinite) {
       return value.toDouble();

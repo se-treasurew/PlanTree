@@ -17,7 +17,7 @@ class PlanningProjectionService {
           parent.granularity.canBeParentOf(task.granularity)) {
         (byParent[parent.id] ??= []).add(task);
       } else {
-        final goal = data.goals[data.goalLinks[task.id]];
+        final goal = data.goals[task.goalId];
         (byGoal[goal?.id] ??= []).add(task);
       }
     }

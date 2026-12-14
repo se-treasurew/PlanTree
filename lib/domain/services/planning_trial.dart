@@ -8,7 +8,7 @@ import '../models/planning_snapshot.dart';
 import '../models/task_color.dart';
 import '../models/task_item.dart';
 import '../models/task_status.dart';
-import 'backup_validator_service.dart';
+import 'planning_backup_service.dart';
 import 'task_lifecycle_service.dart';
 
 /// Short-lived trial data only. Neither demo nor imported snapshots are saved.
@@ -21,21 +21,20 @@ class PlanningTrial {
     if (raw is! Map<String, dynamic>) {
       throw const BackupValidationException('请选择 PlanTree 导出的 JSON 任务备份。');
     }
-    final tasks = const BackupValidatorService().parseAndValidateForRestore(
-      raw,
-    );
-    return PlanningSnapshot(tasks: tasks, today: today);
+    final data = const PlanningBackupService().parse(raw);
+    return PlanningSnapshot(tasks: data.tasks, goals: data.goals, today: today);
   }
 
   static PlanningSnapshot example() {
     final day = DateTime(2026, 12, 21);
-    final project = LongTermGoal(_uuid.v7(), '完成博士学业');
+    final project = _goal('完成博士学业', day);
     final tasks = <TaskItem>[];
     TaskItem add(
       String title,
       Granularity scale,
       String key, {
       TaskItem? parent,
+      String? goalId,
       TaskColor? color,
       bool done = false,
     }) {
@@ -48,6 +47,7 @@ class PlanningTrial {
             parent?.id,
             tasks.length,
           ).copyWith(
+            goalId: goalId,
             color: color,
             status: done ? TaskStatus.done : TaskStatus.todo,
             completedAtUtcMs: done ? day.millisecondsSinceEpoch : null,
@@ -61,6 +61,7 @@ class PlanningTrial {
       Granularity.year,
       '2026',
       color: TaskColor.blue,
+      goalId: project.id,
     );
     final month = add('完成实验部分', Granularity.month, '2026-12', parent: year);
     final week = add('核对实验结果', Granularity.week, '2026-W51', parent: month);
@@ -73,7 +74,7 @@ class PlanningTrial {
       color: TaskColor.orange,
     );
     add('撰写结果摘要', Granularity.week, '2026-W52', parent: month);
-    final next = add('准备论文答辩', Granularity.year, '2027');
+    add('准备论文答辩', Granularity.year, '2027', goalId: project.id);
     add('提交报销单', Granularity.week, '2026-W52', color: TaskColor.green);
     add('确认假期安排', Granularity.week, '2026-W53');
 
@@ -82,7 +83,6 @@ class PlanningTrial {
       today: day,
       readOnly: false,
       goals: [project],
-      links: {year.id: project.id, next.id: project.id},
     );
     final first = defer(
       sample,
@@ -119,6 +119,7 @@ class PlanningTrial {
   }
 
   static void _requireTrial(PlanningSnapshot source) {
+    if (source.isLocal) throw const DomainValidationException('本地库不支持样例操作。');
     if (source.readOnly) throw const DomainValidationException('备份只读，不能在此修改。');
   }
 
@@ -155,10 +156,16 @@ class PlanningTrial {
       today: source.today,
       readOnly: false,
       goals: source.goals.values,
-      links: source.goalLinks,
       history: [...source.history, record],
     );
   }
+
+  static LongTermGoal _goal(String title, DateTime day) => LongTermGoal(
+    _uuid.v7(),
+    _lifecycle.validateAndNormalizeTitle(title),
+    createdAtUtcMs: day.millisecondsSinceEpoch,
+    updatedAtUtcMs: day.millisecondsSinceEpoch,
+  );
 
   static PlanningSnapshot addGoal(PlanningSnapshot source, String title) {
     _requireTrial(source);
@@ -166,11 +173,7 @@ class PlanningTrial {
       tasks: source.tasks.values,
       today: source.today,
       readOnly: false,
-      goals: [
-        ...source.goals.values,
-        LongTermGoal(_uuid.v7(), _lifecycle.validateAndNormalizeTitle(title)),
-      ],
-      links: source.goalLinks,
+      goals: [...source.goals.values, _goal(title, source.today)],
       history: source.history,
     );
   }
@@ -201,11 +204,13 @@ class PlanningTrial {
       source.tasks.length,
     );
     return PlanningSnapshot(
-      tasks: [...source.tasks.values, added],
+      tasks: [
+        ...source.tasks.values,
+        added.copyWith(goalId: goalId),
+      ],
       today: source.today,
       readOnly: false,
       goals: source.goals.values,
-      links: {...source.goalLinks, added.id: ?goalId},
       history: source.history,
     );
   }

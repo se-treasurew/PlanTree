@@ -208,9 +208,15 @@ void main() {
   );
 
   test('read-only V2 backup retains known facts without fabricating missed periods', () {
+    expect(
+      () => const BackupValidatorService().serializeBackup(
+        data.tasks.values.toList(),
+      ),
+      throwsA(isA<BackupValidationException>()),
+    );
     final raw = jsonEncode(
       const BackupValidatorService().serializeBackup([
-        ...data.tasks.values,
+        for (final task in data.tasks.values) task.copyWith(goalId: null),
         review.copyWith(
           id: '01940328-414d-77be-8f95-a9a4db0f7701',
           deletedAtUtcMs: review.updatedAtUtcMs,

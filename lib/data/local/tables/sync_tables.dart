@@ -39,7 +39,7 @@ class SyncOutbox extends Table {
 
   @override
   List<String> get customConstraints => const <String>[
-    "CHECK (entity_type IN ('task', 'preferences'))",
+    "CHECK (entity_type IN ('task', 'preferences', 'goal', 'plan_event'))",
     'CHECK (base_version >= 0)',
     'CHECK (json_valid(payload))',
     'CHECK (json_valid(fields))',
@@ -81,7 +81,7 @@ class SyncShadows extends Table {
 
   @override
   List<String> get customConstraints => const <String>[
-    "CHECK (entity_type IN ('task', 'preferences'))",
+    "CHECK (entity_type IN ('task', 'preferences', 'goal', 'plan_event'))",
     'CHECK (json_valid(payload))',
   ];
 }

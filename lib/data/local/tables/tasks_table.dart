@@ -1,5 +1,7 @@
 import 'package:drift/drift.dart';
 
+import 'long_term_goals_table.dart';
+
 /// SQLite `tasks` table, introduced in schema V1.
 ///
 /// All timestamps are stored as UTC millisecond `INTEGER` values and converted
@@ -11,10 +13,8 @@ import 'package:drift/drift.dart';
   name: 'idx_tasks_granularity_period',
   columns: <Symbol>{#deletedAt, #granularity, #periodKey, #sortOrder},
 )
-@TableIndex(
-  name: 'idx_tasks_parent_id',
-  columns: <Symbol>{#parentId},
-)
+@TableIndex(name: 'idx_tasks_parent_id', columns: <Symbol>{#parentId})
+@TableIndex(name: 'idx_tasks_goal_id', columns: <Symbol>{#goalId})
 @TableIndex(
   name: 'idx_tasks_reminder_scan',
   columns: <Symbol>{#deletedAt, #granularity, #status, #notifiedAt, #periodKey},
@@ -94,27 +94,35 @@ class Tasks extends Table {
         ]),
       )();
 
+  TextColumn get goalId => text()
+      .nullable()
+      .references(LongTermGoals, #id)
+      // ignore: recursive_getters
+      .check(goalId.isNull() | parentId.isNull())();
+
+  TextColumn get planRevisionId => text().nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => <Column<Object>>{id};
 
   @override
   List<String> get customConstraints => const <String>[
-        'CHECK (length(trim(title)) > 0)',
-        'CHECK (parent_id IS NULL OR parent_id != id)',
-        'CHECK (granularity IN (1, 2, 3, 4))',
-        'CHECK (length(trim(period_key)) > 0)',
-        'CHECK (length(trim(original_period_key)) > 0)',
-        'CHECK (defer_count >= 0)',
-        'CHECK ((start_minute IS NULL AND end_minute IS NULL) OR '
-            '(granularity = 1 AND start_minute IS NOT NULL AND '
-            'end_minute IS NOT NULL AND start_minute >= 0 AND '
-            'start_minute <= 1439 AND end_minute >= 1 AND '
-            'end_minute <= 1440 AND end_minute > start_minute))',
-        'CHECK (remind_offset_minutes IS NULL OR '
-            '(granularity = 1 AND start_minute IS NOT NULL AND '
-            'end_minute IS NOT NULL AND remind_offset_minutes >= 0))',
-        'CHECK (status IN (0, 1, 2))',
-        'CHECK ((status = 1 AND completed_at IS NOT NULL) OR '
-            '(status != 1 AND completed_at IS NULL))',
-      ];
+    'CHECK (length(trim(title)) > 0)',
+    'CHECK (parent_id IS NULL OR parent_id != id)',
+    'CHECK (granularity IN (1, 2, 3, 4))',
+    'CHECK (length(trim(period_key)) > 0)',
+    'CHECK (length(trim(original_period_key)) > 0)',
+    'CHECK (defer_count >= 0)',
+    'CHECK ((start_minute IS NULL AND end_minute IS NULL) OR '
+        '(granularity = 1 AND start_minute IS NOT NULL AND '
+        'end_minute IS NOT NULL AND start_minute >= 0 AND '
+        'start_minute <= 1439 AND end_minute >= 1 AND '
+        'end_minute <= 1440 AND end_minute > start_minute))',
+    'CHECK (remind_offset_minutes IS NULL OR '
+        '(granularity = 1 AND start_minute IS NOT NULL AND '
+        'end_minute IS NOT NULL AND remind_offset_minutes >= 0))',
+    'CHECK (status IN (0, 1, 2))',
+    'CHECK ((status = 1 AND completed_at IS NOT NULL) OR '
+        '(status != 1 AND completed_at IS NULL))',
+  ];
 }

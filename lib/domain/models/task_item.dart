@@ -1,5 +1,6 @@
 import 'granularity.dart';
 import 'task_color.dart';
+import 'task_parent.dart';
 import 'task_status.dart';
 
 /// Sentinel object allowing [TaskItem.copyWith] to explicitly set nullable
@@ -14,6 +15,8 @@ class TaskItem {
     this.note,
     this.color,
     this.parentId,
+    this.goalId,
+    this.planRevisionId,
     required this.granularity,
     required this.periodKey,
     required this.originalPeriodKey,
@@ -28,13 +31,17 @@ class TaskItem {
     required this.updatedAtUtcMs,
     this.completedAtUtcMs,
     this.deletedAtUtcMs,
-  });
+  }) : assert(parentId == null || goalId == null);
 
   final String id;
   final String title;
   final String? note;
   final TaskColor? color;
   final String? parentId;
+  final String? goalId;
+  final String? planRevisionId;
+  TaskParent get parent =>
+      TaskParent.fromIds(parentId: parentId, goalId: goalId);
   final Granularity granularity;
   final String periodKey;
   final String originalPeriodKey;
@@ -87,6 +94,8 @@ class TaskItem {
     Object? note = _unset,
     Object? color = _unset,
     Object? parentId = _unset,
+    Object? goalId = _unset,
+    Object? planRevisionId = _unset,
     Granularity? granularity,
     String? periodKey,
     String? originalPeriodKey,
@@ -107,8 +116,13 @@ class TaskItem {
       title: title ?? this.title,
       note: identical(note, _unset) ? this.note : note as String?,
       color: identical(color, _unset) ? this.color : color as TaskColor?,
-      parentId:
-          identical(parentId, _unset) ? this.parentId : parentId as String?,
+      parentId: identical(parentId, _unset)
+          ? this.parentId
+          : parentId as String?,
+      goalId: identical(goalId, _unset) ? this.goalId : goalId as String?,
+      planRevisionId: identical(planRevisionId, _unset)
+          ? this.planRevisionId
+          : planRevisionId as String?,
       granularity: granularity ?? this.granularity,
       periodKey: periodKey ?? this.periodKey,
       originalPeriodKey: originalPeriodKey ?? this.originalPeriodKey,
@@ -116,8 +130,9 @@ class TaskItem {
       startMinute: identical(startMinute, _unset)
           ? this.startMinute
           : startMinute as int?,
-      endMinute:
-          identical(endMinute, _unset) ? this.endMinute : endMinute as int?,
+      endMinute: identical(endMinute, _unset)
+          ? this.endMinute
+          : endMinute as int?,
       remindOffsetMinutes: identical(remindOffsetMinutes, _unset)
           ? this.remindOffsetMinutes
           : remindOffsetMinutes as int?,
@@ -146,6 +161,8 @@ class TaskItem {
             note == other.note &&
             color == other.color &&
             parentId == other.parentId &&
+            goalId == other.goalId &&
+            planRevisionId == other.planRevisionId &&
             granularity == other.granularity &&
             periodKey == other.periodKey &&
             originalPeriodKey == other.originalPeriodKey &&
@@ -164,26 +181,27 @@ class TaskItem {
 
   @override
   int get hashCode => Object.hash(
-        id,
-        title,
-        note,
-        color,
-        parentId,
-        granularity,
-        periodKey,
-        originalPeriodKey,
-        deferCount,
-        startMinute,
-        endMinute,
-        remindOffsetMinutes,
-        notifiedAtUtcMs,
-        status,
-        sortOrder,
-        createdAtUtcMs,
-        updatedAtUtcMs,
-        completedAtUtcMs,
-        deletedAtUtcMs,
-      );
+    id,
+    title,
+    note,
+    color,
+    parent,
+    planRevisionId,
+    granularity,
+    periodKey,
+    originalPeriodKey,
+    deferCount,
+    startMinute,
+    endMinute,
+    remindOffsetMinutes,
+    notifiedAtUtcMs,
+    status,
+    sortOrder,
+    createdAtUtcMs,
+    updatedAtUtcMs,
+    completedAtUtcMs,
+    deletedAtUtcMs,
+  );
 
   @override
   String toString() {

@@ -67,8 +67,9 @@ class TaskLifecycleService {
     if (task.isDeleted || !task.isTodo) {
       return false;
     }
-    final LocalDateRange? range =
-        task.granularity.tryParsePeriodRange(task.periodKey);
+    final LocalDateRange? range = task.granularity.tryParsePeriodRange(
+      task.periodKey,
+    );
     if (range == null) {
       return false;
     }
@@ -82,13 +83,18 @@ class TaskLifecycleService {
     required Granularity granularity,
     required DateTime localToday,
   }) {
-    final overdue = tasks.where(
-      (task) => task.granularity == granularity && isOverdue(task, localToday),
-    ).toList()
-      ..sort((a, b) {
-        final order = b.periodKey.compareTo(a.periodKey);
-        return order != 0 ? order : _comparePeriodTasks(a, b);
-      });
+    final overdue =
+        tasks
+            .where(
+              (task) =>
+                  task.granularity == granularity &&
+                  isOverdue(task, localToday),
+            )
+            .toList()
+          ..sort((a, b) {
+            final order = b.periodKey.compareTo(a.periodKey);
+            return order != 0 ? order : _comparePeriodTasks(a, b);
+          });
     return List.unmodifiable(overdue);
   }
 
@@ -101,8 +107,8 @@ class TaskLifecycleService {
   /// A shortcut on an old goal should catch up in a single action.
   String suggestedDeferTarget(TaskItem task, DateTime localToday) =>
       isOverdue(task, localToday)
-          ? task.granularity.periodKeyForDate(localToday)
-          : task.granularity.shiftPeriodKey(task.periodKey, 1);
+      ? task.granularity.periodKeyForDate(localToday)
+      : task.granularity.shiftPeriodKey(task.periodKey, 1);
 
   /// Builds Day View's progressive overdue page from all overdue DAY tasks.
   ///
@@ -300,6 +306,7 @@ class TaskLifecycleService {
       note: source.note,
       color: source.color,
       parentId: keepParentId ? source.parentId : null,
+      goalId: keepParentId ? source.goalId : null,
       granularity: source.granularity,
       periodKey: targetPeriodKey,
       originalPeriodKey: targetPeriodKey,
@@ -320,10 +327,7 @@ class TaskLifecycleService {
   /// Computes a midpoint `sort_order` between optional neighbors [before] and
   /// [after], signalling [SortOrderCalculation.needsRebalance] when precision
   /// is nearly exhausted or neighbors are not strictly ordered.
-  SortOrderCalculation computeSortOrder({
-    double? before,
-    double? after,
-  }) {
+  SortOrderCalculation computeSortOrder({double? before, double? after}) {
     if (before == null && after == null) {
       return const SortOrderCalculation(
         sortOrder: sortOrderStep,

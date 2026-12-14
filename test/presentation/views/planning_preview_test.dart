@@ -323,9 +323,9 @@ void main() {
       expect(find.textContaining('无法读取'), findsOneWidget);
       await tester.pump(const Duration(seconds: 5));
       picker.json = jsonEncode(
-        const BackupValidatorService().serializeBackup(
-          previous.tasks.values.toList(),
-        ),
+        const BackupValidatorService().serializeBackup([
+          for (final task in previous.tasks.values) task.copyWith(goalId: null),
+        ]),
       );
       await open();
       expect(c.data.readOnly, isTrue);

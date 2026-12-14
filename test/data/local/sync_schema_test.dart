@@ -15,7 +15,7 @@ import 'package:plantree/domain/models/task_item.dart';
 import 'package:plantree/domain/repositories/task_repository.dart';
 
 void main() {
-  for (final int version in <int>[1, 2, 3]) {
+  for (final int version in <int>[1, 2, 3, 4]) {
     test(
       'migrates the published v$version snapshot and retains data',
       () async {
@@ -23,7 +23,7 @@ void main() {
         final QueryRow userVersion = await database
             .customSelect('PRAGMA user_version')
             .getSingle();
-        expect(userVersion.read<int>('user_version'), 4);
+        expect(userVersion.read<int>('user_version'), 5);
         final TaskRow child = await (database.select(
           database.tasks,
         )..where((t) => t.id.equals('child'))).getSingle();
@@ -32,7 +32,11 @@ void main() {
         expect(child.serverVersion, 0);
         expect(child.syncDirty, 0);
         expect(child.lastModifiedBy, isNull);
-        expect(child.colorKey, isNull);
+        expect(child.colorKey, version == 4 ? 'red' : null);
+        expect(child.goalId, isNull);
+        expect(child.planRevisionId, isNull);
+        expect(await database.select(database.longTermGoals).get(), isEmpty);
+        expect(await database.select(database.planEvents).get(), isEmpty);
         expect(
           await database.customSelect('PRAGMA foreign_key_check').get(),
           isEmpty,
@@ -53,9 +57,12 @@ void main() {
           const UpdateTaskInput(taskId: 'child', title: 'Migrated task'),
         );
         final List<SyncOutboxRow> outbox = await _outbox(database);
-        expect(outbox, hasLength(version == 3 ? 2 : 1));
-        if (version == 3) {
-          expect(outbox.first.payload, '{"id":"child","title":"Pending v3 edit"}');
+        expect(outbox, hasLength(version >= 3 ? 2 : 1));
+        if (version >= 3) {
+          expect(
+            outbox.first.payload,
+            '{"id":"child","title":"Pending v3 edit"}',
+          );
           expect(jsonDecode(outbox.first.fields), <String>['title']);
         }
         final SyncOutboxRow update = outbox.last;
@@ -267,99 +274,101 @@ void main() {
     expect(_payload(changes[2])['day_view_enabled'], true);
   });
 
-  test(
-    'recovers cleanly when user_version was rolled back to 2 while v4 schema already exists',
-    () async {
-      final bool previousDontWarn =
-          driftRuntimeOptions.dontWarnAboutMultipleDatabases;
-      driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
-      addTearDown(() {
-        driftRuntimeOptions.dontWarnAboutMultipleDatabases = previousDontWarn;
-      });
-      final Directory directory = await Directory.systemTemp.createTemp(
-        'plantree_sync_idempotent_',
-      );
-      addTearDown(() => directory.delete(recursive: true));
-      final File file = File(
-        '${directory.path}${Platform.pathSeparator}downgraded.db',
-      );
+  test('recovers cleanly when user_version was rolled back to 2 while v5 schema already exists', () async {
+    final bool previousDontWarn =
+        driftRuntimeOptions.dontWarnAboutMultipleDatabases;
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+    addTearDown(() {
+      driftRuntimeOptions.dontWarnAboutMultipleDatabases = previousDontWarn;
+    });
+    final Directory directory = await Directory.systemTemp.createTemp(
+      'plantree_sync_idempotent_',
+    );
+    addTearDown(() => directory.delete(recursive: true));
+    final File file = File(
+      '${directory.path}${Platform.pathSeparator}downgraded.db',
+    );
 
-      // Step 1: Create a v2 database and migrate it to v4.
-      final AppDatabase first = AppDatabase(
-        NativeDatabase(file, setup: (raw) => _seedPublishedV2(raw)),
-      );
-      expect(
-        (await first.customSelect('PRAGMA user_version').getSingle())
-            .read<int>('user_version'),
-        4,
-      );
-      await LocalSettingsRepository(first).setDesktopNoteEnabled(false);
-      await _enableSync(first);
-      final LocalTaskRepository firstTasks = LocalTaskRepository(first);
-      await firstTasks.updateTask(
-        const UpdateTaskInput(taskId: 'child', color: TaskColor.green),
-      );
-      await first.close();
+    // Step 1: Create a v2 database and migrate it to v5.
+    final AppDatabase first = AppDatabase(
+      NativeDatabase(file, setup: (raw) => _seedPublishedV2(raw)),
+    );
+    expect(
+      (await first.customSelect('PRAGMA user_version').getSingle()).read<int>(
+        'user_version',
+      ),
+      5,
+    );
+    await LocalSettingsRepository(first).setDesktopNoteEnabled(false);
+    await _enableSync(first);
+    final LocalTaskRepository firstTasks = LocalTaskRepository(first);
+    await firstTasks.updateTask(
+      const UpdateTaskInput(taskId: 'child', color: TaskColor.green),
+    );
+    await first.close();
 
-      // Step 2: Simulate opening the file in V1.0.1 (schemaVersion=2), which
-      // resets PRAGMA user_version back to 2 while keeping all v4 columns,
-      // sync tables, indexes, and triggers intact.
-      final AppDatabase reopened = AppDatabase(
-        NativeDatabase(
-          file,
-          setup: (raw) {
-            raw.execute('PRAGMA user_version = 2');
-          },
-        ),
-      );
-      addTearDown(reopened.close);
+    // Step 2: Simulate opening the file in V1.0.1 (schemaVersion=2), which
+    // resets PRAGMA user_version back to 2 while keeping all v5 columns,
+    // sync tables, indexes, and triggers intact.
+    final AppDatabase reopened = AppDatabase(
+      NativeDatabase(
+        file,
+        setup: (raw) {
+          raw.execute('PRAGMA user_version = 2');
+        },
+      ),
+    );
+    addTearDown(reopened.close);
 
-      final QueryRow versionRow = await reopened
-          .customSelect('PRAGMA user_version')
-          .getSingle();
-      expect(versionRow.read<int>('user_version'), 4);
-      expect(
-        await reopened.customSelect('PRAGMA foreign_key_check').get(),
-        isEmpty,
-      );
+    final QueryRow versionRow = await reopened
+        .customSelect('PRAGMA user_version')
+        .getSingle();
+    expect(versionRow.read<int>('user_version'), 5);
+    expect(
+      await reopened.customSelect('PRAGMA foreign_key_check').get(),
+      isEmpty,
+    );
 
-      // All pre-existing tasks remain intact and readable.
-      final LocalTaskRepository taskRepo = LocalTaskRepository(reopened);
-      final List<TaskItem> liveTasks = await taskRepo.getAllLive();
-      expect(liveTasks.map((TaskItem t) => t.id), containsAll(<String>['parent', 'child']));
-      expect((await taskRepo.getById('child'))?.color, TaskColor.green);
+    // All pre-existing tasks remain intact and readable.
+    final LocalTaskRepository taskRepo = LocalTaskRepository(reopened);
+    final List<TaskItem> liveTasks = await taskRepo.getAllLive();
+    expect(
+      liveTasks.map((TaskItem t) => t.id),
+      containsAll(<String>['parent', 'child']),
+    );
+    expect((await taskRepo.getById('child'))?.color, TaskColor.green);
 
-      // Device settings (including desktop note toggle via AccountSettingsRepository)
-      // work cleanly after recovery.
-      final AppDatabase onlineDb = AppDatabase(NativeDatabase.memory());
-      addTearDown(onlineDb.close);
-      final AccountSettingsRepository combinedSettings =
-          AccountSettingsRepository(
-            LocalSettingsRepository(reopened),
-            LocalSettingsRepository(onlineDb),
-          );
-      final AppSettings updated = await combinedSettings.setDesktopNoteEnabled(
-        true,
-      );
-      expect(updated.desktopNoteEnabled, isTrue);
-      expect((await combinedSettings.getSettings()).desktopNoteEnabled, isTrue);
+    // Device settings (including desktop note toggle via AccountSettingsRepository)
+    // work cleanly after recovery.
+    final AppDatabase onlineDb = AppDatabase(NativeDatabase.memory());
+    addTearDown(onlineDb.close);
+    final AccountSettingsRepository combinedSettings =
+        AccountSettingsRepository(
+          LocalSettingsRepository(reopened),
+          LocalSettingsRepository(onlineDb),
+        );
+    final AppSettings updated = await combinedSettings.setDesktopNoteEnabled(
+      true,
+    );
+    expect(updated.desktopNoteEnabled, isTrue);
+    expect((await combinedSettings.getSettings()).desktopNoteEnabled, isTrue);
 
-      // Sync triggers remain active and record edits cleanly.
-      await taskRepo.updateTask(
-        const UpdateTaskInput(taskId: 'child', title: 'Recovered title'),
-      );
-      final List<SyncOutboxRow> rows = await _outbox(reopened);
-      expect(rows, hasLength(2));
-      expect(jsonDecode(rows.first.fields), ['color_key']);
-      expect(_payload(rows.first)['color_key'], 'green');
-      expect(jsonDecode(rows.last.fields), ['title']);
-      expect(_payload(rows.last)['title'], 'Recovered title');
-    },
-  );
+    // Sync triggers remain active and record edits cleanly.
+    await taskRepo.updateTask(
+      const UpdateTaskInput(taskId: 'child', title: 'Recovered title'),
+    );
+    final List<SyncOutboxRow> rows = await _outbox(reopened);
+    expect(rows, hasLength(2));
+    expect(jsonDecode(rows.first.fields), ['color_key']);
+    expect(_payload(rows.first)['color_key'], 'green');
+    expect(jsonDecode(rows.last.fields), ['title']);
+    expect(_payload(rows.last)['title'], 'Recovered title');
+  });
 }
 
 void _seedPublishedV2(dynamic raw) {
-  final String json = File('drift_schemas/drift_schema_v2.json').readAsStringSync();
+  final String json = File('drift_schemas/drift_schema_v2.json')
+      .readAsStringSync();
   final Map<String, Object?> snapshot =
       jsonDecode(json) as Map<String, Object?>;
   for (final Map<String, Object?> entity
@@ -437,7 +446,10 @@ Future<AppDatabase> _openPublishedDatabase(int version) async {
             "INSERT INTO app_settings VALUES ('timeline_drag_lock_threshold_percent', 58)",
           );
         }
-        if (version == 3) {
+        if (version == 4) {
+          raw.execute("UPDATE tasks SET color_key='red' WHERE id='child'");
+        }
+        if (version >= 3) {
           raw.execute('''
           INSERT INTO sync_outbox
             (entity_type, entity_id, base_version, payload, fields, updated_at)

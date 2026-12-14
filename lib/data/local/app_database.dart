@@ -2,6 +2,8 @@ import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
 import 'tables/app_settings_table.dart';
+import 'tables/long_term_goals_table.dart';
+import 'tables/plan_events_table.dart';
 import 'tables/sync_capture.dart';
 import 'tables/sync_tables.dart';
 import 'tables/tasks_table.dart';
@@ -10,7 +12,9 @@ part 'app_database.g.dart';
 
 @DriftDatabase(
   tables: <Type>[
+    LongTermGoals,
     Tasks,
+    PlanEvents,
     AppSettingsEntries,
     SyncMeta,
     SyncOutbox,
@@ -25,7 +29,7 @@ class AppDatabase extends _$AppDatabase {
     : super(driftDatabase(name: name, native: native));
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -34,6 +38,7 @@ class AppDatabase extends _$AppDatabase {
       await installSyncCapture(this);
     }),
     onUpgrade: (Migrator migrator, int from, int to) => transaction(() async {
+      await dropSyncCapture(this);
       if (from < 2) {
         // Schema v1 enforced `CHECK (value IN (0, 1))` on `app_settings`.
         // Rebuild only `app_settings` to relax the constraint to
@@ -84,17 +89,16 @@ class AppDatabase extends _$AppDatabase {
         if (!existingTables.contains('sync_shadows')) {
           await migrator.createTable(syncShadows);
         }
-
-        final Set<String> existingIndexes = await _schemaObjects('index');
-        if (!existingIndexes.contains('idx_sync_outbox_entity')) {
-          await migrator.createIndex(idxSyncOutboxEntity);
-        }
       }
       if (from < 4) {
         if (!(await _tableColumns('tasks')).contains('color_key')) {
           await migrator.addColumn(tasks, tasks.colorKey);
         }
-        await installSyncCapture(this);
+      }
+      if (from < 5) await _migratePlanning(migrator);
+      await installSyncCapture(this);
+      if ((await customSelect('PRAGMA foreign_key_check').get()).isNotEmpty) {
+        throw StateError('迁移后发现无效的关联，已回滚。');
       }
     }),
     beforeOpen: (OpeningDetails details) async {
@@ -104,6 +108,73 @@ class AppDatabase extends _$AppDatabase {
       await customStatement('PRAGMA busy_timeout = 3000');
     },
   );
+
+  Future<void> _migratePlanning(Migrator migrator) async {
+    final tables = await _schemaObjects('table');
+    if (!tables.contains('long_term_goals')) {
+      await migrator.createTable(longTermGoals);
+    }
+    final columns = await _tableColumns('tasks');
+    if (!columns.contains('goal_id')) {
+      await migrator.addColumn(tasks, tasks.goalId);
+    }
+    if (!columns.contains('plan_revision_id')) {
+      await migrator.addColumn(tasks, tasks.planRevisionId);
+    }
+    if (!tables.contains('plan_events')) {
+      await migrator.createTable(planEvents);
+    }
+
+    // Rebuild only the tables whose old entity CHECK excludes planning rows.
+    // Capture triggers stay off throughout, including SQLite's ALTER RENAME.
+    for (final table in <TableInfo<Table, Object>>[syncOutbox, syncShadows]) {
+      final name = table.actualTableName;
+      final schema = await customSelect(
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?",
+        variables: [Variable.withString(name)],
+      ).getSingle();
+      final sql = schema.read<String>('sql');
+      if (sql.contains("'goal'") && sql.contains("'plan_event'")) continue;
+      final isQueue = name == 'sync_outbox';
+      final oldSeq = isQueue
+          ? (await customSelect(
+              "SELECT seq FROM sqlite_sequence WHERE name = 'sync_outbox'",
+            ).getSingleOrNull())?.read<int>('seq')
+          : null;
+      final fields = isQueue
+          ? 'revision, entity_type, entity_id, base_version, payload, fields, updated_at'
+          : 'entity_type, entity_id, payload';
+      await customStatement('ALTER TABLE $name RENAME TO ${name}_v4');
+      await migrator.createTable(table);
+      await customStatement(
+        'INSERT INTO $name ($fields) SELECT $fields FROM ${name}_v4',
+      );
+      await customStatement('DROP TABLE ${name}_v4');
+      // Acknowledged revisions may exceed every row still in the queue.
+      if (oldSeq != null) {
+        await customStatement(
+          "INSERT INTO sqlite_sequence(name, seq) SELECT 'sync_outbox', ? "
+          "WHERE NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name='sync_outbox')",
+          [oldSeq],
+        );
+        await customStatement(
+          "UPDATE sqlite_sequence SET seq = MAX(seq, ?) WHERE name='sync_outbox'",
+          [oldSeq],
+        );
+      }
+    }
+    final indexes = await _schemaObjects('index');
+    for (final index in [
+      idxSyncOutboxEntity,
+      idxTasksGoalId,
+      idxPlanEventsTask,
+      idxPlanEventsPeriod,
+    ]) {
+      if (!indexes.contains(index.entityName)) {
+        await migrator.createIndex(index);
+      }
+    }
+  }
 
   Future<Set<String>> _tableColumns(String tableName) async {
     final List<QueryRow> rows = await customSelect(
