@@ -1,0 +1,100 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/theme/app_tokens.dart';
+import '../../../domain/models/granularity.dart';
+import '../../../domain/models/planning_snapshot.dart';
+import '../../../domain/services/task_lifecycle_service.dart';
+import '../../widgets/period_formatters.dart';
+
+class PreviewLabel {
+  const PreviewLabel(this.icon, this.color, this.caption, this.type);
+  final IconData icon;
+  final Color color;
+  final String caption;
+  final String type;
+
+  factory PreviewLabel.forNode(
+    TreeDisplayNode node,
+    DateTime today,
+    AppTokens t,
+  ) {
+    switch (node.kind) {
+      case DisplayKind.goal:
+        return PreviewLabel(
+          Icons.flag_outlined,
+          t.accentPrimary,
+          '长期目标',
+          '长期目标',
+        );
+      case DisplayKind.independent:
+        return PreviewLabel(
+          Icons.inbox_outlined,
+          t.textSecondary,
+          '未挂载 · ${node.children.length} 项',
+          '独立分组',
+        );
+      case DisplayKind.period:
+        final scale = node.scale!;
+        final span = scale.tryParsePeriodRange(node.period!)!;
+        String md(DateTime date) => '${date.month}/${date.day}';
+        final periodType = switch (scale) {
+          Granularity.year => '年度安排',
+          Granularity.month => '月度安排',
+          Granularity.week => '每周安排',
+          Granularity.day => '当日安排',
+        };
+        return PreviewLabel(
+          Icons.calendar_today_outlined,
+          t.accentPrimary,
+          scale == Granularity.week
+              ? '${md(span.start)} – ${md(span.end)}'
+              : periodType,
+          periodType,
+        );
+      case DisplayKind.history:
+        final record = node.record!;
+        final marker = record.wasOverdue ? '曾逾期' : '已顺延';
+        return PreviewLabel(
+          Icons.history,
+          record.wasOverdue ? t.semanticOverdue : t.textSecondary,
+          '$marker → ${record.destination}',
+          '历史安排',
+        );
+      case DisplayKind.task:
+        final task = node.task!;
+        final overdue = const TaskLifecycleService().isOverdue(task, today);
+        final done = task.isDone;
+        final deferred = task.deferCount > 0;
+        final status = overdue
+            ? '逾期 · '
+            : task.isTodo
+            ? ''
+            : '${task.status.label} · ';
+        final key = deferred
+            ? PeriodFormatters.compactDeferRange(task)
+            : task.periodKey;
+        return PreviewLabel(
+          done
+              ? Icons.check_circle_outline
+              : task.isCancelled
+              ? Icons.block
+              : overdue
+              ? Icons.error_outline
+              : deferred
+              ? Icons.redo
+              : Icons.radio_button_unchecked,
+          done
+              ? t.semanticDone
+              : overdue
+              ? t.semanticOverdue
+              : task.isCancelled
+              ? t.textMuted
+              : task.color != null
+              ? t.taskColor(task.color!)
+              : t.textSecondary,
+          '$status${task.granularity.label} · $key',
+          '${task.granularity.label}任务',
+        );
+    }
+  }
+}

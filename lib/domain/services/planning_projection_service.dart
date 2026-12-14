@@ -1,0 +1,165 @@
+import '../../core/utils/period_key_utils.dart';
+import '../models/granularity.dart';
+import '../models/planning_snapshot.dart';
+import '../models/task_item.dart';
+
+/// Each view answers exactly one question. Swapping projections never changes
+/// the task's parent, period, identity or status.
+class PlanningProjectionService {
+  const PlanningProjectionService();
+
+  TreeProjection goals(PlanningSnapshot data) {
+    final byParent = <String, List<TaskItem>>{};
+    final byGoal = <String?, List<TaskItem>>{};
+    for (final task in data.tasks.values) {
+      final parent = data.tasks[task.parentId];
+      if (parent != null &&
+          parent.granularity.canBeParentOf(task.granularity)) {
+        (byParent[parent.id] ??= []).add(task);
+      } else {
+        final goal = data.goals[data.goalLinks[task.id]];
+        (byGoal[goal?.id] ??= []).add(task);
+      }
+    }
+
+    Iterable<TreeDisplayNode> build(List<TaskItem>? items) {
+      if (items == null) return const [];
+      items.sort(_order);
+      return items.map(
+        (t) => TreeDisplayNode.current(t, build(byParent[t.id])),
+      );
+    }
+
+    return TreeProjection([
+      for (final goal in data.goals.values)
+        TreeDisplayNode(
+          nodeId: 'goal:${goal.id}',
+          kind: DisplayKind.goal,
+          goal: goal,
+          title: goal.title,
+          children: build(byGoal[goal.id]),
+        ),
+      if (byGoal.containsKey(null))
+        TreeDisplayNode(
+          nodeId: 'independent',
+          kind: DisplayKind.independent,
+          title: '独立任务',
+          children: build(byGoal[null]),
+        ),
+    ]);
+  }
+
+  static int _order(TaskItem a, TaskItem b) {
+    final period = a.periodKey.compareTo(b.periodKey);
+    if (period != 0) return period;
+    final weight = a.sortOrder.compareTo(b.sortOrder);
+    return weight != 0 ? weight : a.id.compareTo(b.id);
+  }
+
+  /// A month is a viewing window. An ISO week can occur in two adjacent
+  /// months. A day never leaks outside the month, even under a shared week.
+  TreeProjection time(
+    PlanningSnapshot data,
+    DateTime selected, {
+    bool showHistory = true,
+  }) {
+    final month = DateTime(selected.year, selected.month);
+    final end = DateTime(selected.year, selected.month + 1, 0);
+    final yearKey = PeriodKeyUtils.formatYearKey(month);
+    final monthKey = PeriodKeyUtils.formatMonthKey(month);
+    final weeks = <String, List<String>>{};
+    for (int i = 1; i <= end.day; i++) {
+      final date = DateTime(month.year, month.month, i);
+      (weeks[PeriodKeyUtils.formatIsoWeekKey(date)] ??= []).add(
+        PeriodKeyUtils.formatDayKey(date),
+      );
+    }
+
+    final keys = {
+      yearKey,
+      monthKey,
+      ...weeks.keys,
+      ...weeks.values.expand((v) => v),
+    };
+    final tasks = <String, List<TaskItem>>{};
+    final history = <String, List<TreeDisplayNode>>{};
+    for (final task in data.tasks.values) {
+      if (keys.contains(task.periodKey)) {
+        (tasks[task.periodKey] ??= []).add(task);
+      }
+    }
+    if (showHistory) {
+      for (final event in data.history) {
+        if (!keys.contains(event.origin)) continue;
+        final task = data.tasks[event.taskId];
+        if (task == null) continue;
+        (history[event.origin] ??= []).add(
+          TreeDisplayNode(
+            nodeId: 'record:${event.id}',
+            kind: DisplayKind.history,
+            record: event,
+            title: event.title,
+            period: event.origin,
+            scale: task.granularity,
+          ),
+        );
+      }
+    }
+    List<TreeDisplayNode> contents(String key) => [
+      if (tasks[key] case final items?)
+        ...(items..sort(_order)).map(TreeDisplayNode.current),
+      ...?history[key],
+    ];
+    TreeDisplayNode bucket(
+      Granularity scale,
+      String key,
+      List<TreeDisplayNode> children,
+    ) {
+      final span = scale.tryParsePeriodRange(key)!;
+      String md(DateTime d) => '${d.month}/${d.day}';
+      final title = switch (scale) {
+        Granularity.year => '$key 年',
+        Granularity.month => '${span.start.year} 年 ${span.start.month} 月',
+        Granularity.week => key,
+        Granularity.day =>
+          '${md(span.start)}  周${'一二三四五六日'[span.start.weekday - 1]}',
+      };
+      return TreeDisplayNode(
+        nodeId: 'period:$key',
+        kind: DisplayKind.period,
+        title: title,
+        scale: scale,
+        period: key,
+        children: children,
+      );
+    }
+
+    final monthItems = contents(monthKey);
+    for (final entry in weeks.entries) {
+      final weekItems = contents(entry.key);
+      for (final key in entry.value) {
+        final items = contents(key);
+        if (items.isNotEmpty) {
+          weekItems.add(bucket(Granularity.day, key, items));
+        }
+      }
+      if (weekItems.isNotEmpty) {
+        monthItems.add(bucket(Granularity.week, entry.key, weekItems));
+      }
+    }
+    final yearItems = contents(yearKey);
+    return TreeProjection([
+      if (yearItems.isNotEmpty) bucket(Granularity.year, yearKey, yearItems),
+      bucket(Granularity.month, monthKey, monthItems),
+    ]);
+  }
+
+  /// Keep a cross-month week or an annual goal in the current window when possible.
+  DateTime monthFor(Granularity scale, String period, DateTime preferred) {
+    final span = scale.tryParsePeriodRange(period)!;
+    final start = DateTime(preferred.year, preferred.month);
+    final end = DateTime(preferred.year, preferred.month + 1, 0);
+    if (!span.start.isAfter(end) && !span.end.isBefore(start)) return start;
+    return DateTime(span.start.year, span.start.month);
+  }
+}

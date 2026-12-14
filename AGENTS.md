@@ -235,3 +235,10 @@ lib/
   - **幂等数据库迁移（`schemaVersion = 4`）：** `app_database.dart` 的 `v2 → v3` 与 `v3 → v4` 迁移须检测列和表是否存在。添加色标列后再重建同步触发器，并保留原待发队列。`sync_capture.dart` 使用 `DROP TRIGGER IF EXISTS` 支持重复升级。
   - **Windows 原生无窗更新与桌面便笺：** 自动更新通过 `com.plantree.app/window_host` 的 `launchHiddenUpdater`（`CreateProcessW` + `CREATE_NO_WINDOW` + `SW_HIDE`）无窗启动 `apply_update.ps1`；独立桌面便笺（`windows/runner/desktop_note_window.cpp`）须保留对 `WM_NCCALCSIZE`、`WM_NCACTIVATE`、`WM_NCPAINT` 的拦截与 `SWP_FRAMECHANGED`，避免灰边闪动。
   - **本机构建提示：** 本地正式 Android 签名通过被 `.gitignore` 忽略的 `android/key.properties` 读取仓库外 keystore；若本机同时运行已安装的 PlanTree，打包前仅停止 `build\` 下的调试进程并使用 `scripts\package_release.ps1 -SkipBuild`。
+
+## 10. V3 开发分支
+
+- `feat/v3-planning` 依照[核心产品设计](核心产品设计.md)和[V3 开发计划](V3.0开发计划.md)逐片交付。以[开发计划](开发计划.md)顶部记录为准。第 7、9 节的工程与验收纪律继续生效。
+- P1 只运行独立双树原型。样例操作仅存内存，用户指定的 V2 备份只读。保留正式入口、数据、账号和提醒。原型验收后再进入 P2 数据迁移。
+- 任务身份与展示节点身份分离。时间容器不充当任务。长期目标不增加第五种日历粒度。旧数据不得伪造中间轨迹。改变图形布局不改变业务数据。
+- 客户端、Go 服务与备份的变更分别按对应阶段迁移，覆盖旧数据、待发队列、幂等重试与回滚。未明确授权不触碰生产实例。

@@ -1,0 +1,218 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/platform/backup_file_service.dart';
+import '../../../core/theme/app_tokens.dart';
+import '../../../domain/models/domain_exception.dart';
+import '../../../domain/models/planning_snapshot.dart';
+import '../../../domain/models/task_item.dart';
+import '../../../domain/services/planning_trial.dart';
+import '../../../domain/services/task_lifecycle_service.dart';
+import '../../widgets/period_picker_dialog.dart';
+import 'preview_canvas.dart';
+import 'preview_controller.dart';
+import 'preview_create.dart';
+import 'preview_inspector.dart';
+import 'preview_node.dart';
+import 'preview_source.dart';
+import 'preview_toolbar.dart';
+
+class PreviewWorkspace extends StatefulWidget {
+  const PreviewWorkspace({super.key, required this.files});
+  final BackupFileService files;
+  @override
+  State<PreviewWorkspace> createState() => _PreviewWorkspaceState();
+}
+
+class _PreviewWorkspaceState extends State<PreviewWorkspace> {
+  final _controller = PreviewController(PlanningTrial.example());
+  bool _panel = true;
+  bool _busy = false;
+  PlanningSnapshot? _savedTrial;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _source() async {
+    final readOnly = _controller.data.readOnly;
+    final useFile = await choosePreviewSource(context, readOnly);
+    if (!mounted || useFile == null) return;
+    if (!useFile) {
+      _controller.load(_savedTrial ?? PlanningTrial.example());
+      _savedTrial = null;
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final next = await pickPreview(widget.files);
+      if (next == null) return;
+      if (!mounted) return;
+      if (!readOnly) _savedTrial = _controller.data;
+      _controller.load(next);
+    } on Object catch (e) {
+      if (mounted) {
+        final message = e is DomainException
+            ? e.message
+            : '无法读取，请使用 PlanTree 导出的 JSON 备份。';
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(elevation: 0, content: Text(message)));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _defer(TaskItem task) async {
+    final c = _controller;
+    final result = await showTargetPeriodPickerDialog(
+      context,
+      granularity: task.granularity,
+      initialPeriodKey: const TaskLifecycleService().suggestedDeferTarget(
+        task,
+        c.data.today,
+      ),
+      today: c.data.today,
+      title: '试用顺延',
+      strictlyAfterPeriodKey: task.periodKey,
+    );
+    if (!mounted || result == null) return;
+    c.defer(task, result);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(elevation: 0, content: Text('已顺延至 $result，原安排保留在时间树中。')),
+      );
+  }
+
+  void _create(TreeDisplayNode? parent) =>
+      unawaited(showTrialComposer(context, _controller, parent: parent));
+
+  Widget _details({required bool sheet}) => PreviewInspector(
+    controller: _controller,
+    sheet: sheet,
+    onCreate: _create,
+    onDefer: _defer,
+    onClose: () {
+      if (sheet) {
+        Navigator.pop(context);
+      } else {
+        setState(() => _panel = false);
+      }
+    },
+  );
+
+  void _showDetails(bool wide) {
+    if (wide) {
+      setState(() => _panel = true);
+      return;
+    }
+    final t = context.tokens;
+    unawaited(
+      showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: t.bgSurface,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(t.radiusLg)),
+        ),
+        clipBehavior: Clip.hardEdge,
+        builder: (_) => FractionallySizedBox(
+          heightFactor: .82,
+          child: SafeArea(child: _details(sheet: true)),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final c = _controller;
+    return Scaffold(
+      resizeToAvoidBottomInset: false,
+      backgroundColor: t.bgCanvas,
+      body: SafeArea(
+        child: ListenableBuilder(
+          listenable: c,
+          builder: (context, _) => LayoutBuilder(
+            builder: (context, bounds) {
+              final wide = bounds.maxWidth >= 960 && bounds.maxHeight >= 480;
+              void open(TreeDisplayNode node) {
+                c.select(node);
+                _showDetails(wide);
+              }
+
+              final current = c.selected;
+              return Stack(
+                children: [
+                  Column(
+                    children: [
+                      PreviewToolbar(
+                        controller: c,
+                        onSource: _source,
+                        onAdd: () => _create(null),
+                        onDetails: () {
+                          if (wide && _panel) {
+                            setState(() => _panel = false);
+                          } else {
+                            _showDetails(wide);
+                          }
+                        },
+                        wide: wide,
+                      ),
+                      Expanded(
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: c.projection.roots.isEmpty
+                                  ? const Center(child: Text('备份中没有存活任务'))
+                                  : c.graph
+                                  ? PreviewCanvas(controller: c, onOpen: open)
+                                  : PreviewList(controller: c, onOpen: open),
+                            ),
+                            if (wide && _panel) ...[
+                              VerticalDivider(
+                                width: t.borderWidth,
+                                thickness: t.borderWidth,
+                                color: t.borderSubtle,
+                              ),
+                              SizedBox(
+                                width: 288,
+                                child: _details(sheet: false),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      if (!wide && bounds.maxHeight >= 460 && current != null)
+                        PreviewSelectionBar(
+                          current: current,
+                          onOpen: () => _showDetails(false),
+                        ),
+                    ],
+                  ),
+                  if (_busy)
+                    Positioned.fill(
+                      child: AbsorbPointer(
+                        child: ColoredBox(
+                          color: t.bgSurface.withValues(alpha: .8),
+                          child: const Center(
+                            child: CircularProgressIndicator(),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}

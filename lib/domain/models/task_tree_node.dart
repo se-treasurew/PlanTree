@@ -1,9 +1,10 @@
+import 'layout_tree_node.dart';
 import 'task_item.dart';
 
 /// Immutable node in a multi-granularity task attribution / review forest.
 ///
 /// Never carries rolled-up child completion percentages (forbidden by V1.0 spec).
-class TaskTreeNode {
+class TaskTreeNode implements LayoutTreeNode<TaskTreeNode> {
   const TaskTreeNode({
     required this.task,
     required this.children,
@@ -11,6 +12,9 @@ class TaskTreeNode {
   });
 
   final TaskItem task;
+  @override
+  String get nodeId => task.id;
+  @override
   final List<TaskTreeNode> children;
   final bool isViewHidden;
 
