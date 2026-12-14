@@ -91,7 +91,7 @@ class TreeGraphCollapseBadge extends StatelessWidget {
   }
 }
 
-/// Bottom-right expand/collapse/zoom control bar for [TreeGraphCanvas].
+/// Keep the hint within the space left by the fixed-size canvas controls.
 class TreeCanvasControlsBar extends StatelessWidget {
   const TreeCanvasControlsBar({
     super.key,
@@ -107,7 +107,8 @@ class TreeCanvasControlsBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppTokens tokens = context.tokens;
-    return Container(
+    final controls = Container(
+      key: const ValueKey<String>('tree_canvas_controls'),
       padding: EdgeInsets.all(tokens.space1),
       decoration: BoxDecoration(
         color: tokens.bgSurface,
@@ -147,6 +148,12 @@ class TreeCanvasControlsBar extends StatelessWidget {
         ],
       ),
     );
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      spacing: tokens.space2,
+      children: [const Flexible(child: TreeCanvasHintPill()), controls],
+    );
   }
 }
 
@@ -165,9 +172,12 @@ class TreeCanvasHintPill extends StatelessWidget {
           borderRadius: BorderRadius.circular(tokens.radiusSm),
           border: Border.all(color: tokens.borderSubtle, width: tokens.borderWidth),
         ),
-        child: Text(
-          '右键拖动画布 · 左键拖节点改挂（拖至边缘自动滚屏）· 滚轮缩放 · 单击折叠',
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(color: tokens.textMuted),
+        child: Wrap(
+          spacing: tokens.space3,
+          children: [
+            for (final hint in const ['空白处右键新建', '右键拖动画布', '左键拖节点改挂（靠边滚动）', '滚轮缩放', '单击折叠'])
+              Text(hint, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: tokens.textMuted)),
+          ],
         ),
       ),
     );

@@ -47,23 +47,26 @@ class _TreeReviewViewState extends ConsumerState<TreeReviewView> {
     final AppTokens tokens = context.tokens;
     final TextTheme textTheme = Theme.of(context).textTheme;
     final DateTime selectedDate = ref.watch(selectedDateProvider);
-    final DateTime today =
-        PeriodKeyUtils.dateOnly(ref.watch(localClockProvider)());
+    final DateTime today = PeriodKeyUtils.dateOnly(ref.watch(localClockProvider)());
     final TreeOverviewMode mode = ref.watch(treeOverviewModeProvider);
-    final TreeGraphOrientation orientation =
-        ref.watch(treeGraphOrientationProvider);
+    final TreeGraphOrientation orientation = ref.watch(treeGraphOrientationProvider);
     final TreeOverviewFilter filter = ref.watch(treeOverviewFilterProvider);
     final Set<String> collapsedIds = ref.watch(collapsedTreeNodeIdsProvider);
-    final TreeGraphLayoutService layoutService =
-        ref.watch(treeGraphLayoutServiceProvider);
-    final List<TaskTreeNode> forest = applyTreeOverviewFilter(
-      ref.watch(taskForestProvider),
-      filter,
-    );
+    final TreeGraphLayoutService layoutService = ref.watch(treeGraphLayoutServiceProvider);
+    final forest = applyTreeOverviewFilter(ref.watch(taskForestProvider), filter);
+    final String emptyHint = mode == TreeOverviewMode.graph
+        ? '在空白处右键新建年、月、周、日任务'
+        : '跨级关联（如 日 → 月 → 年）将在此以树形图呈现，用于目标归因与复盘';
     final TaskActionsController actions = ref.read(taskActionsProvider);
     final TaskWorkflowHelper workflow = TaskWorkflowHelper(
       context: context, ref: ref, anchorDate: selectedDate, today: today,
     );
+
+    Future<void> createOnCanvas(TapUpDetails details) async {
+      final Granularity? choice = await showTreeCreateMenu(context, details.globalPosition);
+      if (choice == null || !context.mounted) return;
+      await workflow.openCreateDialog(initialGranularity: choice);
+    }
 
     Future<void> handleReparentDialog(TaskItem task) async {
       final List<TaskItem> allLive =
@@ -178,15 +181,17 @@ class _TreeReviewViewState extends ConsumerState<TreeReviewView> {
           ),
           Expanded(
             child: forest.isEmpty
-                ? Center(
+                ? GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onSecondaryTapUp: mode == TreeOverviewMode.graph ? createOnCanvas : null,
                     child: Column(
-                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
                       children: <Widget>[
                         Icon(Icons.account_tree_outlined, size: 28, color: tokens.textMuted),
                         SizedBox(height: tokens.space2),
                         Text('暂无符合条件的任务节点', style: textTheme.bodyMedium?.copyWith(color: tokens.textSecondary)),
                         SizedBox(height: tokens.space1),
-                        Text('跨级关联（如 日 → 月 → 年）将在此以树形图呈现，用于目标归因与复盘', style: textTheme.labelSmall?.copyWith(color: tokens.textMuted)),
+                        Text(emptyHint, style: textTheme.labelSmall?.copyWith(color: tokens.textMuted)),
                       ],
                     ),
                   )
@@ -196,6 +201,7 @@ class _TreeReviewViewState extends ConsumerState<TreeReviewView> {
                         collapsedIds: collapsedIds,
                         orientation: orientation,
                         layoutService: layoutService,
+                        onBlankSecondaryTapUp: createOnCanvas,
                         onToggleCollapse: (String id) => ref.read(collapsedTreeNodeIdsProvider.notifier).toggle(id),
                         onExpandAll: () => ref.read(collapsedTreeNodeIdsProvider.notifier).expandAll(),
                         onCollapseAll: () => ref.read(collapsedTreeNodeIdsProvider.notifier).collapseAll(

@@ -22,6 +22,7 @@ import 'package:plantree/presentation/providers/day_view_providers.dart';
 import 'package:plantree/presentation/providers/repository_providers.dart';
 import 'package:plantree/presentation/providers/shell_navigation_provider.dart';
 import 'package:plantree/presentation/providers/workspace_providers.dart';
+import 'package:plantree/presentation/views/tree_review/tree_graph_parts.dart';
 
 class _FakeBackupFileService implements BackupFileService {
   String? nextSavePath;
@@ -829,6 +830,168 @@ void main() {
     expect((await env.settingsRepo.getSettings()).launchAtStartupEnabled, isTrue);
   });
 
+  Future<void> rightClickTree(WidgetTester tester, Offset point) async {
+    await tester.tapAt(
+      point,
+      kind: PointerDeviceKind.mouse,
+      buttons: kSecondaryMouseButton,
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets(
+    'Tree graph blank menu creates four root types from the selected date',
+    (WidgetTester tester) async {
+      final env = await pumpWorkspace(tester);
+      await env.settingsRepo.setViewEnabled(Granularity.week, false);
+      workspaceContainer(tester)
+          .read(selectedDateProvider.notifier)
+          .selectDate(DateTime(2027, 1, 1));
+      await tester.tap(find.byKey(const ValueKey('nav_tree')));
+      await tester.pumpAndSettle();
+      expect(find.text('暂无符合条件的任务节点'), findsOneWidget);
+
+      // The first click is on the empty tree. Subsequent clicks are on the
+      // canvas, near the right edge so the menu must open to the left.
+      final blank = tester.getBottomRight(find.byKey(const ValueKey('create_task_button'))) +
+          const Offset(-8, 64);
+      const periods = <Granularity, String>{
+        Granularity.year: '2027',
+        Granularity.month: '2027-01',
+        Granularity.week: '2026-W53',
+        Granularity.day: '2027-01-01',
+      };
+      final menu = find.byKey(const ValueKey('instant_context_menu'));
+      for (final entry in periods.entries) {
+        await rightClickTree(tester, blank);
+        expect(tester.getRect(menu).right, lessThanOrEqualTo(blank.dx));
+        final items = find.descendant(of: menu, matching: find.byType(Text));
+        expect(
+          tester.widgetList<Text>(items).map((text) => text.data),
+          ['新建年任务', '新建月任务', '新建周任务', '新建日任务'],
+        );
+        await tester.tap(find.text('新建${entry.key.label}任务'));
+        await tester.pumpAndSettle();
+        expect(menu, findsNothing);
+        final title = '跨年${entry.key.label}计划';
+        await tester.enterText(find.byKey(const ValueKey('editor_title_input')), title);
+        await tester.tap(find.byKey(const ValueKey('editor_save_button')));
+        await tester.pumpAndSettle();
+
+        final tasks = await env.taskRepo.getAllLive();
+        final created = tasks.singleWhere((task) => task.title == title);
+        expect(created.granularity, entry.key);
+        expect(created.periodKey, entry.value);
+        expect(created.parentId, isNull);
+        expect(find.byKey(ValueKey('graph_node_${created.id}')), findsOneWidget);
+      }
+      expect(await env.taskRepo.getAllLive(), hasLength(4));
+      expect(find.text('视图已隐藏'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Tree hint, hidden badges and blank menu fit the minimum desktop window',
+    (WidgetTester tester) async {
+      final env = await pumpWorkspace(tester);
+      await env.settingsRepo.setViewEnabled(Granularity.week, false);
+      final week = await env.taskRepo.createTask(const CreateTaskInput(
+        title: '跨年周计划', granularity: Granularity.week, periodKey: '2026-W53',
+      ));
+      await env.taskRepo.createTask(CreateTaskInput(
+        title: '整理笔记',
+        granularity: Granularity.day,
+        periodKey: '2027-01-01',
+        parentId: week.id,
+      ));
+      await tester.tap(find.byKey(const ValueKey('nav_tree')));
+      await tester.pumpAndSettle();
+      tester.view.physicalSize = const Size(900, 620);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
+
+      final hint = tester.getRect(find.byType(TreeCanvasHintPill));
+      final controls = tester.getRect(find.byKey(const ValueKey('tree_canvas_controls')));
+      expect(find.text('空白处右键新建'), findsOneWidget);
+      expect(hint.right, lessThan(controls.left));
+      expect(find.text('视图已隐藏'), findsOneWidget);
+      final point = controls.topRight - const Offset(4, 24);
+      await rightClickTree(tester, point);
+      final menu = tester.getRect(find.byKey(const ValueKey('instant_context_menu')));
+      expect(menu.bottomRight, point);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'Tree graph keeps blank clicks separate from panning, controls and list mode',
+    (WidgetTester tester) async {
+      final env = await pumpWorkspace(tester);
+      final root = await env.taskRepo.createTask(const CreateTaskInput(
+        title: '年度计划', granularity: Granularity.year, periodKey: '2026',
+      ));
+      await tester.tap(find.byKey(const ValueKey('nav_tree')));
+      await tester.pumpAndSettle();
+      final menu = find.byKey(const ValueKey('instant_context_menu'));
+      final node = find.byKey(ValueKey('graph_node_${root.id}'));
+      final blank = tester.getCenter(find.byKey(const ValueKey('tree_graph_pan_surface')));
+      await tester.tapAt(blank);
+      await tester.pumpAndSettle();
+      expect(menu, findsNothing);
+      await rightClickTree(tester, tester.getCenter(find.byKey(const ValueKey('tree_reset_zoom'))));
+      expect(menu, findsNothing);
+
+      final before = tester.getTopLeft(node);
+      final drag = await tester.startGesture(
+        blank,
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      const delta = Offset(46, 25);
+      await drag.moveBy(delta);
+      await tester.pump();
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(node), before + delta);
+      expect(menu, findsNothing);
+
+      await rightClickTree(tester, blank);
+      expect(tester.getTopLeft(menu), blank);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(menu, findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('tree_orientation_toggle')));
+      await tester.pumpAndSettle();
+      await rightClickTree(tester, blank);
+      await tester.tap(find.text('新建日任务'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('editor_cancel_button')));
+      await tester.pumpAndSettle();
+      expect(await env.taskRepo.getAllLive(), hasLength(1));
+
+      await tester.tap(find.byKey(const ValueKey('tree_mode_list')));
+      await tester.pumpAndSettle();
+      await rightClickTree(tester, blank);
+      expect(menu, findsNothing);
+      await tester.tap(find.byKey(const ValueKey('tree_filter_linkedOnly')));
+      await tester.pumpAndSettle();
+      expect(find.text('暂无符合条件的任务节点'), findsOneWidget);
+      await rightClickTree(tester, blank);
+      expect(menu, findsNothing);
+      await tester.tap(find.byKey(const ValueKey('tree_mode_graph')));
+      await tester.pumpAndSettle();
+      await rightClickTree(tester, blank);
+      expect(find.text('新建周任务'), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      expect(menu, findsNothing);
+      expect(await env.taskRepo.getAllLive(), hasLength(1));
+    },
+  );
+
   testWidgets(
       'Tree Overview switches between visual Tree Graph (click-to-collapse + orientation) and List view with right-click menus',
       (WidgetTester tester) async {
@@ -906,6 +1069,7 @@ void main() {
     );
     expect(find.text('编辑任务'), findsOneWidget);
     expect(find.text('重新挂载父任务…'), findsOneWidget);
+    expect(find.text('新建年任务'), findsNothing);
     expect(find.text('删除任务'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();

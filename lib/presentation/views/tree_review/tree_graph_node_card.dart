@@ -169,7 +169,7 @@ class _TreeGraphNodeCardState extends State<TreeGraphNodeCard> {
 
     return AnimatedContainer(
       duration: tokens.hoverDuration,
-      padding: EdgeInsets.symmetric(horizontal: tokens.space3, vertical: tokens.space2),
+      padding: EdgeInsets.symmetric(horizontal: tokens.space3, vertical: tokens.space1),
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(tokens.radiusMd),
@@ -179,22 +179,27 @@ class _TreeGraphNodeCardState extends State<TreeGraphNodeCard> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisAlignment: MainAxisAlignment.center,
         children: <Widget>[
-          Row(
+          Flexible(child: Row(
+            spacing: tokens.space1,
             children: <Widget>[
-              PeriodRangeTooltip(
-                granularity: task.granularity,
-                periodKey: task.periodKey,
-                child: TreeGraphBadge(
-                  label: PeriodFormatters.formatPeriodBadge(task.granularity, task.periodKey),
-                  background: hidden ? tokens.bgCanvas : tokens.bgSelected,
-                  foreground: hidden ? tokens.textMuted : tokens.accentPrimary,
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Row(mainAxisSize: MainAxisSize.min, spacing: tokens.space1, children: <Widget>[
+                    PeriodRangeTooltip(
+                      granularity: task.granularity, periodKey: task.periodKey,
+                      child: TreeGraphBadge(
+                        label: PeriodFormatters.formatPeriodBadge(task.granularity, task.periodKey),
+                        background: hidden ? tokens.bgCanvas : tokens.bgSelected,
+                        foreground: hidden ? tokens.textMuted : tokens.accentPrimary,
+                      ),
+                    ),
+                    if (hidden)
+                      TreeGraphBadge(label: '视图已隐藏', background: tokens.bgCanvas, foreground: tokens.textMuted, bordered: true),
+                  ]),
                 ),
               ),
-              if (hidden) ...<Widget>[
-                SizedBox(width: tokens.space1),
-                TreeGraphBadge(label: '视图已隐藏', background: tokens.bgCanvas, foreground: tokens.textMuted, bordered: true),
-              ],
-              const Spacer(),
               if (_dropHovered)
                 TreeGraphBadge(
                   label: isCrossPeriodDrop ? '松开 · 跨周期' : '松开挂载',
@@ -208,8 +213,8 @@ class _TreeGraphNodeCardState extends State<TreeGraphNodeCard> {
                   hiddenCount: layout.hiddenDescendantCount,
                 ),
             ],
-          ),
-          const SizedBox(height: 5),
+          )),
+          SizedBox(height: tokens.space1),
           Row(
             children: <Widget>[
               if (_canBeDragged) ...<Widget>[

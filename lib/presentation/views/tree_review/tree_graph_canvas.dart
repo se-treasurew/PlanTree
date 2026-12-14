@@ -3,9 +3,11 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_tokens.dart';
+import '../../../domain/models/granularity.dart';
 import '../../../domain/models/task_item.dart';
 import '../../../domain/models/task_tree_node.dart';
 import '../../../domain/services/tree_graph_layout_service.dart';
+import '../../widgets/instant_context_menu.dart';
 import '../../widgets/task_context_menu.dart';
 import '../../widgets/threshold_draggable.dart';
 import 'tree_drag_widgets.dart';
@@ -14,10 +16,20 @@ import 'tree_graph_node_card.dart';
 import 'tree_graph_parts.dart';
 import 'tree_graph_viewport_controller.dart';
 
-/// Interactive pan-and-zoom visual tree canvas supporting right-click canvas
-/// panning (anywhere, consistent with Timeline), blank-canvas left panning,
-/// cursor-anchored scroll zoom (25%–180%), and mind-map drag reparenting with
-/// 60fps auto-edge scrolling and mid-drag right-click canvas panning.
+Future<Granularity?> showTreeCreateMenu(BuildContext context, Offset position) =>
+    showInstantContextMenu<Granularity>(
+      context: context,
+      globalPosition: position,
+      entries: const [
+        InstantMenuActionItem(value: Granularity.year, icon: Icons.grid_view_outlined, label: '新建年任务'),
+        InstantMenuActionItem(value: Granularity.month, icon: Icons.calendar_month_outlined, label: '新建月任务'),
+        InstantMenuActionItem(value: Granularity.week, icon: Icons.view_week_outlined, label: '新建周任务'),
+        InstantMenuActionItem(value: Granularity.day, icon: Icons.today_outlined, label: '新建日任务'),
+      ],
+    );
+
+/// Zoomable tree with blank-space creation, right-drag panning (even during
+/// node drags), and drag-to-reparent with automatic edge scrolling.
 class TreeGraphCanvas extends StatefulWidget {
   const TreeGraphCanvas({
     super.key,
@@ -28,6 +40,7 @@ class TreeGraphCanvas extends StatefulWidget {
     required this.onToggleCollapse,
     required this.onExpandAll,
     required this.onCollapseAll,
+    required this.onBlankSecondaryTapUp,
     required this.buildMenuCallbacks,
     this.onReparentByDrag,
   });
@@ -38,6 +51,7 @@ class TreeGraphCanvas extends StatefulWidget {
   final TreeGraphLayoutService layoutService;
   final ValueChanged<String> onToggleCollapse;
   final VoidCallback onExpandAll, onCollapseAll;
+  final GestureTapUpCallback onBlankSecondaryTapUp;
   final TaskContextMenuCallbacks Function(TreeGraphNodeLayout layout) buildMenuCallbacks;
   final void Function(TaskItem childTask, TaskItem? newParent)? onReparentByDrag;
 
@@ -140,6 +154,10 @@ class _TreeGraphCanvasState extends State<TreeGraphCanvas> {
                           key: const ValueKey<String>('tree_graph_pan_surface'),
                           behavior: HitTestBehavior.opaque,
                           onPanUpdate: (DragUpdateDetails d) => _viewport.panBy(d.delta),
+                          onSecondaryTapUp: (TapUpDetails details) {
+                            if (_draggingTask != null || _viewport.shouldSuppressContextMenu()) return;
+                            widget.onBlankSecondaryTapUp(details);
+                          },
                           child: const SizedBox.expand(),
                         ),
                       ),
@@ -209,7 +227,7 @@ class _TreeGraphCanvasState extends State<TreeGraphCanvas> {
                           ),
                         ),
                       Positioned(
-                        right: tokens.space4, bottom: tokens.space4,
+                        left: tokens.space4, right: tokens.space4, bottom: tokens.space4,
                         child: TreeCanvasControlsBar(
                           onExpandAll: widget.onExpandAll,
                           onCollapseAll: widget.onCollapseAll,
@@ -218,7 +236,6 @@ class _TreeGraphCanvasState extends State<TreeGraphCanvas> {
                           onZoomIn: () => _viewport.zoomAround(1.15, vp.center(Offset.zero)),
                         ),
                       ),
-                      Positioned(left: tokens.space4, bottom: tokens.space4, child: const TreeCanvasHintPill()),
                     ],
                   );
                 },
