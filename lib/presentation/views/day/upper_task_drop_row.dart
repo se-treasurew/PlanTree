@@ -6,6 +6,7 @@ import '../../widgets/linear_action_target.dart';
 import '../../widgets/task_color_mark.dart';
 import '../../widgets/task_context_menu.dart';
 import '../../widgets/task_drag_data.dart';
+import '../../widgets/task_period_markers.dart';
 import '../../widgets/task_tile_parts.dart';
 
 /// Upper-level task row inside Day View's left reference bar that accepts
@@ -130,6 +131,7 @@ class _UpperTaskDropRowState extends State<UpperTaskDropRow> {
                           ),
                         ),
                       ),
+                      TaskPeriodMarkers(task: task, iconsOnly: true),
                       if (widget.onOpenTree != null)
                         LinearActionTarget(
                           key: ValueKey<String>('upper_tree_${task.id}'),

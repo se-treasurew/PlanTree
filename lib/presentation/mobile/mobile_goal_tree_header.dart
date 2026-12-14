@@ -50,41 +50,46 @@ class MobileGoalTreeHeader extends ConsumerWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Flexible(
-                        child: Text(
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Text(
                           '目标树',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: textTheme.titleLarge,
                         ),
-                      ),
-                      SizedBox(width: tokens.space2),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 1,
-                        ),
-                        decoration: BoxDecoration(
-                          color: tokens.bgCanvas,
-                          borderRadius: BorderRadius.circular(tokens.radiusSm),
-                          border: Border.all(
-                            color: tokens.borderSubtle,
-                            width: tokens.borderWidth,
+                        SizedBox(width: tokens.space2),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 1,
                           ),
-                        ),
-                        child: Text(
-                          '$nodeCount',
-                          style: AppTheme.tabular(
-                            textTheme.labelSmall!.copyWith(
-                              color: tokens.textSecondary,
+                          decoration: BoxDecoration(
+                            color: tokens.bgCanvas,
+                            borderRadius: BorderRadius.circular(
+                              tokens.radiusSm,
+                            ),
+                            border: Border.all(
+                              color: tokens.borderSubtle,
+                              width: tokens.borderWidth,
+                            ),
+                          ),
+                          child: Text(
+                            '$nodeCount',
+                            key: const ValueKey('tree_match_count'),
+                            style: AppTheme.tabular(
+                              textTheme.labelSmall!.copyWith(
+                                color: tokens.textSecondary,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                   if (isFiltered)
                     GestureDetector(
@@ -200,7 +205,7 @@ class MobileGoalTreeEmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppTokens tokens = context.tokens;
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: EdgeInsets.all(tokens.space6),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -214,9 +219,8 @@ class MobileGoalTreeEmptyState extends StatelessWidget {
             Text(
               filtered ? '暂无符合条件的任务节点' : '创建任务后可以在这里查看上级目标和子任务。',
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: tokens.textSecondary,
-              ),
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: tokens.textSecondary),
             ),
             if (filtered)
               LinearSurfaceButton(

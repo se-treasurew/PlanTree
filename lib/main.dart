@@ -252,6 +252,7 @@ Future<void> main(List<String> args) async {
     onSystemResume: () {
       final _WorkspaceRuntime? active = runtime.value;
       if (active == null) return;
+      active.container.invalidate(localCalendarDayProvider);
       unawaited(active.reminders.triggerResumeScan());
       unawaited(active.note.checkDateRollover());
       unawaited(accounts?.syncNow());

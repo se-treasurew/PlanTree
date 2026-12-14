@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_tokens.dart';
-import '../../domain/models/granularity.dart';
 import '../../domain/models/task_item.dart';
 import 'task_color_mark.dart';
 import 'task_tile_parts.dart';
@@ -78,7 +77,6 @@ class TaskTextContent extends StatelessWidget {
         ],
         TaskMetaBadges(
           task: task,
-          compactDefer: touchLayout || task.granularity == Granularity.day,
           parentTask: parentTask,
           showPeriod: showPeriod,
           viewHidden: viewHidden,

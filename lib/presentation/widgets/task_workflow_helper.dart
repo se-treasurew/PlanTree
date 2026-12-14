@@ -9,6 +9,8 @@ import '../../domain/repositories/account_sync_controller.dart';
 import '../../domain/repositories/task_repository.dart';
 import '../providers/account_sync_providers.dart';
 import '../providers/day_view_providers.dart';
+import '../providers/repository_providers.dart';
+import 'deferred_task_feedback.dart';
 import 'period_formatters.dart';
 import 'period_picker_dialog.dart';
 import 'schedule_overlap_dialog.dart';
@@ -320,15 +322,17 @@ class TaskWorkflowHelper {
   }
 
   Future<void> handleDeferPick(TaskItem task) async {
+    final suggested = ref.read(taskLifecycleServiceProvider)
+        .suggestedDeferTarget(task, today);
     final String? target = await showTargetPeriodPickerDialog(
       context,
       granularity: task.granularity,
-      initialPeriodKey: task.granularity.shiftPeriodKey(task.periodKey, 1),
+      initialPeriodKey: suggested,
       today: today,
       title: '选择顺延目标周期',
       strictlyAfterPeriodKey: task.periodKey,
     );
-    if (target == null) {
+    if (target == null || !context.mounted) {
       return;
     }
     await deferTask(task, target);
@@ -353,10 +357,16 @@ class TaskWorkflowHelper {
     String target, {
     String? successMessage,
   }) async {
-    await _commitScheduleAction(
+    final host = Scaffold.maybeOf(context)?.context ?? context;
+    final scope = ProviderScope.containerOf(context, listen: false);
+    final committed = await _commitScheduleAction(
       (approval) =>
           _actions.deferTask(task.id, target, overlapApproval: approval),
-      successMessage: successMessage,
+    );
+    if (committed == null || !host.mounted) return;
+    showDeferredTaskFeedback(
+      host, scope, committed,
+      touchTarget: fullScreenEditor, message: successMessage,
     );
   }
 
@@ -396,20 +406,29 @@ class TaskWorkflowHelper {
       task.periodKey,
       1,
     );
+    final current = task.granularity.periodKeyForDate(today);
+    final overdue = ref.read(taskLifecycleServiceProvider).isOverdue(task, today);
     return TaskContextMenuCallbacks(
+      currentPeriodKey: current,
       isSubtreeCollapsed: isSubtreeCollapsed,
       onToggleSubtree: onToggleSubtree,
       onToggleDone: () => toggleDone(task),
       onEdit: () => openEditDialog(task),
       onOpenTree: onOpenTree,
-      onReparent: onReparent,
+      onReparent: onReparent ?? (task.deferCount > 0
+          ? () => chooseDeferredParent(
+                context, ProviderScope.containerOf(context, listen: false),
+                task, fullScreenEditor,
+              )
+          : null),
       onUnschedule: task.isScheduled
           ? () => runAction(
               () => _actions.unscheduleTask(task.id),
               successMessage: '已取消排期',
             )
           : null,
-      onDeferNext: () => deferTask(task, nextPeriod),
+      onDeferCurrent: overdue ? () => deferTask(task, current) : null,
+      onDeferNext: current == nextPeriod ? null : () => deferTask(task, nextPeriod),
       onDeferPick: () => handleDeferPick(task),
       onCopyNext: () => copyTask(task, nextPeriod),
       onCopyPick: () => handleCopyPick(task),

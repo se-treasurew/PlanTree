@@ -2,17 +2,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_tokens.dart';
-import '../../core/utils/period_key_utils.dart';
 import '../../domain/models/task_item.dart';
-import '../../domain/models/task_status.dart';
 import '../../domain/models/task_tree_node.dart';
 import '../providers/day_view_providers.dart';
-import '../providers/repository_providers.dart';
 import '../providers/shell_navigation_provider.dart';
 import '../providers/workspace_providers.dart';
 import 'linear_surface_button.dart';
 import 'reparent_task_dialog.dart';
-import 'task_context_menu.dart';
 import 'task_workflow_helper.dart';
 import 'tree_node_row.dart';
 
@@ -57,8 +53,7 @@ class _RelationTreeDrawerState extends ConsumerState<RelationTreeDrawer> {
     final AppTokens tokens = context.tokens;
     final TextTheme textTheme = Theme.of(context).textTheme;
     final DateTime selectedDate = ref.watch(selectedDateProvider);
-    final DateTime today =
-        PeriodKeyUtils.dateOnly(ref.watch(localClockProvider)());
+    final DateTime today = ref.watch(localCalendarDayProvider);
     final TaskActionsController actions = ref.read(taskActionsProvider);
     final TaskWorkflowHelper workflow = TaskWorkflowHelper(
       context: context,
@@ -104,33 +99,13 @@ class _RelationTreeDrawerState extends ConsumerState<RelationTreeDrawer> {
           onToggleCollapse: node.children.isEmpty
               ? null
               : () => _toggleCollapse(task.id),
-          menuCallbacks: TaskContextMenuCallbacks(
+          menuCallbacks: workflow.buildMenuCallbacks(
+            task,
             isSubtreeCollapsed: isCollapsed,
             onToggleSubtree: node.children.isEmpty
                 ? null
                 : () => _toggleCollapse(task.id),
-            onToggleDone: () => workflow.toggleDone(task),
-            onEdit: () => workflow.openEditDialog(task),
             onReparent: () => handleReparent(task),
-            onUnschedule: task.isScheduled
-                ? () => workflow.runAction(
-                      () => actions.unscheduleTask(task.id),
-                      successMessage: '已取消排期',
-                    )
-                : null,
-            onDeferNext: () => workflow.deferTask(
-              task,
-              task.granularity.shiftPeriodKey(task.periodKey, 1),
-            ),
-            onDeferPick: () => workflow.handleDeferPick(task),
-            onCopyNext: () => workflow.copyTask(
-              task,
-              task.granularity.shiftPeriodKey(task.periodKey, 1),
-            ),
-            onCopyPick: () => workflow.handleCopyPick(task),
-            onChangeStatus: (TaskStatus s) =>
-                workflow.changeStatus(task, s),
-            onDelete: () => workflow.handleSafeDelete(task),
           ),
         ),
       );

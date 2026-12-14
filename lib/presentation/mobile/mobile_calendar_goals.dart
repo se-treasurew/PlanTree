@@ -25,6 +25,7 @@ class MobileCalendarGoals extends StatelessWidget {
     final tokens = context.tokens;
     final type = Theme.of(context).textTheme;
     final label = '${granularity.label}任务';
+    final deferred = goals.where((task) => task.deferCount > 0).length;
     return Padding(
       padding: EdgeInsets.symmetric(
         horizontal: tokens.space3,
@@ -54,14 +55,27 @@ class MobileCalendarGoals extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  Text(label, style: type.titleSmall),
-                  SizedBox(width: tokens.space1),
-                  Text(
-                    '${goals.length}',
-                    style: AppTheme.tabular(type.bodySmall!)
-                        .copyWith(color: tokens.textSecondary),
+                  Flexible(
+                    child: Wrap(
+                      spacing: tokens.space1,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(label, style: type.titleSmall),
+                        Text(
+                          '${goals.length}',
+                          style: AppTheme.tabular(type.bodySmall!)
+                              .copyWith(color: tokens.textSecondary),
+                        ),
+                        if (deferred > 0)
+                          Text(
+                            '顺延 $deferred',
+                            style: AppTheme.tabular(type.labelSmall!)
+                                .copyWith(color: tokens.textSecondary),
+                          ),
+                      ],
+                    ),
                   ),
-                  SizedBox(width: tokens.space3),
+                  SizedBox(width: tokens.space2),
                   Expanded(
                     child: !expanded && goals.isNotEmpty
                         ? TaskColorText(

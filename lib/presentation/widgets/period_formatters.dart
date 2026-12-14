@@ -1,9 +1,49 @@
 import '../../core/utils/minute_utils.dart';
 import '../../core/utils/period_key_utils.dart';
 import '../../domain/models/granularity.dart';
+import '../../domain/models/task_item.dart';
 
 /// Concise Chinese calendar & period display formatters for desktop UI headers.
 abstract final class PeriodFormatters {
+  static String currentName(Granularity scale) => switch (scale) {
+    Granularity.day => '今天',
+    Granularity.week => '本周',
+    Granularity.month => '本月',
+    Granularity.year => '今年',
+  };
+
+  static String nextName(Granularity scale) => switch (scale) {
+    Granularity.day => '明天',
+    Granularity.week => '下周',
+    Granularity.month => '下月',
+    Granularity.year => '明年',
+  };
+
+  static String deferHistory(TaskItem task) =>
+      '顺延 ${task.deferCount} 次 · ${task.originalPeriodKey} → ${task.periodKey}';
+
+  /// A short source still includes the year when the move crosses New Year.
+  static String deferOrigin(TaskItem task) =>
+      _compactPeriod(task, task.originalPeriodKey);
+
+  static String compactDeferRange(TaskItem task) =>
+      '${deferOrigin(task)}→${_compactPeriod(task, task.periodKey)}';
+
+  static String _compactPeriod(TaskItem task, String key) {
+    final origin = task.originalPeriodKey;
+    if (key.length < 7 ||
+        origin.length < 7 ||
+        !task.periodKey.startsWith(origin.substring(0, 4))) {
+      return key;
+    }
+    return switch (task.granularity) {
+      Granularity.day => key.substring(5).replaceAll('-', '/'),
+      Granularity.week => key.substring(5),
+      Granularity.month => '${key.substring(5)}月',
+      Granularity.year => key,
+    };
+  }
+
   static const List<String> weekdayShortLabels = <String>[
     '一',
     '二',

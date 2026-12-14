@@ -20,7 +20,9 @@ class ParentPickerSectionHeader extends StatelessWidget {
     final TextTheme textTheme = Theme.of(context).textTheme;
     return Padding(
       padding: EdgeInsets.only(top: tokens.space2, bottom: tokens.space1),
-      child: Row(
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: tokens.space1,
         children: <Widget>[
           Text(
             title,
@@ -30,8 +32,7 @@ class ParentPickerSectionHeader extends StatelessWidget {
               letterSpacing: 0.4,
             ),
           ),
-          if (count != null) ...<Widget>[
-            SizedBox(width: tokens.space1),
+          if (count != null)
             Text(
               '$count',
               style: AppTheme.tabular(
@@ -39,7 +40,6 @@ class ParentPickerSectionHeader extends StatelessWidget {
                     .copyWith(color: tokens.textMuted),
               ),
             ),
-          ],
         ],
       ),
     );
@@ -87,24 +87,13 @@ class ParentCandidateMetaPills extends StatelessWidget {
         ),
     ];
 
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        for (int i = 0; i < pills.length; i++) ...<Widget>[
-          if (i > 0) SizedBox(width: tokens.space1),
-          pills[i],
-        ],
-      ],
-    );
+    return Wrap(spacing: tokens.space1, runSpacing: tokens.space1, children: pills);
   }
 }
 
 class _MetaPill extends StatelessWidget {
   const _MetaPill({
-    required this.label,
-    required this.bg,
-    required this.border,
-    required this.fg,
+    required this.label, required this.bg, required this.border, required this.fg,
   });
 
   final String label;
@@ -165,6 +154,40 @@ class _ParentPickerOptionRowState extends State<ParentPickerOptionRow> {
     final bool touchTarget =
         Theme.of(context).platform == TargetPlatform.android;
     final bool muted = entry != null && entry.isFinished && !widget.selected;
+    final bool stack = touchTarget || MediaQuery.textScalerOf(context).scale(12) > 15;
+    final Widget title = Text(
+      entry?.task.title ?? widget.plainLabel!,
+      maxLines: stack ? 2 : 1,
+      overflow: TextOverflow.ellipsis,
+      style: textTheme.bodySmall?.copyWith(
+        color: widget.selected
+            ? tokens.accentPrimary
+            : (muted ? tokens.textMuted : tokens.textPrimary),
+        fontWeight: widget.selected ? FontWeight.w600 : FontWeight.w400,
+        decoration: entry?.task.status == TaskStatus.done
+            ? TextDecoration.lineThrough
+            : TextDecoration.none,
+      ),
+    );
+    final Widget? badge = entry == null ? null : PeriodRangeTooltip(
+      granularity: entry.task.granularity, periodKey: entry.task.periodKey,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+        decoration: BoxDecoration(
+          color: tokens.bgSurface, borderRadius: BorderRadius.circular(tokens.radiusSm),
+          border: Border.all(color: tokens.borderSubtle, width: tokens.borderWidth),
+        ),
+        child: Text(
+          PeriodFormatters.formatPeriodBadge(entry.task.granularity, entry.task.periodKey),
+          style: AppTheme.tabular((textTheme.labelSmall ?? const TextStyle()).copyWith(
+            fontSize: 10.5, color: muted ? tokens.textMuted : tokens.textSecondary,
+          )),
+        ),
+      ),
+    );
+    final Widget? pills = entry != null && (entry.isCrossPeriod || entry.isFinished)
+        ? ParentCandidateMetaPills(entry: entry, highlighted: widget.selected)
+        : null;
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -194,50 +217,30 @@ class _ParentPickerOptionRowState extends State<ParentPickerOptionRow> {
             ),
           ),
           child: Row(
+            spacing: tokens.space2,
             children: <Widget>[
-              if (entry != null) ...<Widget>[
-                PeriodRangeTooltip(
-                  granularity: entry.task.granularity, periodKey: entry.task.periodKey,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                    decoration: BoxDecoration(
-                      color: tokens.bgSurface, borderRadius: BorderRadius.circular(tokens.radiusSm),
-                      border: Border.all(color: tokens.borderSubtle, width: tokens.borderWidth),
-                    ),
-                    child: Text(
-                      PeriodFormatters.formatPeriodBadge(entry.task.granularity, entry.task.periodKey),
-                      style: AppTheme.tabular((textTheme.labelSmall ?? const TextStyle()).copyWith(
-                        fontSize: 10.5, color: muted ? tokens.textMuted : tokens.textSecondary,
-                      )),
-                    ),
+              if (stack)
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: tokens.space1,
+                    children: <Widget>[
+                      if (badge != null) Wrap(
+                        spacing: tokens.space1,
+                        runSpacing: tokens.space1,
+                        children: <Widget>[badge, ?pills],
+                      ),
+                      title,
+                    ],
                   ),
                 ),
-                SizedBox(width: tokens.space2),
+              if (!stack) ...<Widget>[
+                ?badge,
+                Expanded(child: title),
+                ?pills,
               ],
-              Expanded(
-                child: Text(
-                  entry != null ? entry.task.title : widget.plainLabel!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: widget.selected
-                        ? tokens.accentPrimary
-                        : (muted ? tokens.textMuted : tokens.textPrimary),
-                    fontWeight: widget.selected ? FontWeight.w600 : FontWeight.w400,
-                    decoration: entry?.task.status == TaskStatus.done
-                        ? TextDecoration.lineThrough
-                        : TextDecoration.none,
-                  ),
-                ),
-              ),
-              if (entry != null && (entry.isCrossPeriod || entry.isFinished)) ...<Widget>[
-                SizedBox(width: tokens.space2),
-                ParentCandidateMetaPills(entry: entry, highlighted: widget.selected),
-              ],
-              if (widget.selected) ...<Widget>[
-                SizedBox(width: tokens.space2),
+              if (widget.selected)
                 Icon(Icons.check_rounded, size: 15, color: tokens.accentPrimary),
-              ],
             ],
           ),
         ),

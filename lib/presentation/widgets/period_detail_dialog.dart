@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
-import '../../core/utils/period_key_utils.dart';
 import '../../domain/models/granularity.dart';
 import '../../domain/models/task_item.dart';
 import '../../domain/models/task_status.dart';
@@ -64,8 +63,8 @@ class _PeriodDetailDialogState extends ConsumerState<_PeriodDetailDialog> {
   Widget build(BuildContext context) {
     final AppTokens tokens = context.tokens;
     final TextTheme textTheme = Theme.of(context).textTheme;
-    final DateTime today =
-        PeriodKeyUtils.dateOnly(ref.watch(localClockProvider)());
+    final DateTime today = ref.watch(localCalendarDayProvider);
+    final lifecycle = ref.watch(taskLifecycleServiceProvider);
     final List<TaskItem> allTasks =
         ref.watch(allLiveTasksProvider).value ?? const <TaskItem>[];
     final Map<String, TaskItem> tasksById = ref.watch(liveTasksByIdProvider);
@@ -169,6 +168,7 @@ class _PeriodDetailDialogState extends ConsumerState<_PeriodDetailDialog> {
                           final TaskItem task = tasks[index];
                           return TaskTile(
                             task: task,
+                            isOverdue: lifecycle.isOverdue(task, today),
                             parentTask: task.parentId == null
                                 ? null
                                 : tasksById[task.parentId!],

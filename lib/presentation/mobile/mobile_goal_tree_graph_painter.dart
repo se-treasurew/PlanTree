@@ -3,12 +3,14 @@ part of 'mobile_goal_tree_graph_scene.dart';
 class _TreeSceneBackdrop extends StatelessWidget {
   const _TreeSceneBackdrop({
     required this.scene,
+    required this.overdueIds,
     required this.visible,
     required this.detailed,
     required this.drag,
   });
 
   final MobileGoalTreeScene scene;
+  final Set<String> overdueIds;
   final Rect visible;
   final bool detailed;
   final _TreeDragSession? drag;
@@ -21,6 +23,7 @@ class _TreeSceneBackdrop extends StatelessWidget {
           child: CustomPaint(
             key: const ValueKey<String>('mobile_tree_backdrop'),
             painter: _TreeScenePainter(
+              overdueIds: overdueIds,
               layout: scene.layout,
               visible: visible,
               offset: scene.viewport.translation,
@@ -42,6 +45,7 @@ class _TreeSceneBackdrop extends StatelessWidget {
 
 class _TreeScenePainter extends CustomPainter {
   const _TreeScenePainter({
+    required this.overdueIds,
     required this.layout,
     required this.visible,
     required this.offset,
@@ -56,6 +60,7 @@ class _TreeScenePainter extends CustomPainter {
   });
 
   final TreeGraphLayoutResult layout;
+  final Set<String> overdueIds;
   final Rect visible;
   final Offset offset;
   final double scale;
@@ -127,7 +132,8 @@ class _TreeScenePainter extends CustomPainter {
         shape,
         fill..color = frame.fill.withValues(alpha: opacity),
       );
-      final Color accent = _accentColor(task, node.node.isViewHidden);
+      final overdue = overdueIds.contains(task.id);
+      final Color accent = _accentColor(task, node.node.isViewHidden, overdue);
       canvas.drawRRect(
         RRect.fromRectAndCorners(
           Rect.fromLTWH(rect.left, rect.top, stripeWidth, rect.height),
@@ -159,17 +165,40 @@ class _TreeScenePainter extends CustomPainter {
           fill..color = tokens.taskColor(color).withValues(alpha: opacity),
         );
       }
+      var left = rect.left + stripeWidth + tokens.space1;
+      if (task.deferCount > 0 && scale < _kSemanticOverviewScale) {
+        // At fit-to-screen zoom there is no room for the period label.
+        // Reserve a double chevron without covering the task's color swatch.
+        final size = math.min(tokens.space1, rect.height * 0.25);
+        final y = rect.center.dy;
+        final x = rect.left + stripeWidth + size * 0.75;
+        final arrows = Path();
+        for (final offset in [x, x + size * 1.25]) {
+          arrows
+            ..moveTo(offset, y - size)
+            ..lineTo(offset + size, y)
+            ..lineTo(offset, y + size);
+        }
+        canvas.drawPath(
+          arrows,
+          border
+            ..strokeWidth = math.min(size, tokens.borderWidth * 1.5)
+            ..color = tokens.accentPrimary.withValues(alpha: opacity),
+        );
+        left = x + size * 3;
+      }
       if (scale >= _kSemanticOverviewScale || node.depth == 0) {
         _paintLabel(
           canvas,
           node,
           Rect.fromLTRB(
-            rect.left + stripeWidth + tokens.space1,
+            left,
             rect.top + frame.width,
             rect.right - tokens.space1,
             rect.bottom - frame.width,
           ),
           swatch: swatch,
+          overdue: overdue,
           focused: focused,
           opacity: opacity,
         );
@@ -177,10 +206,10 @@ class _TreeScenePainter extends CustomPainter {
     }
   }
 
-  Color _accentColor(TaskItem task, bool hidden) {
+  Color _accentColor(TaskItem task, bool hidden, bool overdue) {
     if (hidden || task.isCancelled) return tokens.textMuted;
     if (task.isDone) return tokens.semanticDone;
-    if (task.deferCount > 0) return tokens.semanticOverdue;
+    if (overdue) return tokens.semanticOverdue;
     return switch (task.granularity) {
       Granularity.year => tokens.accentPrimary,
       Granularity.month => tokens.accentPrimary.withValues(alpha: 0.72),
@@ -191,6 +220,7 @@ class _TreeScenePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _TreeScenePainter oldDelegate) =>
+      !identical(overdueIds, oldDelegate.overdueIds) ||
       !identical(layout, oldDelegate.layout) ||
       visible != oldDelegate.visible ||
       offset != oldDelegate.offset ||

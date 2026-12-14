@@ -2,10 +2,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
+import '../../domain/models/granularity.dart';
 import '../../domain/models/task_item.dart';
 import 'linear_surface_button.dart';
+import 'period_overdue_button.dart';
 import 'task_color_mark.dart';
 import 'task_context_menu.dart';
+import 'task_period_markers.dart';
 import 'task_tile_parts.dart';
 
 /// Compact upper-goal strip shared by Week (`WEEK`), Month (`MONTH`), and
@@ -14,25 +17,19 @@ class PeriodGoalStrip extends StatelessWidget {
   const PeriodGoalStrip({
     super.key,
     required this.title,
+    required this.granularity,
     required this.addButtonLabel,
     required this.tasks,
     required this.onAddGoal,
-    required this.onToggleDone,
-    required this.onEdit,
-    required this.onOpenTree,
-    required this.onDelete,
-    this.menuCallbacksBuilder,
+    required this.menuCallbacksBuilder,
   });
 
   final String title;
+  final Granularity granularity;
   final String addButtonLabel;
   final List<TaskItem> tasks;
   final VoidCallback onAddGoal;
-  final ValueChanged<TaskItem> onToggleDone;
-  final ValueChanged<TaskItem> onEdit;
-  final ValueChanged<TaskItem> onOpenTree;
-  final ValueChanged<TaskItem> onDelete;
-  final TaskContextMenuCallbacks Function(TaskItem task)? menuCallbacksBuilder;
+  final TaskContextMenuCallbacks Function(TaskItem task) menuCallbacksBuilder;
 
   @override
   Widget build(BuildContext context) {
@@ -62,6 +59,8 @@ class PeriodGoalStrip extends StatelessWidget {
                 '$title (${tasks.length})',
                 style: AppTheme.tabular(textTheme.titleSmall!),
               ),
+              SizedBox(width: tokens.space2),
+              PeriodOverdueButton(granularity: granularity),
               const Spacer(),
               LinearSurfaceButton(
                 key: ValueKey<String>('add_goal_strip_$title'),
@@ -83,21 +82,24 @@ class PeriodGoalStrip extends StatelessWidget {
           else
             Padding(
               padding: EdgeInsets.only(top: tokens.space2),
-              child: Wrap(
-                spacing: tokens.space2,
-                runSpacing: tokens.space2,
-                children: tasks
-                    .map(
-                      (TaskItem task) => _GoalChip(
-                        task: task,
-                        onToggleDone: () => onToggleDone(task),
-                        onEdit: () => onEdit(task),
-                        onOpenTree: () => onOpenTree(task),
-                        onDelete: () => onDelete(task),
-                        menuCallbacks: menuCallbacksBuilder?.call(task),
-                      ),
-                    )
-                    .toList(),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(context).height * 0.22,
+                ),
+                child: SingleChildScrollView(
+                  child: Wrap(
+                    spacing: tokens.space2,
+                    runSpacing: tokens.space2,
+                    children: tasks
+                        .map(
+                          (TaskItem task) => _GoalChip(
+                            task: task,
+                            menuCallbacks: menuCallbacksBuilder(task),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                ),
               ),
             ),
         ],
@@ -107,21 +109,10 @@ class PeriodGoalStrip extends StatelessWidget {
 }
 
 class _GoalChip extends StatefulWidget {
-  const _GoalChip({
-    required this.task,
-    required this.onToggleDone,
-    required this.onEdit,
-    required this.onOpenTree,
-    required this.onDelete,
-    this.menuCallbacks,
-  });
+  const _GoalChip({required this.task, required this.menuCallbacks});
 
   final TaskItem task;
-  final VoidCallback onToggleDone;
-  final VoidCallback onEdit;
-  final VoidCallback onOpenTree;
-  final VoidCallback onDelete;
-  final TaskContextMenuCallbacks? menuCallbacks;
+  final TaskContextMenuCallbacks menuCallbacks;
 
   @override
   State<_GoalChip> createState() => _GoalChipState();
@@ -135,6 +126,7 @@ class _GoalChipState extends State<_GoalChip> {
     final AppTokens tokens = context.tokens;
     final TaskItem task = widget.task;
     final bool muted = task.isDone || task.isCancelled;
+    final actions = widget.menuCallbacks;
 
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
@@ -146,82 +138,94 @@ class _GoalChipState extends State<_GoalChip> {
             context: context,
             globalPosition: details.globalPosition,
             task: task,
-            callbacks: widget.menuCallbacks ??
-                TaskContextMenuCallbacks(
-                  onToggleDone: widget.onToggleDone,
-                  onEdit: widget.onEdit,
-                  onOpenTree: widget.onOpenTree,
-                  onDelete: widget.onDelete,
-                ),
+            callbacks: actions,
           );
         },
         child: AnimatedContainer(
-        duration: tokens.hoverDuration,
-        constraints: const BoxConstraints(maxWidth: 280),
-        padding: EdgeInsets.symmetric(horizontal: tokens.space2, vertical: 5),
-        decoration: BoxDecoration(
-          color: _hovered ? tokens.bgHover : tokens.bgSurface,
-          borderRadius: BorderRadius.circular(tokens.radiusMd),
-          border: Border.all(
-            color: _hovered ? tokens.borderStrong : tokens.borderSubtle,
-            width: tokens.borderWidth,
+          duration: tokens.hoverDuration,
+          constraints: const BoxConstraints(maxWidth: 320),
+          padding: EdgeInsets.symmetric(horizontal: tokens.space2, vertical: 5),
+          decoration: BoxDecoration(
+            color: _hovered ? tokens.bgHover : tokens.bgSurface,
+            borderRadius: BorderRadius.circular(tokens.radiusMd),
+            border: Border.all(
+              color: _hovered ? tokens.borderStrong : tokens.borderSubtle,
+              width: tokens.borderWidth,
+            ),
           ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            TaskStatusCheckbox(
-              status: task.status,
-              onTap: widget.onToggleDone,
-            ),
-            SizedBox(width: tokens.space2),
-            Flexible(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: widget.onEdit,
-                child: TaskColorText(
-                  task.title,
-                  color: task.color,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        fontWeight: FontWeight.w500,
-                        color: muted ? tokens.textMuted : tokens.textPrimary,
-                        decoration: muted
-                            ? TextDecoration.lineThrough
-                            : TextDecoration.none,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              TaskStatusCheckbox(
+                status: task.status,
+                onTap: actions.onToggleDone,
+              ),
+              SizedBox(width: tokens.space2),
+              Flexible(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: actions.onEdit,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      TaskColorText(
+                        task.title,
+                        color: task.color,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w500,
+                          color: muted ? tokens.textMuted : tokens.textPrimary,
+                          decoration: muted
+                              ? TextDecoration.lineThrough
+                              : TextDecoration.none,
+                        ),
                       ),
+                      TaskPeriodMarkers(task: task),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            SizedBox(width: tokens.space1),
-            GestureDetector(
-              key: ValueKey<String>('goal_tree_${task.id}'),
-              behavior: HitTestBehavior.opaque,
-              onTap: widget.onOpenTree,
-              child: Tooltip(
-                message: '查看关联树',
-                child: Icon(
-                  Icons.account_tree_outlined,
-                  size: 13,
-                  color: tokens.textSecondary,
-                ),
-              ),
-            ),
-            if (_hovered) ...<Widget>[
               SizedBox(width: tokens.space1),
+              if (task.isTodo && actions.onDeferPick != null)
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: tokens.space1),
+                  child: LinearSurfaceButton(
+                    key: ValueKey('goal_defer_${task.id}'),
+                    label: '顺延',
+                    tooltip: '选择顺延目标周期',
+                    compact: true,
+                    onTap: actions.onDeferPick,
+                  ),
+                ),
               GestureDetector(
+                key: ValueKey<String>('goal_tree_${task.id}'),
                 behavior: HitTestBehavior.opaque,
-                onTap: widget.onDelete,
-                child: Icon(
-                  Icons.delete_outline,
-                  size: 13,
-                  color: tokens.textMuted,
+                onTap: actions.onOpenTree,
+                child: Tooltip(
+                  message: '查看关联树',
+                  child: Icon(
+                    Icons.account_tree_outlined,
+                    size: 13,
+                    color: tokens.textSecondary,
+                  ),
                 ),
               ),
+              if (_hovered) ...<Widget>[
+                SizedBox(width: tokens.space1),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: actions.onDelete,
+                  child: Icon(
+                    Icons.delete_outline,
+                    size: 13,
+                    color: tokens.textMuted,
+                  ),
+                ),
+              ],
             ],
-          ],
-        ),
+          ),
         ),
       ),
     );

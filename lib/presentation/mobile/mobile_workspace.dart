@@ -39,17 +39,13 @@ class _MobileWorkspaceState extends ConsumerState<MobileWorkspace> {
   AppSection _lastCalendar = AppSection.day;
   bool _confirmingExit = false;
   late final AppLifecycleListener _lifecycle;
-  Timer? _midnight;
 
   void _refreshToday() {
     if (!mounted) return;
-    _midnight?.cancel();
     final now = ref.read(localClockProvider)();
     if (PeriodKeyUtils.dateOnly(now) != ref.read(localCalendarDayProvider)) {
       ref.invalidate(localCalendarDayProvider);
     }
-    final tomorrow = DateTime(now.year, now.month, now.day + 1);
-    _midnight = Timer(tomorrow.difference(now), _refreshToday);
   }
 
   @override
@@ -67,7 +63,6 @@ class _MobileWorkspaceState extends ConsumerState<MobileWorkspace> {
 
   @override
   void dispose() {
-    _midnight?.cancel();
     _lifecycle.dispose();
     ScreenOrientationService.instance.release(this);
     super.dispose();

@@ -100,6 +100,9 @@ class _ParentTaskPickerDialogState extends State<_ParentTaskPickerDialog> {
   Widget build(BuildContext context) {
     final AppTokens tokens = context.tokens;
     final TextTheme textTheme = Theme.of(context).textTheme;
+    final bool touch = Theme.of(context).platform == TargetPlatform.android;
+    final bool scrollAll = touch || MediaQuery.sizeOf(context).height < 500 ||
+        MediaQuery.textScalerOf(context).scale(12) > 15;
     final bool isSearching = _query.trim().isNotEmpty;
     final ParentCandidateCatalog catalog = _relationService.buildParentCandidates(
       childGranularity: widget.childGranularity,
@@ -114,6 +117,7 @@ class _ParentTaskPickerDialogState extends State<_ParentTaskPickerDialog> {
     final String badge = PeriodFormatters.formatPeriodBadge(widget.childGranularity, widget.childPeriodKey);
 
     return Dialog(
+      insetPadding: touch ? EdgeInsets.all(tokens.space2) : null,
       backgroundColor: tokens.bgSurface,
       elevation: 0,
       shape: RoundedRectangleBorder(
@@ -124,13 +128,11 @@ class _ParentTaskPickerDialogState extends State<_ParentTaskPickerDialog> {
         constraints: const BoxConstraints(maxWidth: 460, maxHeight: 520),
         child: Padding(
           padding: EdgeInsets.all(tokens.space4),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
+          child: _body(scrollAll, <Widget>[
               Text(widget.title, style: textTheme.titleLarge),
               SizedBox(height: tokens.space1),
-              Text(widget.subtitle ?? '当前任务周期：$badge（优先展示匹配周期的待办上层任务）', style: textTheme.bodySmall),
+              Text(widget.subtitle ?? '当前任务周期：$badge（优先展示匹配周期的待办上层任务）',
+                  style: textTheme.bodySmall, maxLines: 3, overflow: TextOverflow.ellipsis),
               SizedBox(height: tokens.space3),
               TextField(
                 key: const ValueKey<String>('parent_picker_search'),
@@ -151,12 +153,12 @@ class _ParentTaskPickerDialogState extends State<_ParentTaskPickerDialog> {
                 onChanged: (String v) => setState(() => _query = v),
               ),
               SizedBox(height: tokens.space2),
-              Flexible(
-                child: ListView(
-                  shrinkWrap: true,
-                  children: _buildOptions(tokens, textTheme, catalog, isSearching, pinCurrent),
-                ),
-              ),
+              if (scrollAll)
+                ..._buildOptions(tokens, textTheme, catalog, isSearching, pinCurrent)
+              else Flexible(child: ListView(
+                shrinkWrap: true,
+                children: _buildOptions(tokens, textTheme, catalog, isSearching, pinCurrent),
+              )),
               SizedBox(height: tokens.space3),
               Row(
                 children: <Widget>[
@@ -169,15 +171,18 @@ class _ParentTaskPickerDialogState extends State<_ParentTaskPickerDialog> {
                     ),
                   ),
                   SizedBox(width: tokens.space2),
-                  LinearSurfaceButton(label: '取消', onTap: () => Navigator.of(context).pop()),
+                  LinearSurfaceButton(label: '取消', touchTarget: touch, onTap: () => Navigator.of(context).pop()),
                 ],
               ),
-            ],
-          ),
+          ]),
         ),
       ),
     );
   }
+
+  Widget _body(bool scrollAll, List<Widget> children) => scrollAll
+      ? ListView(padding: EdgeInsets.zero, shrinkWrap: true, children: children)
+      : Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: children);
 
   List<Widget> _buildOptions(
     AppTokens tokens,

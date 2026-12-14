@@ -2,9 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_tokens.dart';
+import '../../domain/models/granularity.dart';
 import '../../domain/models/task_item.dart';
 import '../providers/day_view_providers.dart';
 import '../providers/repository_providers.dart';
+import '../widgets/linear_surface_button.dart';
 import '../widgets/task_text_content.dart';
 import '../widgets/task_tile_parts.dart';
 import '../widgets/task_workflow_helper.dart';
@@ -134,6 +136,15 @@ class MobileTaskRow extends ConsumerWidget {
                 ),
               ),
             ),
+            if (task.isTodo && task.granularity != Granularity.day)
+              LinearSurfaceButton(
+                key: ValueKey('goal_defer_${task.id}'),
+                label: '顺延',
+                tooltip: '选择顺延目标周期',
+                touchTarget: true,
+                compact: true,
+                onTap: () => workflow.handleDeferPick(task),
+              ),
             SizedBox(
               width: tokens.touchTargetMin,
               height: tokens.touchTargetMin,

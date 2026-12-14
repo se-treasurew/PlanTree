@@ -94,7 +94,6 @@ class TaskMetaBadges extends StatelessWidget {
     this.showPeriod = false,
     this.viewHidden = false,
     this.showReminder = false,
-    this.compactDefer = false,
     this.isOverdue = false,
   });
 
@@ -105,7 +104,6 @@ class TaskMetaBadges extends StatelessWidget {
   final bool showPeriod;
   final bool viewHidden;
   final bool showReminder;
-  final bool compactDefer;
   final bool isOverdue;
 
   @override
@@ -169,16 +167,15 @@ class TaskMetaBadges extends StatelessWidget {
         );
       }
     }
-    if (compactDefer && task.deferCount > 0) {
+    if (task.deferCount > 0) {
       badges.add(DeferBadge(count: task.deferCount));
-    } else if (task.deferCount > 0) {
-      badges.add(
-        _MetaBadge(
-          label: '顺延 ${task.deferCount} 次',
-          background: tokens.semanticOverdueBg,
-          foreground: tokens.semanticOverdue,
-        ),
-      );
+      if (task.originalPeriodKey != task.periodKey) {
+        badges.add(_MetaBadge(
+          label: '来自 ${task.originalPeriodKey}',
+          background: tokens.bgHover,
+          foreground: tokens.textSecondary,
+        ));
+      }
     }
     if (task.isCancelled) {
       badges.add(

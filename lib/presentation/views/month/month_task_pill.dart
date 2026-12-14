@@ -4,6 +4,7 @@ import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/task_item.dart';
 import '../../widgets/task_color_mark.dart';
 import '../../widgets/task_context_menu.dart';
+import '../../widgets/task_period_markers.dart';
 
 class MonthTaskPill extends StatelessWidget {
   const MonthTaskPill({
@@ -47,19 +48,29 @@ class MonthTaskPill extends StatelessWidget {
               : (muted ? tokens.bgCanvas : tokens.bgSelected),
           borderRadius: BorderRadius.circular(tokens.radiusSm),
         ),
-        child: TaskColorText(
-          task.title,
-          color: task.color,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            color: muted
-                ? tokens.textMuted
-                : (isOverdue ? tokens.semanticOverdue : tokens.textPrimary),
-            decoration: muted
-                ? TextDecoration.lineThrough
-                : TextDecoration.none,
-          ),
+        child: Row(
+          children: [
+            Expanded(
+              child: TaskColorText(
+                task.title,
+                color: task.color,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: muted
+                      ? tokens.textMuted
+                      : (isOverdue
+                            ? tokens.semanticOverdue
+                            : tokens.textPrimary),
+                  decoration: muted
+                      ? TextDecoration.lineThrough
+                      : TextDecoration.none,
+                ),
+              ),
+            ),
+            if (task.deferCount > 0)
+              TaskPeriodMarkers(task: task, iconsOnly: true),
+          ],
         ),
       ),
     );

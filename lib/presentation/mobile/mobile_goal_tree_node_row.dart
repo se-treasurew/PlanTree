@@ -8,6 +8,7 @@ import '../../domain/models/task_tree_node.dart';
 import '../views/tree_review/tree_graph_parts.dart';
 import '../widgets/period_formatters.dart';
 import '../widgets/task_color_mark.dart';
+import '../widgets/task_period_markers.dart';
 import '../widgets/task_tile_parts.dart';
 import '../widgets/task_workflow_helper.dart';
 import 'mobile_task_actions.dart';
@@ -127,12 +128,7 @@ class MobileGoalTreeNodeRow extends ConsumerWidget {
                           foreground: tokens.textMuted,
                           bordered: true,
                         ),
-                      if (task.deferCount > 0)
-                        TreeGraphBadge(
-                          label: '顺延 ${task.deferCount} 次',
-                          background: tokens.semanticOverdueBg,
-                          foreground: tokens.semanticOverdue,
-                        ),
+                      TaskPeriodMarkers(task: task, showHistory: true),
                       if (isCollapsed && hiddenDescendantCount > 0)
                         TreeGraphBadge(
                           label: '+$hiddenDescendantCount 子任务',

@@ -7,8 +7,8 @@ import '../../domain/models/granularity.dart';
 import '../../domain/models/task_item.dart';
 import '../../domain/models/task_tree_node.dart';
 import '../providers/day_view_providers.dart';
-import '../providers/repository_providers.dart';
 import '../providers/workspace_providers.dart';
+import '../views/tree_review/tree_filter_period.dart';
 import '../views/tree_review/tree_overview_filter.dart';
 import '../widgets/task_workflow_helper.dart';
 import 'mobile_goal_tree_graph.dart';
@@ -23,13 +23,6 @@ import 'mobile_task_actions.dart' show childGranularityFor;
 import 'mobile_tree_reparent_actions.dart';
 
 export 'mobile_task_relations_dialog.dart' show showMobileTaskRelations;
-
-final _mobileFilteredForestProvider = Provider.autoDispose<List<TaskTreeNode>>(
-  (Ref ref) => applyTreeOverviewFilter(
-    ref.watch(taskForestProvider),
-    ref.watch(treeOverviewFilterProvider),
-  ),
-);
 
 class MobileGoalTree extends ConsumerStatefulWidget {
   const MobileGoalTree({super.key});
@@ -68,7 +61,7 @@ class _MobileGoalTreeState extends ConsumerState<MobileGoalTree> {
   }) {
     _movedTaskToFocus = null;
     final List<String>? ancestors = ancestorIdsInForest(
-      forest ?? ref.read(_mobileFilteredForestProvider),
+      forest ?? ref.read(filteredTaskForestProvider).nodes,
       taskId,
     );
     if (ancestors == null) return;
@@ -85,7 +78,7 @@ class _MobileGoalTreeState extends ConsumerState<MobileGoalTree> {
 
   void _requestMovedFocus(TaskItem task) {
     _movedTaskToFocus = task;
-    _focusCommittedMove(ref.read(_mobileFilteredForestProvider));
+    _focusCommittedMove(ref.read(filteredTaskForestProvider).nodes);
   }
 
   void _focusCommittedMove(List<TaskTreeNode> forest) {
@@ -123,9 +116,11 @@ class _MobileGoalTreeState extends ConsumerState<MobileGoalTree> {
 
   @override
   Widget build(BuildContext context) {
-    final DateTime today = ref.watch(localClockProvider)();
+    final DateTime today = ref.watch(localCalendarDayProvider);
     final TreeOverviewFilter filter = ref.watch(treeOverviewFilterProvider);
-    final List<TaskTreeNode> forest = ref.watch(_mobileFilteredForestProvider);
+    ref.listen(treePeriodScopeProvider, (_, _) => _viewport.fit(notify: false));
+    final result = ref.watch(filteredTaskForestProvider);
+    final forest = result.nodes;
     final bool graphMode =
         ref.watch(treeOverviewModeProvider) == TreeOverviewMode.graph;
     final Set<String> collapsedIds = ref.watch(collapsedTreeNodeIdsProvider);
@@ -146,8 +141,8 @@ class _MobileGoalTreeState extends ConsumerState<MobileGoalTree> {
       onMoved: _requestMovedFocus,
     );
     ref.listen(
-      _mobileFilteredForestProvider,
-      (_, List<TaskTreeNode> next) => _focusCommittedMove(next),
+      filteredTaskForestProvider,
+      (_, TreeFilterResult next) => _focusCommittedMove(next.nodes),
     );
     void chooseParent(TaskItem task) => unawaited(reparent.chooseParent(task));
     void addChild(TaskItem parent) =>
@@ -166,7 +161,7 @@ class _MobileGoalTreeState extends ConsumerState<MobileGoalTree> {
             MobileGoalTreeHeader(
               filter: filter,
               graphMode: graphMode,
-              nodeCount: summary.total,
+              nodeCount: result.matchCount ?? summary.total,
               onModeChanged: (bool value) => ref
                   .read(treeOverviewModeProvider.notifier)
                   .select(
@@ -182,7 +177,10 @@ class _MobileGoalTreeState extends ConsumerState<MobileGoalTree> {
             ),
           ],
         ),
+        if (filter == TreeOverviewFilter.deferred)
+          const TreeFilterPeriod(mobile: true),
         Expanded(
+          key: ValueKey(ref.watch(treePeriodScopeProvider)),
           child: ref
               .watch(allLiveTasksProvider)
               .when(

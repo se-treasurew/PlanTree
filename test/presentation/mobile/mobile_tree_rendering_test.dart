@@ -32,30 +32,38 @@ class _PaintLog extends TestRecordingCanvas {
       .map((Invocation call) => call.positionalArguments.last as Paint);
 }
 
-TaskTreeNode _node(String id, {String? parent, bool folded = false}) =>
-    TaskTreeNode(
-      task: TaskItem(
-        id: id,
-        title: folded ? '长标题不能挤掉折叠的子任务数量' : '目标$id',
-        color: folded ? TaskColor.orange : null,
-        granularity: parent == null ? Granularity.year : Granularity.day,
-        periodKey: parent == null ? '2026' : '2026-12-13',
-        originalPeriodKey: parent == null ? '2026' : '2026-12-13',
-        parentId: parent,
-        createdAtUtcMs: 1,
-        updatedAtUtcMs: 1,
-      ),
-      isViewHidden: false,
-      children: <TaskTreeNode>[
-        if (id == 'root') _node('source', parent: id),
-        if (folded)
-          for (int i = 0; i < 12; i++) _node('child$i', parent: id),
-      ],
-    );
+TaskTreeNode _node(
+  String id, {
+  String? parent,
+  bool folded = false,
+  bool deferred = false,
+}) => TaskTreeNode(
+  task: TaskItem(
+    id: id,
+    title: folded ? '长标题不能挤掉折叠的子任务数量' : '目标$id',
+    color: folded ? TaskColor.orange : null,
+    granularity: parent == null ? Granularity.year : Granularity.day,
+    periodKey: parent == null ? '2026' : '2026-12-13',
+    originalPeriodKey: deferred
+        ? '2025'
+        : (parent == null ? '2026' : '2026-12-13'),
+    deferCount: deferred ? 1 : 0,
+    parentId: parent,
+    createdAtUtcMs: 1,
+    updatedAtUtcMs: 1,
+  ),
+  isViewHidden: false,
+  children: <TaskTreeNode>[
+    if (id == 'root') _node('source', parent: id),
+    if (folded)
+      for (int i = 0; i < 12; i++) _node('child$i', parent: id),
+  ],
+);
 
 Future<MobileGoalTreeScene> _pump(
   WidgetTester tester, {
   String? focused,
+  bool deferred = false,
   TreeGraphOrientation orientation = TreeGraphOrientation.vertical,
 }) async {
   final layout =
@@ -67,7 +75,7 @@ Future<MobileGoalTreeScene> _pump(
         canvasPadding: 8,
       ).layoutForest(
         forest: <TaskTreeNode>[
-          _node('root'),
+          _node('root', deferred: deferred),
           _node('folded', folded: true),
           for (int i = 0; i < 24; i++) _node('solo$i'),
         ],
@@ -123,6 +131,22 @@ _PaintLog _record(WidgetTester tester) {
 }
 
 void main() {
+  testWidgets(
+    'deferred nodes keep a chevron below the semantic zoom threshold',
+    (tester) async {
+      final scene = await _pump(tester, deferred: true);
+      // One connector, plus a single double chevron on the deferred root.
+      expect(scene.viewport.scale, lessThan(0.38));
+      expect(_record(tester).paintsFor(#drawPath), hasLength(2));
+      scene.viewport.setPose(0.5, Offset.zero);
+      await tester.pump();
+      expect(_record(tester).paintsFor(#drawPath), hasLength(1));
+      scene.viewport.setPose(1, Offset.zero);
+      await tester.pump();
+      expect(find.text('顺延自 2025'), findsOneWidget);
+    },
+  );
+
   testWidgets('fit keeps a screen-pixel branch and skips unreadable labels', (
     tester,
   ) async {

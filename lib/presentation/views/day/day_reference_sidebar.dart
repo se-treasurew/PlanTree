@@ -4,7 +4,6 @@ import '../../../core/theme/app_tokens.dart';
 import '../../../core/utils/period_key_utils.dart';
 import '../../../domain/models/granularity.dart';
 import '../../../domain/models/task_item.dart';
-import '../../../domain/models/task_status.dart';
 import '../../providers/day_view_providers.dart';
 import '../../widgets/task_context_menu.dart';
 import 'upper_reference_section_header.dart';
@@ -31,11 +30,7 @@ class DayReferenceSidebar extends StatelessWidget {
     this.onToggleSection,
     this.onExpandSection,
     this.onOpenTree,
-    this.onDeferNext,
-    this.onDeferPick,
-    this.onCopyNext,
-    this.onCopyPick,
-    this.onChangeStatus,
+    required this.menuCallbacksBuilder,
   });
 
   static const double sidebarWidth = 240.0;
@@ -54,11 +49,7 @@ class DayReferenceSidebar extends StatelessWidget {
   final ValueChanged<TaskItem> onDeleteUpperTask;
   final void Function(TaskItem childTask, TaskItem parentTask) onAttachChild;
   final ValueChanged<TaskItem>? onOpenTree;
-  final ValueChanged<TaskItem>? onDeferNext;
-  final ValueChanged<TaskItem>? onDeferPick;
-  final ValueChanged<TaskItem>? onCopyNext;
-  final ValueChanged<TaskItem>? onCopyPick;
-  final void Function(TaskItem task, TaskStatus status)? onChangeStatus;
+  final TaskContextMenuCallbacks Function(TaskItem) menuCallbacksBuilder;
 
   @override
   Widget build(BuildContext context) {
@@ -161,24 +152,7 @@ class DayReferenceSidebar extends StatelessWidget {
                 onDelete: () => onDeleteUpperTask(task),
                 onAttachChild: (TaskItem child) => onAttachChild(child, task),
                 onOpenTree: onOpenTree == null ? null : () => onOpenTree!(task),
-                menuCallbacks: TaskContextMenuCallbacks(
-                  onToggleDone: () => onToggleDone(task),
-                  onEdit: () => onEditUpperTask(task),
-                  onOpenTree:
-                      onOpenTree == null ? null : () => onOpenTree!(task),
-                  onDeferNext:
-                      onDeferNext == null ? null : () => onDeferNext!(task),
-                  onDeferPick:
-                      onDeferPick == null ? null : () => onDeferPick!(task),
-                  onCopyNext:
-                      onCopyNext == null ? null : () => onCopyNext!(task),
-                  onCopyPick:
-                      onCopyPick == null ? null : () => onCopyPick!(task),
-                  onChangeStatus: onChangeStatus == null
-                      ? null
-                      : (TaskStatus s) => onChangeStatus!(task, s),
-                  onDelete: () => onDeleteUpperTask(task),
-                ),
+                menuCallbacks: menuCallbacksBuilder(task),
               ),
             ),
           SizedBox(height: tokens.space3),

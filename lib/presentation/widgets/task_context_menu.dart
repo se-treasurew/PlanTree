@@ -4,6 +4,7 @@ import '../../domain/models/granularity.dart';
 import '../../domain/models/task_item.dart';
 import '../../domain/models/task_status.dart';
 import 'instant_context_menu.dart';
+import 'period_formatters.dart';
 
 /// Unified context-menu actions available across all task cards, rows, pills,
 /// timeline blocks, and goal tree nodes.
@@ -14,7 +15,7 @@ enum TaskMenuAction {
   openTree,
   reparent,
   unschedule,
-  deferToday,
+  deferCurrent,
   deferNext,
   deferPick,
   copyNext,
@@ -34,7 +35,8 @@ class TaskContextMenuCallbacks {
     this.onOpenTree,
     this.onReparent,
     this.onUnschedule,
-    this.onDeferToday,
+    this.onDeferCurrent,
+    this.currentPeriodKey,
     this.onDeferNext,
     this.onDeferPick,
     this.onCopyNext,
@@ -50,7 +52,8 @@ class TaskContextMenuCallbacks {
   final VoidCallback? onOpenTree;
   final VoidCallback? onReparent;
   final VoidCallback? onUnschedule;
-  final VoidCallback? onDeferToday;
+  final VoidCallback? onDeferCurrent;
+  final String? currentPeriodKey;
   final VoidCallback? onDeferNext;
   final VoidCallback? onDeferPick;
   final VoidCallback? onCopyNext;
@@ -64,7 +67,7 @@ List<InstantMenuEntry<TaskMenuAction>> buildTaskMenuEntries({
   required TaskItem task,
   required TaskContextMenuCallbacks callbacks,
 }) {
-  final String nextLabel = task.granularity == Granularity.day ? '明天' : '下一周期';
+  final String nextLabel = PeriodFormatters.nextName(task.granularity);
   final List<InstantMenuEntry<TaskMenuAction>> items =
       <InstantMenuEntry<TaskMenuAction>>[];
 
@@ -124,7 +127,7 @@ List<InstantMenuEntry<TaskMenuAction>> buildTaskMenuEntries({
     );
   }
 
-  final bool hasScheduleOps = callbacks.onDeferToday != null ||
+  final bool hasScheduleOps = callbacks.onDeferCurrent != null ||
       callbacks.onDeferNext != null ||
       callbacks.onDeferPick != null ||
       callbacks.onCopyNext != null ||
@@ -133,25 +136,27 @@ List<InstantMenuEntry<TaskMenuAction>> buildTaskMenuEntries({
     items.add(const InstantMenuDivider<TaskMenuAction>());
   }
 
-  if (callbacks.onDeferToday != null) {
+  if (task.isTodo && callbacks.onDeferCurrent != null) {
     items.add(
-      const InstantMenuActionItem<TaskMenuAction>(
-        value: TaskMenuAction.deferToday,
+      InstantMenuActionItem<TaskMenuAction>(
+        value: TaskMenuAction.deferCurrent,
         icon: Icons.today_outlined,
-        label: '顺延至今天',
+        label: '顺延至${PeriodFormatters.currentName(task.granularity)}',
       ),
     );
   }
-  if (callbacks.onDeferNext != null) {
+  if (task.isTodo && callbacks.onDeferNext != null) {
     items.add(
       InstantMenuActionItem<TaskMenuAction>(
         value: TaskMenuAction.deferNext,
         icon: Icons.arrow_forward,
-        label: '顺延至$nextLabel',
+        label: callbacks.currentPeriodKey == task.periodKey
+            ? '顺延至$nextLabel'
+            : '顺延至${task.granularity.shiftPeriodKey(task.periodKey, 1)}',
       ),
     );
   }
-  if (callbacks.onDeferPick != null) {
+  if (task.isTodo && callbacks.onDeferPick != null) {
     items.add(
       const InstantMenuActionItem<TaskMenuAction>(
         value: TaskMenuAction.deferPick,
@@ -226,8 +231,8 @@ void dispatchTaskMenuAction(
       callbacks.onReparent?.call();
     case TaskMenuAction.unschedule:
       callbacks.onUnschedule?.call();
-    case TaskMenuAction.deferToday:
-      callbacks.onDeferToday?.call();
+    case TaskMenuAction.deferCurrent:
+      callbacks.onDeferCurrent?.call();
     case TaskMenuAction.deferNext:
       callbacks.onDeferNext?.call();
     case TaskMenuAction.deferPick:

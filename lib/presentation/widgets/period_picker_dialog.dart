@@ -129,7 +129,7 @@ class _CoarsePeriodPickerDialogState extends State<_CoarsePeriodPickerDialog> {
       ),
       child: SizedBox(
         width: 320,
-        child: Padding(
+        child: SingleChildScrollView(
           padding: EdgeInsets.all(tokens.space4),
           child: Column(
             mainAxisSize: MainAxisSize.min,

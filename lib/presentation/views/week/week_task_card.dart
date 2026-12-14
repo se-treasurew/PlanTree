@@ -6,6 +6,7 @@ import '../../../domain/models/task_item.dart';
 import '../../widgets/period_formatters.dart';
 import '../../widgets/task_color_mark.dart';
 import '../../widgets/task_context_menu.dart';
+import '../../widgets/task_period_markers.dart';
 import '../../widgets/task_tile_parts.dart';
 
 /// Compact task card rendered inside a [WeekDayColumn].
@@ -114,6 +115,8 @@ class _WeekTaskCardState extends State<WeekTaskCard> {
                             : TextDecoration.none,
                       ),
                     ),
+                    if (task.deferCount > 0)
+                      TaskPeriodMarkers(task: task),
                     if (task.isScheduled) ...<Widget>[
                       const SizedBox(height: 2),
                       Text(

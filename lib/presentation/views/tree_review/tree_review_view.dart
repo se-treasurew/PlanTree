@@ -4,13 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_tokens.dart';
-import '../../../core/utils/period_key_utils.dart';
 import '../../../domain/models/granularity.dart';
 import '../../../domain/models/task_item.dart';
 import '../../../domain/models/task_tree_node.dart';
 import '../../../domain/services/tree_graph_layout_service.dart';
 import '../../providers/day_view_providers.dart';
-import '../../providers/repository_providers.dart';
 import '../../providers/workspace_providers.dart';
 import '../../widgets/reparent_task_dialog.dart';
 import '../../widgets/task_context_menu.dart';
@@ -18,6 +16,7 @@ import '../../widgets/task_workflow_helper.dart';
 import '../../widgets/threshold_draggable.dart';
 import '../../widgets/tree_node_row.dart';
 import 'tree_drag_widgets.dart';
+import 'tree_filter_period.dart';
 import 'tree_graph_canvas.dart';
 import 'tree_overview_filter.dart';
 import 'tree_review_header.dart';
@@ -47,14 +46,16 @@ class _TreeReviewViewState extends ConsumerState<TreeReviewView> {
     final AppTokens tokens = context.tokens;
     final TextTheme textTheme = Theme.of(context).textTheme;
     final DateTime selectedDate = ref.watch(selectedDateProvider);
-    final DateTime today = PeriodKeyUtils.dateOnly(ref.watch(localClockProvider)());
+    final DateTime today = ref.watch(localCalendarDayProvider);
     final TreeOverviewMode mode = ref.watch(treeOverviewModeProvider);
     final TreeGraphOrientation orientation = ref.watch(treeGraphOrientationProvider);
     final TreeOverviewFilter filter = ref.watch(treeOverviewFilterProvider);
     final Set<String> collapsedIds = ref.watch(collapsedTreeNodeIdsProvider);
     final TreeGraphLayoutService layoutService = ref.watch(treeGraphLayoutServiceProvider);
-    final forest = applyTreeOverviewFilter(ref.watch(taskForestProvider), filter);
-    final String emptyHint = mode == TreeOverviewMode.graph
+    final (:nodes, :matchCount) = ref.watch(filteredTaskForestProvider);
+    final String emptyHint = filter == TreeOverviewFilter.deferred
+        ? '可以更换日期，或切换到全部节点'
+        : mode == TreeOverviewMode.graph
         ? '在空白处右键新建年、月、周、日任务'
         : '跨级关联（如 日 → 月 → 年）将在此以树形图呈现，用于目标归因与复盘';
     final TaskActionsController actions = ref.read(taskActionsProvider);
@@ -69,14 +70,11 @@ class _TreeReviewViewState extends ConsumerState<TreeReviewView> {
     }
 
     Future<void> handleReparentDialog(TaskItem task) async {
-      final List<TaskItem> allLive =
-          ref.read(allLiveTasksProvider).value ?? const <TaskItem>[];
+      final allLive = ref.read(allLiveTasksProvider).value ?? const <TaskItem>[];
       final ReparentChoice? choice = await showReparentTaskDialog(
         context, task: task, allLiveTasks: allLive,
       );
-      if (choice == null || !context.mounted || choice.parentId == task.parentId) {
-        return;
-      }
+      if (choice == null || !context.mounted || choice.parentId == task.parentId) return;
       await workflow.runAction(
         () => actions.reparentTask(
           task.id,
@@ -170,7 +168,7 @@ class _TreeReviewViewState extends ConsumerState<TreeReviewView> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           TreeReviewHeaderBar(
-            totalNodes: countTreeNodes(forest),
+            totalNodes: matchCount ?? countTreeNodes(nodes),
             mode: mode,
             orientation: orientation,
             filter: filter,
@@ -179,8 +177,10 @@ class _TreeReviewViewState extends ConsumerState<TreeReviewView> {
             onSelectFilter: (TreeOverviewFilter f) => ref.read(treeOverviewFilterProvider.notifier).select(f),
             onCreateTask: () => workflow.openCreateDialog(initialGranularity: Granularity.year),
           ),
+          if (filter == TreeOverviewFilter.deferred) const TreeFilterPeriod(),
           Expanded(
-            child: forest.isEmpty
+            key: ValueKey(ref.watch(treePeriodScopeProvider)),
+            child: nodes.isEmpty
                 ? GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onSecondaryTapUp: mode == TreeOverviewMode.graph ? createOnCanvas : null,
@@ -197,7 +197,7 @@ class _TreeReviewViewState extends ConsumerState<TreeReviewView> {
                   )
                 : (mode == TreeOverviewMode.graph
                     ? TreeGraphCanvas(
-                        forest: forest,
+                        forest: nodes,
                         collapsedIds: collapsedIds,
                         orientation: orientation,
                         layoutService: layoutService,
@@ -205,7 +205,7 @@ class _TreeReviewViewState extends ConsumerState<TreeReviewView> {
                         onToggleCollapse: (String id) => ref.read(collapsedTreeNodeIdsProvider.notifier).toggle(id),
                         onExpandAll: () => ref.read(collapsedTreeNodeIdsProvider.notifier).expandAll(),
                         onCollapseAll: () => ref.read(collapsedTreeNodeIdsProvider.notifier).collapseAll(
-                          layoutService.collectExpandableIds(forest),
+                          layoutService.collectExpandableIds(nodes),
                         ),
                         buildMenuCallbacks: (TreeGraphNodeLayout item) =>
                             menuFor(item.node, isCollapsed: item.isCollapsed),
@@ -216,7 +216,7 @@ class _TreeReviewViewState extends ConsumerState<TreeReviewView> {
                           ListView.separated(
                             key: const ValueKey<String>('tree_list_view'),
                             padding: EdgeInsets.all(tokens.space4),
-                            itemCount: forest.length,
+                            itemCount: nodes.length,
                             separatorBuilder: (BuildContext _, int _) => SizedBox(height: tokens.space3),
                             itemBuilder: (BuildContext _, int index) => Container(
                               padding: EdgeInsets.all(tokens.space3),
@@ -227,7 +227,7 @@ class _TreeReviewViewState extends ConsumerState<TreeReviewView> {
                               ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: buildListRows(forest[index], 0),
+                                children: buildListRows(nodes[index], 0),
                               ),
                             ),
                           ),

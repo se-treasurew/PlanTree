@@ -6,7 +6,6 @@ import '../../../core/utils/period_key_utils.dart';
 import '../../../domain/models/granularity.dart';
 import '../../../domain/models/task_item.dart';
 import '../../providers/day_view_providers.dart';
-import '../../providers/repository_providers.dart';
 import '../../providers/workspace_providers.dart';
 import '../../widgets/mini_calendar_popover.dart';
 import '../../widgets/period_formatters.dart';
@@ -25,8 +24,7 @@ class MonthView extends ConsumerWidget {
     final AppTokens tokens = context.tokens;
     final TextTheme textTheme = Theme.of(context).textTheme;
     final DateTime selectedDate = ref.watch(selectedDateProvider);
-    final DateTime today =
-        PeriodKeyUtils.dateOnly(ref.watch(localClockProvider)());
+    final DateTime today = ref.watch(localCalendarDayProvider);
     final List<TaskItem> allTasks =
         ref.watch(allLiveTasksProvider).value ?? const <TaskItem>[];
 
@@ -112,6 +110,7 @@ class MonthView extends ConsumerWidget {
             ),
           ),
           PeriodGoalStrip(
+            granularity: Granularity.month,
             title: monthGoalTitle,
             addButtonLabel: '新增月目标',
             tasks: monthGoals,
@@ -119,11 +118,6 @@ class MonthView extends ConsumerWidget {
               initialGranularity: Granularity.month,
               initialPeriodKey: monthKey,
             ),
-            onToggleDone: (TaskItem task) =>
-                workflow.toggleDone(task),
-            onEdit: workflow.openEditDialog,
-            onOpenTree: openTree,
-            onDelete: workflow.handleSafeDelete,
             menuCallbacksBuilder: (TaskItem task) => workflow.buildMenuCallbacks(
               task,
               onOpenTree: () => openTree(task),

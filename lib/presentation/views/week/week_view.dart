@@ -6,7 +6,6 @@ import '../../../core/utils/period_key_utils.dart';
 import '../../../domain/models/granularity.dart';
 import '../../../domain/models/task_item.dart';
 import '../../providers/day_view_providers.dart';
-import '../../providers/repository_providers.dart';
 import '../../providers/workspace_providers.dart';
 import '../../widgets/mini_calendar_popover.dart';
 import '../../widgets/period_formatters.dart';
@@ -28,8 +27,7 @@ class WeekView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final AppTokens tokens = context.tokens;
     final DateTime selectedDate = ref.watch(selectedDateProvider);
-    final DateTime today =
-        PeriodKeyUtils.dateOnly(ref.watch(localClockProvider)());
+    final DateTime today = ref.watch(localCalendarDayProvider);
     final List<TaskItem> allTasks =
         ref.watch(allLiveTasksProvider).value ?? const <TaskItem>[];
 
@@ -151,6 +149,7 @@ class WeekView extends ConsumerWidget {
             ),
           ),
           PeriodGoalStrip(
+            granularity: Granularity.week,
             title: isViewingCurrentWeek ? '本周目标' : '当周目标',
             addButtonLabel: '新增周目标',
             tasks: weekGoals,
@@ -158,11 +157,6 @@ class WeekView extends ConsumerWidget {
               initialGranularity: Granularity.week,
               initialPeriodKey: weekKey,
             ),
-            onToggleDone: (TaskItem task) =>
-                workflow.toggleDone(task),
-            onEdit: workflow.openEditDialog,
-            onOpenTree: openTree,
-            onDelete: workflow.handleSafeDelete,
             menuCallbacksBuilder: (TaskItem task) => workflow.buildMenuCallbacks(
               task,
               onOpenTree: () => openTree(task),

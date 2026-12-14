@@ -4,6 +4,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../domain/models/granularity.dart';
 import '../../domain/models/task_item.dart';
+import '../../domain/services/task_lifecycle_service.dart';
 import '../widgets/instant_context_menu.dart';
 import '../widgets/period_formatters.dart';
 import '../widgets/task_color_mark.dart';
@@ -64,7 +65,7 @@ Future<void> showMobileTaskActions({
           shrinkWrap: true,
           padding: EdgeInsets.only(bottom: tokens.space2),
           children: <Widget>[
-            _TaskActionSheetHeader(task: task),
+            _TaskActionSheetHeader(task: task, today: workflow.today),
             Divider(
               height: tokens.borderWidth,
               thickness: tokens.borderWidth,
@@ -128,9 +129,10 @@ Future<void> showMobileTaskActions({
 }
 
 class _TaskActionSheetHeader extends StatelessWidget {
-  const _TaskActionSheetHeader({required this.task});
+  const _TaskActionSheetHeader({required this.task, required this.today});
 
   final TaskItem task;
+  final DateTime today;
 
   @override
   Widget build(BuildContext context) {
@@ -175,6 +177,7 @@ class _TaskActionSheetHeader extends StatelessWidget {
                 task.periodKey,
               ),
               task.status.label,
+              if (const TaskLifecycleService().isOverdue(task, today)) '逾期',
               if (task.isScheduled)
                 PeriodFormatters.formatScheduleRange(
                   task.startMinute!,
@@ -182,7 +185,7 @@ class _TaskActionSheetHeader extends StatelessWidget {
                 ),
               if (task.remindOffsetMinutes case final minutes?)
                 minutes == 0 ? '准点提醒' : '提前 $minutes 分钟提醒',
-              if (task.deferCount > 0) '顺延 ${task.deferCount} 次',
+              if (task.deferCount > 0) PeriodFormatters.deferHistory(task),
             ].join(' · '),
             style: AppTheme.tabular(textTheme.labelSmall!)
                 .copyWith(color: tokens.textSecondary),

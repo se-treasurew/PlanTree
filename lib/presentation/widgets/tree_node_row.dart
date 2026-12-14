@@ -11,6 +11,7 @@ import 'period_formatters.dart';
 import 'period_range_tooltip.dart';
 import 'task_color_mark.dart';
 import 'task_context_menu.dart';
+import 'task_period_markers.dart';
 import 'task_tile_parts.dart';
 import 'threshold_draggable.dart';
 
@@ -134,8 +135,7 @@ class _TreeNodeRowState extends State<TreeNodeRow> {
                       if (hidden) TreeGraphBadge(label: '视图已隐藏', background: tokens.bgCanvas, foreground: tokens.textMuted, bordered: true),
                       if (widget.isCollapsed && widget.hiddenDescendantCount > 0)
                         TreeGraphBadge(label: '+${widget.hiddenDescendantCount} 子任务', background: tokens.bgSelected, foreground: tokens.accentPrimary),
-                      if (task.deferCount > 0)
-                        TreeGraphBadge(label: '顺延 ${task.deferCount} 次', background: tokens.semanticOverdueBg, foreground: tokens.semanticOverdue),
+                      TaskPeriodMarkers(task: task, showHistory: true),
                       if (_dropHovered)
                         TreeGraphBadge(label: '松开挂载至此', background: tokens.accentPrimary, foreground: tokens.bgSurface),
                     ],

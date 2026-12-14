@@ -75,6 +75,35 @@ class TaskLifecycleService {
     return PeriodKeyUtils.isRangeEnded(range, localNow);
   }
 
+  /// All open goals of a scale, newest overdue period first. Day View keeps
+  /// its own progressive three-day window.
+  List<TaskItem> overdueForPeriod(
+    Iterable<TaskItem> tasks, {
+    required Granularity granularity,
+    required DateTime localToday,
+  }) {
+    final overdue = tasks.where(
+      (task) => task.granularity == granularity && isOverdue(task, localToday),
+    ).toList()
+      ..sort((a, b) {
+        final order = b.periodKey.compareTo(a.periodKey);
+        return order != 0 ? order : _comparePeriodTasks(a, b);
+      });
+    return List.unmodifiable(overdue);
+  }
+
+  /// A deferral belongs to its destination, even under a cross-period parent.
+  bool isDeferredInto(TaskItem task, DateTime date) =>
+      !task.isDeleted &&
+      task.deferCount > 0 &&
+      task.periodKey == task.granularity.periodKeyForDate(date);
+
+  /// A shortcut on an old goal should catch up in a single action.
+  String suggestedDeferTarget(TaskItem task, DateTime localToday) =>
+      isOverdue(task, localToday)
+          ? task.granularity.periodKeyForDate(localToday)
+          : task.granularity.shiftPeriodKey(task.periodKey, 1);
+
   /// Builds Day View's progressive overdue page from all overdue DAY tasks.
   ///
   /// - `expansionSteps == 0`: displays `[today - 3d, today - 1d]`.

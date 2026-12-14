@@ -8,6 +8,7 @@ import '../../domain/services/period_calendar_service.dart';
 import '../providers/day_view_providers.dart';
 import '../providers/repository_providers.dart';
 import '../providers/shell_navigation_provider.dart';
+import '../widgets/period_overdue_button.dart';
 import 'mobile_calendar_days.dart';
 import 'mobile_calendar_goals.dart';
 import 'mobile_calendar_year.dart';
@@ -77,11 +78,22 @@ class _MobilePeriodChildrenState extends ConsumerState<MobilePeriodChildren> {
       key: PageStorageKey<String>('mobile_${scale.name}_$period'),
       slivers: [
         SliverToBoxAdapter(
-          child: MobileCalendarGoals(
-            granularity: scale,
-            goals: calendar.goals,
-            expanded: _expanded,
-            onToggle: () => setState(() => _expanded = !_expanded),
+          child: Row(
+            children: [
+              Expanded(
+                child: MobileCalendarGoals(
+                  granularity: scale,
+                  goals: calendar.goals,
+                  expanded: _expanded,
+                  onToggle: () => setState(() => _expanded = !_expanded),
+                ),
+              ),
+              if (ref.watch(overdueGoalsProvider(scale)).isNotEmpty)
+                Padding(
+                  padding: EdgeInsets.only(right: tokens.space3),
+                  child: PeriodOverdueButton(granularity: scale, mobile: true),
+                ),
+            ],
           ),
         ),
         if (_expanded)

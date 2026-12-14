@@ -5,14 +5,13 @@ import '../../../domain/models/granularity.dart';
 import '../../../domain/models/task_item.dart';
 import '../../../domain/services/task_relation_service.dart';
 import '../../../domain/services/tree_graph_layout_service.dart';
-import '../../widgets/period_formatters.dart';
-import '../../widgets/period_range_tooltip.dart';
 import '../../widgets/task_color_mark.dart';
 import '../../widgets/task_context_menu.dart';
 import '../../widgets/task_tile_parts.dart';
 import '../../widgets/threshold_draggable.dart';
 import 'tree_drag_widgets.dart';
 import 'tree_graph_parts.dart';
+import 'tree_node_period_header.dart';
 
 /// Flat Linear tree-graph node card with click-to-toggle subtree collapse,
 /// right-click menu, hover week-range tooltip, and mind-map drag reparenting.
@@ -183,22 +182,7 @@ class _TreeGraphNodeCardState extends State<TreeGraphNodeCard> {
             spacing: tokens.space1,
             children: <Widget>[
               Expanded(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Row(mainAxisSize: MainAxisSize.min, spacing: tokens.space1, children: <Widget>[
-                    PeriodRangeTooltip(
-                      granularity: task.granularity, periodKey: task.periodKey,
-                      child: TreeGraphBadge(
-                        label: PeriodFormatters.formatPeriodBadge(task.granularity, task.periodKey),
-                        background: hidden ? tokens.bgCanvas : tokens.bgSelected,
-                        foreground: hidden ? tokens.textMuted : tokens.accentPrimary,
-                      ),
-                    ),
-                    if (hidden)
-                      TreeGraphBadge(label: '视图已隐藏', background: tokens.bgCanvas, foreground: tokens.textMuted, bordered: true),
-                  ]),
-                ),
+                child: TreeNodePeriodHeader(task: task, hidden: hidden),
               ),
               if (_dropHovered)
                 TreeGraphBadge(

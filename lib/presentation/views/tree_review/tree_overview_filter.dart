@@ -1,32 +1,64 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../domain/models/task_tree_node.dart';
+import '../../../domain/services/task_lifecycle_service.dart';
+import '../../providers/day_view_providers.dart';
 import '../../providers/workspace_providers.dart';
 
-/// Shared tree-overview filtering so desktop and mobile never diverge.
-List<TaskTreeNode> applyTreeOverviewFilter(
-  List<TaskTreeNode> forest,
-  TreeOverviewFilter filter,
-) => switch (filter) {
-  TreeOverviewFilter.all => forest,
-  TreeOverviewFilter.linkedOnly => forest
-      .where((TaskTreeNode node) => node.children.isNotEmpty)
-      .toList(),
-  TreeOverviewFilter.todoOnly => forest
-      .map(pruneNonTodoTreeNode)
-      .whereType<TaskTreeNode>()
-      .toList(),
-};
+typedef TreeFilterResult = ({List<TaskTreeNode> nodes, int? matchCount});
 
-/// Keeps todo nodes plus ancestors required to preserve their hierarchy.
-TaskTreeNode? pruneNonTodoTreeNode(TaskTreeNode node) {
-  final List<TaskTreeNode> kept = node.children
-      .map(pruneNonTodoTreeNode)
-      .whereType<TaskTreeNode>()
-      .toList();
-  if (!node.task.isTodo && kept.isEmpty) return null;
-  return TaskTreeNode(
-    task: node.task,
-    isViewHidden: node.isViewHidden,
-    children: kept,
+final filteredTaskForestProvider = Provider.autoDispose<TreeFilterResult>(
+  (ref) => applyTreeOverviewFilter(
+    ref.watch(taskForestProvider),
+    ref.watch(treeOverviewFilterProvider),
+    selectedDate: ref.watch(selectedDateProvider),
+    today: ref.watch(localCalendarDayProvider),
+  ),
+);
+
+/// Shared tree-overview filtering so desktop and mobile never diverge.
+TreeFilterResult applyTreeOverviewFilter(
+  List<TaskTreeNode> forest,
+  TreeOverviewFilter filter, {
+  required DateTime selectedDate,
+  required DateTime today,
+}) {
+  if (filter == TreeOverviewFilter.all) {
+    return (nodes: forest, matchCount: null);
+  }
+  if (filter == TreeOverviewFilter.linkedOnly) {
+    return (
+      nodes: forest.where((node) => node.children.isNotEmpty).toList(),
+      matchCount: null,
+    );
+  }
+  int matchCount = 0;
+  const lifecycle = TaskLifecycleService();
+  // Keep just the path to each match, including cross-period parents.
+  TaskTreeNode? prune(TaskTreeNode node) {
+    final kept = node.children.map(prune).whereType<TaskTreeNode>().toList();
+    final matches = switch (filter) {
+      TreeOverviewFilter.todoOnly => node.task.isTodo,
+      TreeOverviewFilter.deferred => lifecycle.isDeferredInto(
+        node.task,
+        selectedDate,
+      ),
+      TreeOverviewFilter.overdue => lifecycle.isOverdue(node.task, today),
+      _ => false,
+    };
+    if (!matches && kept.isEmpty) return null;
+    if (matches) matchCount++;
+    return TaskTreeNode(
+      task: node.task,
+      isViewHidden: node.isViewHidden,
+      children: kept,
+    );
+  }
+
+  final nodes = forest.map(prune).whereType<TaskTreeNode>().toList();
+  return (
+    nodes: nodes,
+    matchCount: filter == TreeOverviewFilter.todoOnly ? null : matchCount,
   );
 }
 

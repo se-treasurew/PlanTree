@@ -7,8 +7,7 @@ import '../../core/theme/app_tokens.dart';
 import '../../domain/models/granularity.dart';
 import '../../domain/models/task_item.dart';
 import '../../domain/services/tree_graph_layout_service.dart';
-import '../views/tree_review/tree_graph_parts.dart';
-import '../widgets/period_formatters.dart';
+import '../views/tree_review/tree_node_period_header.dart';
 import '../widgets/task_color_mark.dart';
 import '../widgets/task_tile_parts.dart';
 import '../widgets/task_workflow_helper.dart';
@@ -101,39 +100,10 @@ class MobileGoalTreeGraphNode extends ConsumerWidget {
               child: Row(
                 children: <Widget>[
                   Expanded(
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      physics: const NeverScrollableScrollPhysics(),
-                      child: Row(
-                        spacing: 4,
-                        children: <Widget>[
-                          TreeGraphBadge(
-                            label: PeriodFormatters.formatPeriodBadge(
-                              task.granularity,
-                              task.periodKey,
-                            ),
-                            background: hidden
-                                ? tokens.bgCanvas
-                                : tokens.bgSelected,
-                            foreground: hidden
-                                ? tokens.textMuted
-                                : tokens.accentPrimary,
-                          ),
-                          if (hidden)
-                            TreeGraphBadge(
-                              label: '已隐藏',
-                              background: tokens.bgCanvas,
-                              foreground: tokens.textMuted,
-                              bordered: true,
-                            ),
-                          if (task.deferCount > 0)
-                            TreeGraphBadge(
-                              label: '延${task.deferCount}',
-                              background: tokens.semanticOverdueBg,
-                              foreground: tokens.semanticOverdue,
-                            ),
-                        ],
-                      ),
+                    child: TreeNodePeriodHeader(
+                      task: task,
+                      hidden: hidden,
+                      mobile: true,
                     ),
                   ),
                   if (layout.hasChildren) ...<Widget>[

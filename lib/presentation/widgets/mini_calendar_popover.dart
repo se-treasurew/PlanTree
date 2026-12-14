@@ -36,7 +36,7 @@ Future<DateTime?> showMiniCalendarDialog(
         ),
         child: SizedBox(
           width: touchTarget ? 344 : 288,
-          child: Padding(
+          child: SingleChildScrollView(
             padding: EdgeInsets.all(
               touchTarget ? tokens.space1 : tokens.space4,
             ),

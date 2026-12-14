@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_tokens.dart';
+import '../../domain/models/granularity.dart';
 import '../../domain/models/task_item.dart';
 import '../../domain/models/task_status.dart';
 import 'linear_surface_button.dart';
+import 'period_formatters.dart';
 import 'task_color_mark.dart';
 import 'task_context_menu.dart';
 
@@ -59,7 +61,9 @@ class OverdueTaskRow extends StatelessWidget {
       ),
       LinearSurfaceButton(
         key: ValueKey<String>('overdue_defer_today_${task.id}'),
-        label: '顺延今天',
+        label: task.granularity == Granularity.day
+            ? '顺延今天'
+            : '顺延至${PeriodFormatters.currentName(task.granularity)}',
         compact: true,
         touchTarget: touchTarget,
         onTap: onDeferToToday,
@@ -73,7 +77,8 @@ class OverdueTaskRow extends StatelessWidget {
       ),
       LinearSurfaceButton(
         key: ValueKey<String>('overdue_cancel_${task.id}'),
-        label: '取消',
+        label: task.granularity == Granularity.day ? '取消' : '取消任务',
+        tooltip: '将此任务标记为已取消',
         compact: true,
         isDanger: true,
         touchTarget: touchTarget,
@@ -90,7 +95,7 @@ class OverdueTaskRow extends StatelessWidget {
           task: task,
           callbacks: TaskContextMenuCallbacks(
             onToggleDone: onCompleteCatchUp,
-            onDeferToday: onDeferToToday,
+            onDeferCurrent: onDeferToToday,
             onDeferPick: onDeferPickDate,
             onChangeStatus: (TaskStatus status) {
               if (status == TaskStatus.cancelled) onCancelTask();
@@ -112,7 +117,7 @@ class OverdueTaskRow extends StatelessWidget {
             width: tokens.borderWidth,
           ),
         ),
-        child: touchTarget
+        child: touchTarget || MediaQuery.textScalerOf(context).scale(12) > 16
             ? Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[

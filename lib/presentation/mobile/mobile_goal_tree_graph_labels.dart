@@ -10,6 +10,7 @@ extension _TreeOverviewLabels on _TreeScenePainter {
     TreeGraphNodeLayout node,
     Rect space, {
     required double swatch,
+    required bool overdue,
     required bool focused,
     required double opacity,
   }) {
@@ -29,21 +30,45 @@ extension _TreeOverviewLabels on _TreeScenePainter {
       height: 1.2,
       fontWeight: FontWeight.w500,
     );
-    final String meta = semantic
-        ? [task.granularity.label, if (count.isNotEmpty) count].join(' ')
-        : count;
-    final TextPainter? header = meta.isEmpty
-        ? null
-        : _labelPainter(
-            meta,
-            base.copyWith(
-              color: (muted ? tokens.textSecondary : tokens.accentPrimary)
-                  .withValues(alpha: opacity),
-              fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
-            ),
-            space.width - markerWidth,
-            1,
-          );
+    final headerStyle = base.copyWith(
+      color:
+          (muted
+                  ? tokens.textSecondary
+                  : overdue
+                  ? tokens.semanticOverdue
+                  : tokens.accentPrimary)
+              .withValues(alpha: opacity),
+      fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+    );
+    final prefix = [
+      task.granularity.label,
+      if (count.isNotEmpty) count,
+      if (overdue) '逾期',
+    ].join(' ');
+    final headerSpace = space.width - markerWidth;
+    TextPainter? header;
+    if (semantic && task.deferCount > 0) {
+      // Never ellipsize a period change into a misleading partial date.
+      header = _labelPainter(
+        '$prefix ${PeriodFormatters.compactDeferRange(task)}',
+        headerStyle,
+        headerSpace,
+        1,
+      );
+      if (header?.didExceedMaxLines ?? false) {
+        header?.dispose();
+        header = null;
+      }
+    }
+    if (header == null && (semantic || count.isNotEmpty)) {
+      final label = task.deferCount > 0 ? '$prefix 顺延' : prefix;
+      header = _labelPainter(
+        semantic ? label : count,
+        headerStyle,
+        headerSpace,
+        1,
+      );
+    }
     final double headerHeight = semantic ? header?.height ?? 0 : 0;
     final double headerWidth = !semantic && header != null
         ? header.width + tokens.space1

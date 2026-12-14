@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../domain/models/granularity.dart';
 import '../../domain/models/task_item.dart';
+import '../../domain/services/task_lifecycle_service.dart';
 import '../../domain/services/task_relation_service.dart';
 import '../../domain/services/tree_graph_layout_service.dart';
 import '../views/tree_review/tree_graph_edge_painter.dart';
@@ -93,6 +94,14 @@ class MobileGoalTreeSceneState extends State<MobileGoalTreeScene>
 
   MobileGoalTreeViewport get viewport => widget.viewport;
 
+  // Pan and zoom repaint many times without changing any task or period.
+  late Set<String> _overdueIds = _collectOverdue();
+  Set<String> _collectOverdue() => {
+    for (final node in widget.layout.nodes)
+      if (const TaskLifecycleService().isOverdue(node.node.task, widget.today))
+        node.node.task.id,
+  };
+
   @override
   void initState() {
     super.initState();
@@ -104,6 +113,9 @@ class MobileGoalTreeSceneState extends State<MobileGoalTreeScene>
   @override
   void didUpdateWidget(covariant MobileGoalTreeScene oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.today != widget.today || oldWidget.layout != widget.layout) {
+      _overdueIds = _collectOverdue();
+    }
     if (oldWidget.viewport != viewport) {
       oldWidget.viewport.removeListener(_handleViewportChange);
       viewport.addListener(_handleViewportChange);
@@ -202,6 +214,7 @@ class MobileGoalTreeSceneState extends State<MobileGoalTreeScene>
                 children: <Widget>[
                   _TreeSceneBackdrop(
                     scene: widget,
+                    overdueIds: _overdueIds,
                     visible: visible,
                     detailed: detailed,
                     drag: drag,

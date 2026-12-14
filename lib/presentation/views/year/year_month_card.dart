@@ -5,6 +5,7 @@ import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/task_item.dart';
 import '../../widgets/task_color_mark.dart';
 import '../../widgets/task_context_menu.dart';
+import '../../widgets/task_period_markers.dart';
 import '../../widgets/task_tile_parts.dart';
 
 /// Single month summary card inside the 4×3 Year View grid.
@@ -187,6 +188,7 @@ class _YearMonthCardState extends State<YearMonthCard> {
                                     ),
                                   ),
                                 ),
+                                TaskPeriodMarkers(task: task, iconsOnly: true),
                                 SizedBox(width: tokens.space1),
                                 GestureDetector(
                                   key: ValueKey<String>(

@@ -31,7 +31,7 @@ class DayView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final DateTime selectedDate = ref.watch(selectedDateProvider);
     final DateTime localNow = ref.watch(localClockProvider)();
-    final DateTime today = PeriodKeyUtils.dateOnly(localNow);
+    final DateTime today = ref.watch(localCalendarDayProvider);
     final bool isCollapsed = ref.watch(dayReferenceCollapsedProvider);
     final Set<Granularity> collapsedUpperSections =
         ref.watch(dayReferenceCollapsedSectionsProvider);
@@ -124,11 +124,9 @@ class DayView extends ConsumerWidget {
                       onEditUpperTask: workflow.openEditDialog,
                       onToggleDone: workflow.toggleDone,
                       onDeleteUpperTask: workflow.handleSafeDelete,
-                      onDeferNext: deferNext,
-                      onDeferPick: workflow.handleDeferPick,
-                      onCopyNext: copyNext,
-                      onCopyPick: workflow.handleCopyPick,
-                      onChangeStatus: workflow.changeStatus,
+                      menuCallbacksBuilder: (task) => workflow.buildMenuCallbacks(
+                        task, onOpenTree: () => openTree(task),
+                      ),
                       onAttachChild: (TaskItem child, TaskItem parent) => workflow.runAction(
                         () => actions.reparentTask(
                           child.id,

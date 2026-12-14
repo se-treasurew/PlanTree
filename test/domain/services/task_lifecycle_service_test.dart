@@ -44,6 +44,55 @@ void main() {
   const TaskLifecycleService service = TaskLifecycleService();
 
   group('TaskLifecycleService', () {
+    for (final (scale, previous, current, end) in [
+      (Granularity.day, '2024-02-29', '2024-03-01', DateTime(2024, 2, 29)),
+      (Granularity.week, '2026-W53', '2027-W01', DateTime(2027, 1, 3)),
+      (Granularity.month, '2026-12', '2027-01', DateTime(2026, 12, 31)),
+      (Granularity.year, '2026', '2027', DateTime(2026, 12, 31)),
+    ]) {
+      test('${scale.name} overdue, catch-up, history and next boundary', () {
+        final task = _dayTask(id: 'pending', dayKey: previous)
+            .copyWith(granularity: scale);
+        final today = DateTime(end.year, end.month, end.day + 1);
+        final lastMinute = today.subtract(const Duration(minutes: 1));
+        expect(service.isOverdue(task, lastMinute), isFalse);
+        expect(service.isOverdue(task, today), isTrue);
+        expect(service.suggestedDeferTarget(task, lastMinute), current);
+        final older = task.copyWith(
+          id: 'older', periodKey: scale.shiftPeriodKey(previous, -5),
+        );
+        expect(service.suggestedDeferTarget(older, today), current);
+        final items = service.overdueForPeriod([
+          older,
+          task.copyWith(id: 'done', status: TaskStatus.done),
+          task.copyWith(id: 'cancelled', status: TaskStatus.cancelled),
+          task.copyWith(id: 'deleted', deletedAtUtcMs: 5000),
+          task.copyWith(id: 'current', periodKey: current),
+          task.copyWith(id: 'invalid', periodKey: 'invalid'),
+          task,
+        ], granularity: scale, localToday: today);
+        expect(items.map((task) => task.id), ['pending', 'older']);
+        final moved = service.prepareDefer(
+          task, targetPeriodKey: current, targetSortOrder: 1, nowUtc: today.toUtc(),
+        );
+        expect(service.isOverdue(moved, today), isFalse);
+        expect(service.isDeferredInto(moved, today), isTrue);
+        expect(service.isDeferredInto(moved, end), isFalse);
+        expect(service.isDeferredInto(moved.copyWith(deferCount: 0), today), isFalse);
+        expect(service.isDeferredInto(moved.copyWith(deletedAtUtcMs: 6000), today), isFalse);
+        final following = scale.shiftPeriodKey(current, 1);
+        final later = scale.tryParsePeriodRange(following)!.start;
+        expect(service.isOverdue(moved, later), isTrue);
+        final twice = service.prepareDefer(
+          moved, targetPeriodKey: following, targetSortOrder: 1, nowUtc: later.toUtc(),
+        );
+        expect(twice.originalPeriodKey, previous);
+        expect(twice.deferCount, 2);
+        expect(service.isDeferredInto(twice, later), isTrue);
+        expect(service.isDeferredInto(twice, today), isFalse);
+      });
+    }
+
     test('evaluates overdue strictly after period end without mutating periodKey', () {
       final DateTime today = DateTime(2026, 11, 30, 9, 0);
       final TaskItem yesterdayTodo = _dayTask(id: 'd1', dayKey: '2026-11-29');

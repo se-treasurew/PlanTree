@@ -25,7 +25,9 @@ enum TreeOverviewMode {
 enum TreeOverviewFilter {
   all('全部节点'),
   todoOnly('仅待办'),
-  linkedOnly('仅关联树');
+  linkedOnly('仅关联树'),
+  deferred('本期顺延'),
+  overdue('仅逾期');
 
   const TreeOverviewFilter(this.label);
   final String label;
@@ -69,6 +71,17 @@ final treeOverviewFilterProvider =
   TreeOverviewFilterNotifier.new,
 );
 
+/// Switching the period or a time-based filter reveals the matching branches.
+/// Merely editing a task never resets a user's zoom or folds.
+final treePeriodScopeProvider = Provider((ref) {
+  final filter = ref.watch(treeOverviewFilterProvider);
+  return switch (filter) {
+    TreeOverviewFilter.deferred => (filter, ref.watch(selectedDateProvider)),
+    TreeOverviewFilter.overdue => (filter, ref.watch(localCalendarDayProvider)),
+    _ => null,
+  };
+});
+
 class TreeOverviewModeNotifier extends Notifier<TreeOverviewMode> {
   @override
   TreeOverviewMode build() => TreeOverviewMode.graph;
@@ -100,15 +113,24 @@ final treeGraphOrientationProvider =
 );
 
 class CollapsedTreeNodeIdsNotifier extends Notifier<Set<String>> {
+  // Filtering should reveal matches without losing the user's normal folds.
+  Set<String> _standardFolds = const {};
+
   @override
-  Set<String> build() => const <String>{};
+  Set<String> build() =>
+      ref.watch(treePeriodScopeProvider) == null ? _standardFolds : const {};
+
+  void _set(Set<String> ids) {
+    if (ref.read(treePeriodScopeProvider) == null) _standardFolds = ids;
+    state = ids;
+  }
 
   void toggle(String taskId) {
     final Set<String> next = Set<String>.of(state);
     if (!next.remove(taskId)) {
       next.add(taskId);
     }
-    state = Set<String>.unmodifiable(next);
+    _set(Set<String>.unmodifiable(next));
   }
 
   void expand(String taskId) {
@@ -116,13 +138,13 @@ class CollapsedTreeNodeIdsNotifier extends Notifier<Set<String>> {
       return;
     }
     final Set<String> next = Set<String>.of(state)..remove(taskId);
-    state = Set<String>.unmodifiable(next);
+    _set(Set<String>.unmodifiable(next));
   }
 
-  void expandAll() => state = const <String>{};
+  void expandAll() => _set(const <String>{});
 
   void collapseAll(Iterable<String> parentIds) {
-    state = Set<String>.unmodifiable(parentIds);
+    _set(Set<String>.unmodifiable(parentIds));
   }
 }
 

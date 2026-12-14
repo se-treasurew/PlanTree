@@ -274,8 +274,20 @@ final dayUpperReferenceSectionsProvider = Provider<List<UpperReferenceSection>>(
 
 /// The calendar day changes independently of the period being browsed.
 final localCalendarDayProvider = Provider<DateTime>((Ref ref) {
-  return PeriodKeyUtils.dateOnly(ref.watch(localClockProvider)());
+  final now = ref.watch(localClockProvider)();
+  final midnight = DateTime(now.year, now.month, now.day + 1);
+  final timer = Timer(midnight.difference(now), ref.invalidateSelf);
+  ref.onDispose(timer.cancel);
+  return PeriodKeyUtils.dateOnly(now);
 });
+
+final overdueGoalsProvider = Provider.autoDispose.family<List<TaskItem>, Granularity>(
+  (ref, granularity) => ref.watch(taskLifecycleServiceProvider).overdueForPeriod(
+    ref.watch(allLiveTasksProvider).value ?? const <TaskItem>[],
+    granularity: granularity,
+    localToday: ref.watch(localCalendarDayProvider),
+  ),
+);
 
 final overdueDayTasksStreamProvider = StreamProvider<List<TaskItem>>((Ref ref) {
   final DateTime today = ref.watch(localCalendarDayProvider);
