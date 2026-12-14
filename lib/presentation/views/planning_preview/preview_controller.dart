@@ -4,6 +4,7 @@ import '../../../core/utils/period_key_utils.dart';
 import '../../../domain/models/granularity.dart';
 import '../../../domain/models/planning_snapshot.dart';
 import '../../../domain/models/task_item.dart';
+import '../../../domain/repositories/planning_repository.dart';
 import '../../../domain/services/planning_projection_service.dart';
 import '../../../domain/services/planning_trial.dart';
 import '../../../domain/services/tree_graph_layout_service.dart';
@@ -11,9 +12,20 @@ import '../../../domain/services/tree_graph_layout_service.dart';
 /// Local view state. Selecting a record never changes a task and selecting a
 /// task in another perspective reveals it even under a previously folded parent.
 class PreviewController extends ChangeNotifier {
-  PreviewController(PlanningSnapshot initial) {
+  PreviewController(PlanningSnapshot initial, {this.repository}) {
     _replace(initial);
   }
+  final PlanningRepository? repository;
+  PlanningSnapshot? _savedTrial;
+  bool saving = false;
+  bool _disposed = false;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
   static const _project = PlanningProjectionService();
   late PlanningSnapshot data;
   late TreeProjection projection;
@@ -33,6 +45,11 @@ class PreviewController extends ChangeNotifier {
   TreeDisplayNode? get selected => projection[_id];
   Set<String> get folded => _folded[perspective]!;
   bool get byTime => perspective == TreePerspective.time;
+  String get sourceHint => data.isLocal
+      ? '仅保存在本机 · 未开启同步或提醒'
+      : data.readOnly
+      ? '备份只读 · 未写入本机任务库'
+      : '样例演示 · 关闭后清空本次操作';
   String get monthKey => PeriodKeyUtils.formatMonthKey(month);
   bool get canStepBack => month.year > 1 || month.month > 1;
   bool get canStepForward => month.year < 9999 || month.month < 12;
@@ -55,8 +72,49 @@ class PreviewController extends ChangeNotifier {
   }
 
   void load(PlanningSnapshot input) {
+    if (_disposed) return;
+    if (input.isLocal || input.readOnly) {
+      if (data.isTrial) _savedTrial = data;
+    } else {
+      _savedTrial = null;
+    }
     _replace(input);
     notifyListeners();
+  }
+
+  void openTrial() => load(_savedTrial ?? PlanningTrial.example());
+
+  /// Refresh only after a committed write. Retain the current camera, view and
+  /// collapsed branches, revealing the actual new parent of the selection.
+  Future<void> saveLocal(
+    Future<String?> Function(PlanningRepository) write, {
+    bool showGoal = false,
+  }) async {
+    if (saving || !data.isLocal || repository == null) {
+      throw StateError('Local workspace is unavailable');
+    }
+    saving = true;
+    notifyListeners();
+    try {
+      final target = await write(repository!);
+      final fresh = await repository!.load();
+      if (_disposed) return;
+      data = fresh;
+      _returnRecord = null;
+      if (showGoal) perspective = TreePerspective.goal;
+      _id = target;
+      if (byTime && target != null && target.startsWith('task:')) {
+        final task = data.tasks[target.substring(5)];
+        if (task != null) {
+          month = _project.monthFor(task.granularity, task.periodKey, month);
+        }
+      }
+      _build();
+      _reveal();
+    } finally {
+      saving = false;
+      if (!_disposed) notifyListeners();
+    }
   }
 
   void _build() {

@@ -7,6 +7,7 @@ import '../../../domain/models/planning_snapshot.dart';
 import '../../../domain/models/task_item.dart';
 import '../../../domain/services/task_lifecycle_service.dart';
 import '../../widgets/linear_surface_button.dart';
+import 'planning_actions.dart';
 import 'preview_controller.dart';
 import 'preview_history.dart';
 import 'preview_label.dart';
@@ -18,12 +19,14 @@ class PreviewInspector extends StatelessWidget {
     required this.onCreate,
     required this.onDefer,
     required this.onClose,
+    required this.onAction,
     this.sheet = false,
   });
   final PreviewController controller;
   final ValueChanged<TreeDisplayNode?> onCreate;
   final ValueChanged<TaskItem> onDefer;
   final VoidCallback onClose;
+  final void Function(TreeDisplayNode, PlanningAction) onAction;
   final bool sheet;
 
   @override
@@ -142,9 +145,13 @@ class PreviewInspector extends StatelessWidget {
                     ],
                   ] else ...[
                     SizedBox(height: t.space2),
+                    if (node.goal?.note case final note?)
+                      SelectableText(note, style: small),
                     Text(
                       node.kind == DisplayKind.period
                           ? '时间分组 · ${node.period}'
+                          : node.goal?.isArchived == true
+                          ? '已归档，仍保留已有任务。恢复后可继续添加。'
                           : node.kind == DisplayKind.goal
                           ? '没有固定周期，可直接添加不同粒度的任务。'
                           : '不需要预先设置上级，也能安排自己的任务。',
@@ -182,7 +189,15 @@ class PreviewInspector extends StatelessWidget {
                               }
                             }),
                           ),
-                        if (!data.readOnly && node.task?.isTodo == true)
+                        if (data.isLocal)
+                          for (final action in planningActions(node))
+                            LinearSurfaceButton(
+                              label: action.label,
+                              touchTarget: sheet,
+                              isDanger: action == PlanningAction.delete,
+                              onTap: () => go(() => onAction(node, action)),
+                            ),
+                        if (data.isTrial && node.task?.isTodo == true)
                           LinearSurfaceButton(
                             label: '试用顺延',
                             icon: Icons.redo,
@@ -190,7 +205,7 @@ class PreviewInspector extends StatelessWidget {
                             onTap: () => go(() => onDefer(task!)),
                           ),
                         if (!data.readOnly &&
-                            (node.goal != null ||
+                            (node.goal?.canAddTasks == true ||
                                 (node.task != null &&
                                     node.scale != Granularity.day)))
                           LinearSurfaceButton(
@@ -216,10 +231,7 @@ class PreviewInspector extends StatelessWidget {
                   ],
                 ],
                 divider,
-                Text(
-                  data.readOnly ? '备份只读 · 未写入本机任务库' : '样例演示 · 关闭后清空本次操作',
-                  style: small,
-                ),
+                Text(controller.sourceHint, style: small),
               ],
             ),
           ),

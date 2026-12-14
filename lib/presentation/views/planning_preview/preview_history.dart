@@ -31,13 +31,16 @@ class PreviewHistory extends StatelessWidget {
       children: [
         Text('计划历史', style: style.titleSmall),
         SizedBox(height: t.space2),
-        if (data.readOnly) ...[
+        if (data.readOnly || data.isLocal) ...[
           Text(
             '首次 ${task.originalPeriodKey} · 顺延 ${task.deferCount} 次',
             style: small,
           ),
           SizedBox(height: t.space2),
-          Text('这份备份仅保留首次周期、当前周期和顺延次数，无法还原中间经过。', style: small),
+          if (task.planRevisionId != null)
+            Text('已保留计划记录，本版仅显示摘要。', style: small)
+          else if (data.readOnly || task.deferCount > 0)
+            Text('这份备份仅保留首次周期、当前周期和顺延次数，无法还原中间经过。', style: small),
         ] else if (records.isEmpty)
           Text('当前为首次安排', style: small)
         else ...[

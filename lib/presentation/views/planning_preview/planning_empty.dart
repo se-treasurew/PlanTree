@@ -1,0 +1,84 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/theme/app_tokens.dart';
+import '../../widgets/linear_surface_button.dart';
+import 'planning_editor.dart';
+import 'preview_controller.dart';
+
+class PlanningEmpty extends StatelessWidget {
+  const PlanningEmpty({
+    super.key,
+    required this.controller,
+    required this.onSource,
+  });
+  final PreviewController controller;
+  final VoidCallback onSource;
+
+  @override
+  Widget build(BuildContext context) {
+    final data = controller.data;
+    if (!data.isLocal) return const Center(child: Text('备份中没有存活任务'));
+    final t = context.tokens;
+    final style = Theme.of(context).textTheme;
+    final caption = data.canRestore
+        ? '从一件临时任务或一个长期目标开始。如需恢复旧备份，请在新建前导入。'
+        : '先建一项独立任务，或创建长期目标后逐步拆解。';
+    return Center(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.all(t.space4),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 384),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.account_tree_outlined,
+                size: 32,
+                color: t.accentPrimary,
+              ),
+              SizedBox(height: t.space4),
+              Text('本机规划', style: style.titleMedium),
+              SizedBox(height: t.space2),
+              Text(
+                caption,
+                textAlign: TextAlign.center,
+                style: style.bodyMedium?.copyWith(color: t.textSecondary),
+              ),
+              SizedBox(height: t.space4),
+              Wrap(
+                spacing: t.space2,
+                runSpacing: t.space2,
+                alignment: WrapAlignment.center,
+                children: [
+                  LinearSurfaceButton(
+                    label: '新建任务',
+                    icon: Icons.add,
+                    isPrimary: true,
+                    onTap: () => openPlanningEditor(context, controller),
+                  ),
+                  LinearSurfaceButton(
+                    label: '新建长期目标',
+                    icon: Icons.flag_outlined,
+                    onTap: () =>
+                        openPlanningEditor(context, controller, goal: true),
+                  ),
+                ],
+              ),
+              SizedBox(height: t.space3),
+              LinearSurfaceButton(
+                label: data.canRestore ? '打开备份或样例' : '切换数据',
+                compact: true,
+                onTap: onSource,
+              ),
+              SizedBox(height: t.space3),
+              Text(
+                '自动保存在本机，两端各自独立。',
+                style: style.bodySmall?.copyWith(color: t.textMuted),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

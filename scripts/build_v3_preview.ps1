@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
   [ValidateSet('Windows','Android','Both')][string]$Platform = 'Both',
-  [switch]$Offline
+  [switch]$Offline,
+  [switch]$Local
 )
 
 $ErrorActionPreference = 'Stop'
@@ -13,6 +14,11 @@ $win = $Platform -ne 'Android'
 $apk = $Platform -ne 'Windows'
 $utf8 = [Text.UTF8Encoding]::new($false)
 $oldPreview = $env:PLANTREE_ANDROID_PREVIEW_SIGNING
+$entrypoint = if ($Local) { 'lib/main_v3_local.dart' } else { 'lib/main_v3_preview.dart' }
+$appSuffix = if ($Local) { '.preview.v3.local' } else { '.preview.v3' }
+$label = if ($Local) { 'PlanTree V3 Local' } else { 'PlanTree V3' }
+$linkName = if ($Local) { 'PlanTree-V3-Local.lnk' } else { 'PlanTree-V3-Demo.lnk' }
+$apkName = if ($Local) { 'PlanTree-v3-p2-preview.apk' } else { 'PlanTree-v3-p1-preview.apk' }
 
 # Use separate native build folders so an open V2 preview keeps its own DLLs,
 # startup profile and application assets. Only copy project source.
@@ -38,7 +44,7 @@ if ($apk) {
   $manifest = Join-Path $snapshot 'android\app\src\main\AndroidManifest.xml'
   $config = [IO.File]::ReadAllText($gradle)
   if (!$config.Contains('applicationIdSuffix = ".preview"')) { throw 'Preview variant missing' }
-  [IO.File]::WriteAllText($gradle,$config.Replace('applicationIdSuffix = ".preview"', 'applicationIdSuffix = ".preview.v3"'),$utf8)
+  [IO.File]::WriteAllText($gradle,$config.Replace('applicationIdSuffix = ".preview"', ('applicationIdSuffix = "' + $appSuffix + '"')),$utf8)
   # Only the Android system picker is needed. Do not carry the production
   # app's network, scheduled reminder, startup or APK installer capabilities.
   $doc = [Xml.XmlDocument]::new()
@@ -46,7 +52,7 @@ if ($apk) {
   $doc.Load($manifest)
   $androidNs = 'http://schemas.android.com/apk/res/android'
   $app = $doc.SelectSingleNode('/manifest/application')
-  [void]$app.SetAttribute('label',$androidNs,'PlanTree V3')
+  [void]$app.SetAttribute('label',$androidNs,$label)
   [void]$app.SetAttribute('usesCleartextTraffic',$androidNs,'false')
   foreach ($node in @($doc.SelectNodes('/manifest/uses-permission | /manifest/application/receiver | /manifest/application/provider'))) {
     [void]$node.ParentNode.RemoveChild($node)
@@ -64,18 +70,18 @@ try {
   if ($Offline) { $pub += '--offline' }
   & flutter @pub
   if ($LASTEXITCODE) { throw 'Unable to resolve locked dependencies' }
-  $flags = @('--release','--no-pub','--target=lib/main_v3_preview.dart','--dart-define=PLANTREE_ENV=dev')
+  $flags = @('--release','--no-pub',"--target=$entrypoint",'--dart-define=PLANTREE_ENV=dev')
   if ($win) {
     & flutter build windows @flags
     if ($LASTEXITCODE) { throw 'Windows preview failed' }
     $exe = Join-Path $snapshot 'build\windows\x64\runner\Release\plantree.exe'
     if (!(Test-Path -LiteralPath $exe)) { throw 'Missing preview executable' }
     $shell = New-Object -ComObject WScript.Shell
-    $link = $shell.CreateShortcut((Join-Path $root 'PlanTree-V3-Demo.lnk'))
+    $link = $shell.CreateShortcut((Join-Path $root $linkName))
     $link.TargetPath = $exe
-    $link.Arguments = '--dev-instance=v3-planning'
+    $link.Arguments = if ($Local) { '--dev-instance=v3-local' } else { '--dev-instance=v3-planning' }
     $link.WorkingDirectory = Split-Path -Parent $exe
-    $link.Description = 'PlanTree V3 - dual tree preview (memory only)'
+    $link.Description = if ($Local) { 'PlanTree V3 - isolated local workspace' } else { 'PlanTree V3 - dual tree preview (memory only)' }
     $link.Save()
     Write-Output $exe
   }
@@ -104,7 +110,7 @@ try {
       throw 'Android preview signature verification failed'
     }
     $badging = & (Join-Path $tools 'aapt.exe') dump badging $apkPath
-    if ($LASTEXITCODE -or $badging[0] -notmatch "^package: name='com\.plantree\.app\.preview\.v3'") {
+    if ($LASTEXITCODE -or !$badging[0].StartsWith("package: name='com.plantree.app$appSuffix'")) {
       throw 'Unexpected application identifier'
     }
     $forbidden = 'android\.permission\.(INTERNET|POST_NOTIFICATIONS|RECEIVE_BOOT_COMPLETED|SCHEDULE_EXACT_ALARM|REQUEST_INSTALL_PACKAGES)'
@@ -112,7 +118,7 @@ try {
     Write-Output $badging[0]
     $out = Join-Path $root 'build\acceptance-apk'
     New-Item -ItemType Directory -Force -Path $out | Out-Null
-    $target = Join-Path $out 'PlanTree-v3-p1-preview.apk'
+    $target = Join-Path $out $apkName
     Copy-Item -LiteralPath $apkPath -Destination $target
     Get-FileHash -LiteralPath $target -Algorithm SHA256
   }

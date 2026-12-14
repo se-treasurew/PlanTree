@@ -10,10 +10,12 @@ class TaskEditorColorField extends StatelessWidget {
     required this.color,
     required this.touchTarget,
     required this.onChanged,
+    this.label = '任务色标',
     this.unavailableReason,
   });
 
   final TaskColor? color;
+  final String label;
   final bool touchTarget;
   final ValueChanged<TaskColor?> onChanged;
   final String? unavailableReason;
@@ -52,7 +54,7 @@ class TaskEditorColorField extends StatelessWidget {
       children: <Widget>[
         Row(
           children: <Widget>[
-            Text('任务色标', style: textTheme.bodySmall),
+            Text(label, style: textTheme.bodySmall),
             SizedBox(width: tokens.space2),
             Expanded(
               child: Container(

@@ -31,7 +31,13 @@ class PreviewToolbar extends StatelessWidget {
     final touch =
         MediaQuery.sizeOf(context).width < 760 ||
         Theme.of(context).platform == TargetPlatform.android;
-    final sample = !c.data.readOnly;
+    final writable = !c.data.readOnly;
+    final local = c.data.isLocal;
+    final source = local
+        ? '本机'
+        : writable
+        ? '样例'
+        : '只读';
     final compact = MediaQuery.sizeOf(context).width < 620;
     final short = MediaQuery.sizeOf(context).height < 480;
     final barHeight = short
@@ -110,7 +116,9 @@ class PreviewToolbar extends StatelessWidget {
                   ),
                   if (wide) ...[
                     Text(
-                      sample
+                      local
+                          ? '仅保存在本机'
+                          : writable
                           ? '演示日期  ${Granularity.day.periodKeyForDate(c.data.today)}'
                           : '备份只读',
                       style: AppTheme.tabular(
@@ -120,18 +128,18 @@ class PreviewToolbar extends StatelessWidget {
                     SizedBox(width: t.space3),
                   ],
                   LinearSurfaceButton(
-                    icon: sample ? Icons.folder_open : Icons.dataset_outlined,
+                    icon: writable ? Icons.folder_open : Icons.dataset_outlined,
                     label: wide ? '切换数据' : null,
                     tooltip: '切换数据',
                     compact: true,
                     touchTarget: touch,
                     onTap: onSource,
                   ),
-                  if (sample) ...[
+                  if (writable) ...[
                     SizedBox(width: t.space2),
                     LinearSurfaceButton(
                       label: !compact ? '新建' : null,
-                      tooltip: '新建样例',
+                      tooltip: local ? '新建任务或长期目标' : '新建样例',
                       icon: Icons.add,
                       compact: compact,
                       touchTarget: touch,
@@ -158,7 +166,23 @@ class PreviewToolbar extends StatelessWidget {
                         alignment: Alignment.centerLeft,
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
-                          child: PreviewMonth(controller: c),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (!wide && c.repository != null)
+                                Padding(
+                                  padding: EdgeInsets.only(left: t.space2),
+                                  child: Text(
+                                    source,
+                                    style: text.bodySmall?.copyWith(
+                                      color: t.textSecondary,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              PreviewMonth(controller: c),
+                            ],
+                          ),
                         ),
                       ),
                     )
@@ -167,7 +191,7 @@ class PreviewToolbar extends StatelessWidget {
                       child: Padding(
                         padding: EdgeInsets.only(left: compact ? t.space2 : 0),
                         child: Text(
-                          '${sample ? '样例' : '只读'} · ${c.data.tasks.length} 项任务',
+                          '$source · ${c.data.tasks.length} 项任务',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTheme.tabular(
@@ -179,7 +203,7 @@ class PreviewToolbar extends StatelessWidget {
                         ),
                       ),
                     ),
-                  if (c.byTime) ...[
+                  if (c.byTime && c.data.history.isNotEmpty) ...[
                     LinearSurfaceButton(
                       icon: Icons.history,
                       label: wide ? '历史安排' : null,

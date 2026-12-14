@@ -7,9 +7,14 @@ import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/domain_exception.dart';
 import '../../../domain/models/planning_snapshot.dart';
 import '../../../domain/models/task_item.dart';
+import '../../../domain/repositories/planning_repository.dart';
 import '../../../domain/services/planning_trial.dart';
 import '../../../domain/services/task_lifecycle_service.dart';
 import '../../widgets/period_picker_dialog.dart';
+import 'planning_actions.dart';
+import 'planning_dialog.dart';
+import 'planning_editor.dart';
+import 'planning_empty.dart';
 import 'preview_canvas.dart';
 import 'preview_controller.dart';
 import 'preview_create.dart';
@@ -19,17 +24,26 @@ import 'preview_source.dart';
 import 'preview_toolbar.dart';
 
 class PreviewWorkspace extends StatefulWidget {
-  const PreviewWorkspace({super.key, required this.files});
+  const PreviewWorkspace({
+    super.key,
+    required this.files,
+    this.initial,
+    this.repository,
+  });
   final BackupFileService files;
+  final PlanningSnapshot? initial;
+  final PlanningRepository? repository;
   @override
   State<PreviewWorkspace> createState() => _PreviewWorkspaceState();
 }
 
 class _PreviewWorkspaceState extends State<PreviewWorkspace> {
-  final _controller = PreviewController(PlanningTrial.example());
+  late final _controller = PreviewController(
+    widget.initial ?? PlanningTrial.example(),
+    repository: widget.repository,
+  );
   bool _panel = true;
   bool _busy = false;
-  PlanningSnapshot? _savedTrial;
 
   @override
   void dispose() {
@@ -38,28 +52,20 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
   }
 
   Future<void> _source() async {
-    final readOnly = _controller.data.readOnly;
-    final useFile = await choosePreviewSource(context, readOnly);
-    if (!mounted || useFile == null) return;
-    if (!useFile) {
-      _controller.load(_savedTrial ?? PlanningTrial.example());
-      _savedTrial = null;
-      return;
-    }
+    final action = await choosePreviewSource(context, _controller);
+    if (!mounted || action == null) return;
     setState(() => _busy = true);
     try {
-      final next = await pickPreview(widget.files);
-      if (next == null) return;
-      if (!mounted) return;
-      if (!readOnly) _savedTrial = _controller.data;
-      _controller.load(next);
+      await applySource(context, _controller, action, widget.files);
     } on Object catch (e) {
       if (mounted) {
         final message = e is DomainException
             ? e.message
             : '无法读取，请使用 PlanTree 导出的 JSON 备份。';
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(elevation: 0, content: Text(message)));
+        planningMessage(
+          context,
+          action == PreviewSource.exportBackup ? '导出失败，请检查文件权限。' : message,
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -88,14 +94,19 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
       );
   }
 
-  void _create(TreeDisplayNode? parent) =>
-      unawaited(showTrialComposer(context, _controller, parent: parent));
+  void _create(TreeDisplayNode? parent) => unawaited(
+    _controller.data.isLocal
+        ? openPlanningEditor(context, _controller, parent: parent)
+        : showTrialComposer(context, _controller, parent: parent),
+  );
 
   Widget _details({required bool sheet}) => PreviewInspector(
     controller: _controller,
     sheet: sheet,
     onCreate: _create,
     onDefer: _defer,
+    onAction: (node, action) =>
+        unawaited(performPlanningAction(context, _controller, node, action)),
     onClose: () {
       if (sheet) {
         Navigator.pop(context);
@@ -170,7 +181,10 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
                           children: [
                             Expanded(
                               child: c.projection.roots.isEmpty
-                                  ? const Center(child: Text('备份中没有存活任务'))
+                                  ? PlanningEmpty(
+                                      controller: c,
+                                      onSource: _source,
+                                    )
                                   : c.graph
                                   ? PreviewCanvas(controller: c, onOpen: open)
                                   : PreviewList(controller: c, onOpen: open),
@@ -196,7 +210,8 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
                         ),
                     ],
                   ),
-                  if (_busy)
+                  if ((_busy || c.saving) &&
+                      (ModalRoute.isCurrentOf(context) ?? true))
                     Positioned.fill(
                       child: AbsorbPointer(
                         child: ColoredBox(

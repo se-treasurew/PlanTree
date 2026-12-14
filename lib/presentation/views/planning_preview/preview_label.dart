@@ -20,11 +20,27 @@ class PreviewLabel {
   ) {
     switch (node.kind) {
       case DisplayKind.goal:
+        final goal = node.goal!;
+        final caption = [
+          '长期目标',
+          if (goal.isDone) '已完成',
+          if (goal.isArchived) '已归档',
+        ].join(' · ');
         return PreviewLabel(
-          Icons.flag_outlined,
-          t.accentPrimary,
-          '长期目标',
-          '长期目标',
+          goal.isArchived
+              ? Icons.archive_outlined
+              : goal.isDone
+              ? Icons.check_circle_outline
+              : Icons.flag_outlined,
+          goal.isArchived
+              ? t.textMuted
+              : goal.isDone
+              ? t.semanticDone
+              : goal.color == null
+              ? t.accentPrimary
+              : t.taskColor(goal.color!),
+          caption,
+          caption,
         );
       case DisplayKind.independent:
         return PreviewLabel(
