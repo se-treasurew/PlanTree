@@ -10,7 +10,7 @@ import 'task_repository.dart';
 
 enum GoalAction { complete, reopen, archive, unarchive, delete }
 
-/// The writable local workspace. Account and read-only sources have no access.
+/// Writable local workspace for offline or explicitly upgraded accounts.
 abstract interface class PlanningRepository {
   Future<PlanningSnapshot> load();
   Future<LongTermGoal> saveGoal({

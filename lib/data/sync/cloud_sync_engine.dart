@@ -164,11 +164,15 @@ class CloudSyncEngine implements SyncEngine {
     } on SyncRemoteException catch (error) {
       final bool upgradeRequired = error.code == taskColorsUpgradeRequiredCode;
       _report(
-        upgradeRequired || error.status == 401
+        upgradeRequired ||
+                error.code == 'sync_protocol_mismatch' ||
+                error.status == 401
             ? SyncPhase.needsAttention
             : SyncPhase.offline,
         pending,
-        error: error.toString(),
+        error: error.code == 'sync_protocol_mismatch'
+            ? '此账号已启用新版同步，待发修改已保留，请升级客户端后核对。'
+            : error.toString(),
         taskColorsUpgradeRequired: upgradeRequired,
       );
     } on Object catch (error) {

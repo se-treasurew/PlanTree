@@ -13,7 +13,7 @@ import '../local/app_database.dart';
 import '../local/planning_scope.dart';
 
 /// A transaction-scoped participant. The caller writes the task in the same
-/// transaction. Account/V2 writes, migrations, imports and notification
+/// transaction. V2 writes, migrations, imports and notification
 /// delivery never enter this journal.
 class PlanningJournal {
   const PlanningJournal(this.db);
@@ -83,7 +83,7 @@ class PlanningJournal {
     List<String>? destinationPath,
   }) async {
     if (operationId == null && !await hasPlanningData(db)) return after;
-    if (operationId == null) await requireOfflinePlanning(db);
+    if (operationId == null) await requirePlanningScope(db);
     final moving = before == null || before.parent != after.parent;
     final next = destinationPath ?? await path(after, forAttachment: moving);
     final original =
@@ -144,30 +144,28 @@ class PlanningJournal {
     PlanEventRow row,
     TaskItem task,
     PlanPeriodIndex periods,
-  ) => _backup.parseEvent(
-    {
-      'id': row.id,
-      'task_id': row.taskId,
-      'previous_id': row.previousId,
-      'operation_id': row.operationId,
-      'action': row.action,
-      'occurred_at': row.occurredAt,
-      'local_day': row.localDay,
-      'title': row.title,
-      'parent_path': jsonDecode(row.parentPath),
-      'after_title': row.afterTitle,
-      if (row.afterParentPath != null)
-        'after_parent_path': jsonDecode(row.afterParentPath!),
-      'from_period': row.fromPeriod,
-      'to_period': row.toPeriod,
-      'before_schedule': jsonDecode(row.beforeSchedule),
-      'after_schedule': jsonDecode(row.afterSchedule),
-      'before_status': row.beforeStatus,
-      'after_status': row.afterStatus,
-      'before_archived_at': row.beforeArchivedAt,
-      'after_archived_at': row.afterArchivedAt,
-    },
-    task,
-    periods: periods,
-  );
+  ) => _backup.parseEvent(json(row), task, periods: periods);
+
+  static Map<String, Object?> json(PlanEventRow row) => {
+    'id': row.id,
+    'task_id': row.taskId,
+    'previous_id': row.previousId,
+    'operation_id': row.operationId,
+    'action': row.action,
+    'occurred_at': row.occurredAt,
+    'local_day': row.localDay,
+    'title': row.title,
+    'parent_path': jsonDecode(row.parentPath),
+    'after_title': row.afterTitle,
+    if (row.afterParentPath != null)
+      'after_parent_path': jsonDecode(row.afterParentPath!),
+    'from_period': row.fromPeriod,
+    'to_period': row.toPeriod,
+    'before_schedule': jsonDecode(row.beforeSchedule),
+    'after_schedule': jsonDecode(row.afterSchedule),
+    'before_status': row.beforeStatus,
+    'after_status': row.afterStatus,
+    'before_archived_at': row.beforeArchivedAt,
+    'after_archived_at': row.afterArchivedAt,
+  };
 }

@@ -41,6 +41,9 @@ class HttpSyncClient implements SyncRemote {
 
   Uri get serverUri => _transport.server;
 
+  /// Separate immutable routing. Auth always stays on v1, even for V3.
+  PlanningRemote get planning => _PlanningHttpClient(this);
+
   final String? expectedUserId;
   final SyncHttpTransport _transport;
   final Future<void> Function(String? refreshToken)? _replaceRefreshToken;
@@ -385,9 +388,13 @@ class HttpSyncClient implements SyncRemote {
       );
 
   @override
-  Stream<int> subscribe() async* {
+  Stream<int> subscribe() => _subscribe(planning: false);
+
+  Stream<int> _subscribe({required bool planning}) async* {
     final int generation = _sessionGeneration;
-    final Stream<int> stream = await _withAccess(_transport.events);
+    final Stream<int> stream = await _withAccess(
+      (token) => _transport.events(token, planning: planning),
+    );
     await for (final int sequence in stream) {
       if (_disposed || generation != _sessionGeneration) return;
       yield sequence;
@@ -444,6 +451,46 @@ class HttpSyncClient implements SyncRemote {
     _clearMemory();
     _transport.dispose();
   }
+}
+
+class _PlanningHttpClient implements PlanningRemote {
+  const _PlanningHttpClient(this.auth);
+  final HttpSyncClient auth;
+
+  Future<SyncJson> _call(
+    String method,
+    String endpoint, {
+    SyncJson? body,
+    Map<String, String>? query,
+  }) => auth._withAccess(
+    (token) => auth._transport.requestObject(
+      method,
+      'sync/$endpoint',
+      payload: body,
+      query: query,
+      accessToken: token,
+      planning: true,
+    ),
+  );
+
+  @override
+  Future<SyncJson> status() => _call('GET', 'status');
+  @override
+  Future<SyncJson> upgrade(SyncJson confirmation) =>
+      _call('POST', 'upgrade', body: confirmation);
+  @override
+  Future<SyncJson> push(SyncJson request) =>
+      _call('POST', 'push', body: request);
+  @override
+  Future<SyncJson> pull(String? epoch, int since, {int limit = 100}) => _call(
+    'GET',
+    'pull',
+    query: {'epoch': ?epoch, 'since_seq': '$since', 'limit': '$limit'},
+  );
+  @override
+  Stream<int> subscribe() => auth._subscribe(planning: true);
+  @override
+  void dispose() => auth.dispose();
 }
 
 class _IssuedSession {

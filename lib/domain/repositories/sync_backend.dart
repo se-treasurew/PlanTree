@@ -46,6 +46,12 @@ abstract interface class SyncRemote {
   void dispose();
 }
 
+/// Only authenticated planning endpoints implement this additional handshake.
+abstract interface class PlanningRemote implements SyncRemote {
+  Future<SyncJson> status();
+  Future<SyncJson> upgrade(SyncJson confirmation);
+}
+
 class SyncRemoteException implements Exception {
   const SyncRemoteException(this.code, [this.message, this.status]);
 

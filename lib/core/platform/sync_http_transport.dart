@@ -77,6 +77,7 @@ class SyncHttpTransport {
     Map<String, String>? query,
     SyncJson? payload,
     String? accessToken,
+    bool planning = false,
   }) async {
     final HttpClientResponse response = await _open(
       method,
@@ -84,6 +85,7 @@ class SyncHttpTransport {
       query: query,
       payload: payload,
       accessToken: accessToken,
+      planning: planning,
     );
     if (response.statusCode == HttpStatus.noContent) {
       await _discard(response);
@@ -92,12 +94,16 @@ class SyncHttpTransport {
     return _readObject(response, _responseLimit);
   }
 
-  Future<Stream<int>> events(String accessToken) async {
+  Future<Stream<int>> events(
+    String accessToken, {
+    bool planning = false,
+  }) async {
     final HttpClientResponse response = await _open(
       'GET',
       'sync/events',
       accessToken: accessToken,
       accept: 'text/event-stream',
+      planning: planning,
     );
     if (response.headers.contentType?.mimeType != 'text/event-stream') {
       await _discard(response);
@@ -116,12 +122,13 @@ class SyncHttpTransport {
     SyncJson? payload,
     String? accessToken,
     String accept = 'application/json',
+    bool planning = false,
   }) async {
     final Uri uri = server.replace(
       pathSegments: <String>[
         ...server.pathSegments,
         'api',
-        'v1',
+        planning ? 'v2' : 'v1',
         ...endpoint.split('/'),
       ],
       queryParameters: query,

@@ -1,8 +1,20 @@
 import '../../domain/models/domain_exception.dart';
 import 'app_database.dart';
 
-/// P2 cannot produce data for the V2 sync endpoint, even after a database
-/// was reopened or an account was disconnected with unsent work.
+Future<bool> isPlanningAccount(AppDatabase db) async =>
+    await db
+        .customSelect(
+          "SELECT 1 FROM sync_meta WHERE key='planning_protocol' AND value='2' "
+          "AND EXISTS(SELECT 1 FROM sync_meta WHERE key='account_id')",
+        )
+        .getSingleOrNull() !=
+    null;
+
+Future<void> requirePlanningScope(AppDatabase db) async {
+  if (!await isPlanningAccount(db)) await requireOfflinePlanning(db);
+}
+
+/// Offline imports cannot be used to bypass account protocol negotiation.
 Future<void> requireOfflinePlanning(AppDatabase db) async {
   final online = await db
       .customSelect(
@@ -18,7 +30,7 @@ Future<void> requireOfflinePlanning(AppDatabase db) async {
 Future<bool> hasPlanningData(AppDatabase db) async {
   final rows = await db
       .customSelect(
-        "SELECT 1 FROM sync_meta WHERE key='planning_local' "
+        "SELECT 1 FROM sync_meta WHERE key IN ('planning_local','planning_protocol') "
         'UNION ALL SELECT 1 FROM long_term_goals '
         'UNION ALL SELECT 1 FROM plan_events LIMIT 1',
       )

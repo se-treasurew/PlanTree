@@ -139,7 +139,7 @@ class DriftSyncBackend implements LocalSyncBackend {
             }
             await _rememberPreferences(prefs);
             changedPrefs = true;
-            await _advanceDependentEdits(row, prefs);
+            await advanceDependentEdits(row, prefs);
           } else {
             final SyncJson? result = returned[row.entityId];
             if (result == null) {
@@ -150,7 +150,7 @@ class DriftSyncBackend implements LocalSyncBackend {
               await _projection.rememberConflict(conflict);
             }
             affected.add(row.entityId);
-            await _advanceDependentEdits(row, result);
+            await advanceDependentEdits(row, result);
           }
         }
         await _deleteRevisions(batch.revisions);
@@ -412,7 +412,8 @@ class DriftSyncBackend implements LocalSyncBackend {
     }
   }
 
-  Future<void> _advanceDependentEdits(
+  /// Called in the same transaction that consumes an acknowledged revision.
+  Future<void> advanceDependentEdits(
     SyncOutboxRow sent,
     SyncJson outcome,
   ) async {
@@ -435,6 +436,7 @@ class DriftSyncBackend implements LocalSyncBackend {
 
   Future<T> _remoteTransaction<T>(Future<T> Function() action) =>
       _db.transaction(() async {
+        if (await isPlanningAccount(_db)) throw StateError('此账号已启用新版同步。');
         if (await _readMeta(_accountKey) == null) {
           throw StateError('Initialize an account database before syncing.');
         }

@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../../../domain/models/app_settings.dart';
+import 'planning_capture.dart';
 
 const String _captureEnabled = '''
 EXISTS (SELECT 1 FROM sync_meta WHERE key = 'account_id')
@@ -42,6 +43,8 @@ Future<void> dropSyncCapture(GeneratedDatabase database) async {
   for (final name in const [
     'sync_tasks_insert',
     'sync_tasks_update',
+    'sync_long_term_goals_insert',
+    'sync_long_term_goals_update',
     'sync_preferences_insert',
     'sync_preferences_update',
   ]) {
@@ -102,6 +105,14 @@ Future<void> installSyncCapture(GeneratedDatabase database) async {
     triggerName: 'sync_preferences_update',
     previousValue: 'OLD.value',
   );
+  if (await database
+          .customSelect(
+            "SELECT 1 FROM sync_meta WHERE key='planning_protocol' AND value='2'",
+          )
+          .getSingleOrNull() !=
+      null) {
+    await installPlanningCapture(database);
+  }
 }
 
 String _taskSnapshot() {

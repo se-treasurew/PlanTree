@@ -20,11 +20,12 @@ import '../local/app_database.dart';
 import '../local/planning_scope.dart';
 import 'local_task_repository.dart';
 import 'planning_journal.dart';
+import 'planning_transaction.dart';
 
 part 'planning_batch_storage.dart';
 part 'planning_storage.dart';
 
-/// All planning mutations are scoped to the isolated offline database. A task uses the
+/// Offline and opted-in accounts use the same mutation boundary. A task uses the
 /// same validators, notification rules and transactional deletes as the calendar.
 class LocalPlanningRepository implements PlanningRepository {
   LocalPlanningRepository(this._db, {DateTime Function()? clock})
@@ -37,15 +38,16 @@ class LocalPlanningRepository implements PlanningRepository {
   static const _lifecycle = TaskLifecycleService();
   static const _uuid = Uuid();
 
-  Future<T> _write<T>(Future<T> Function() action) => _db.transaction(() async {
-    await requireOfflinePlanning(_db);
-    await markLocalPlanning(_db);
-    return action();
-  });
+  Future<T> _write<T>(Future<T> Function() action) =>
+      planningWrite(_db, () async {
+        await requirePlanningScope(_db);
+        if (!await isPlanningAccount(_db)) await markLocalPlanning(_db);
+        return action();
+      });
 
   @override
   Future<PlanningSnapshot> load() => _db.transaction(() async {
-    await requireOfflinePlanning(_db);
+    await requirePlanningScope(_db);
     return _snapshot(withHistory: true);
   });
 
@@ -75,7 +77,11 @@ class LocalPlanningRepository implements PlanningRepository {
       goals: goals.map(_goal),
       today: _clock().toLocal(),
       isLocal: true,
-      canRestore: tasks.isEmpty && goals.isEmpty && await _empty(_db),
+      canRestore:
+          tasks.isEmpty &&
+          goals.isEmpty &&
+          !await isPlanningAccount(_db) &&
+          await _empty(_db),
     );
   }
 
@@ -302,11 +308,13 @@ class LocalPlanningRepository implements PlanningRepository {
 
   @override
   Future<Map<String, dynamic>> exportBackup() => _db.transaction(() async {
-    await requireOfflinePlanning(_db);
+    await requirePlanningScope(_db);
     return _export(_db);
   });
 
   @override
-  Future<int> restore(Map<String, dynamic> payload) =>
-      _write(() => _restore(_db, payload));
+  Future<int> restore(Map<String, dynamic> payload) => _write(() async {
+    await requireOfflinePlanning(_db);
+    return _restore(_db, payload);
+  });
 }

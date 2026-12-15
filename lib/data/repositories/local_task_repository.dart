@@ -16,6 +16,7 @@ import '../../domain/services/task_relation_service.dart';
 import '../local/app_database.dart';
 import '../local/planning_scope.dart';
 import 'planning_journal.dart';
+import 'planning_transaction.dart';
 
 /// Drift/SQLite implementation of [TaskRepository].
 class LocalTaskRepository implements TaskRepository {
@@ -134,7 +135,7 @@ class LocalTaskRepository implements TaskRepository {
     bool checkScheduleOverlap = false,
     ScheduleOverlapApproval? overlapApproval,
   }) {
-    return _db.transaction(() async {
+    return planningWrite(_db, () async {
       final String title = lifecycleService.validateAndNormalizeTitle(
         input.title,
       );
@@ -204,7 +205,7 @@ class LocalTaskRepository implements TaskRepository {
     bool checkScheduleOverlap = false,
     ScheduleOverlapApproval? overlapApproval,
   }) {
-    return _db.transaction(() async {
+    return planningWrite(_db, () async {
       final TaskItem existing = await _requireLiveTask(input.taskId);
       final Object? expectedParentId = input.expectedParentId;
       if ((input.expectedParent != null &&
@@ -363,7 +364,7 @@ class LocalTaskRepository implements TaskRepository {
     bool checkScheduleOverlap = false,
     ScheduleOverlapApproval? overlapApproval,
   }) {
-    return _db.transaction(() async {
+    return planningWrite(_db, () async {
       final TaskItem existing = await _requireLiveTask(taskId);
       final double targetSortOrder = await _nextTailSortOrder(
         existing.granularity,
@@ -401,7 +402,7 @@ class LocalTaskRepository implements TaskRepository {
     bool checkScheduleOverlap = false,
     ScheduleOverlapApproval? overlapApproval,
   }) {
-    return _db.transaction(() async {
+    return planningWrite(_db, () async {
       final TaskItem existing = await _requireLiveTask(taskId);
       if (existing.status == status) return existing;
       final TaskItem updated = lifecycleService.prepareStatusChange(
@@ -442,7 +443,7 @@ class LocalTaskRepository implements TaskRepository {
     double? beforeSortOrder,
     double? afterSortOrder,
   }) {
-    return _db.transaction(() async {
+    return planningWrite(_db, () async {
       final TaskItem existing = await _requireLiveTask(taskId);
       final int nowMs = _clockUtc().toUtc().millisecondsSinceEpoch;
       final SortOrderCalculation calc = lifecycleService.computeSortOrder(
@@ -525,7 +526,7 @@ class LocalTaskRepository implements TaskRepository {
     bool checkScheduleOverlap = false,
     ScheduleOverlapApproval? overlapApproval,
   }) {
-    return _db.transaction(() async {
+    return planningWrite(_db, () async {
       final TaskItem source = await _requireLiveTask(sourceTaskId);
       bool keepParentId = false;
       if (source.goalId case final goalId?) {
@@ -577,12 +578,12 @@ class LocalTaskRepository implements TaskRepository {
 
   @override
   Future<int> softDeleteTask(String taskId) {
-    return _db.transaction(() async {
+    return planningWrite(_db, () async {
       final existing = await _requireLiveTask(taskId);
       final int nowMs = _clockUtc().toUtc().millisecondsSinceEpoch;
       final operation = await hasPlanningData(_db) ? _uuid.v7() : null;
       if (operation != null) {
-        await requireOfflinePlanning(_db);
+        await requirePlanningScope(_db);
         final children =
             await (_db.select(_db.tasks)..where(
                   (t) => t.deletedAt.isNull() & t.parentId.equals(taskId),
@@ -694,7 +695,7 @@ class LocalTaskRepository implements TaskRepository {
   }
 
   Future<void> _requireAvailableGoal(String goalId) async {
-    await requireOfflinePlanning(_db);
+    await requirePlanningScope(_db);
     final goal = await (_db.select(
       _db.longTermGoals,
     )..where((row) => row.id.equals(goalId))).getSingleOrNull();

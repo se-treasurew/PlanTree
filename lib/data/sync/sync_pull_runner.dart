@@ -19,14 +19,14 @@ class SyncPullRunner {
   Future<String?> pull() async {
     SyncPosition position = await local.position();
     while (!_cancelled) {
-      final _PullPage page;
+      final SyncPullPage page;
       try {
         final SyncJson body = await remote.pull(
           position.epoch,
           position.sequence,
         );
         if (_cancelled) return null;
-        page = _PullPage.read(body, position);
+        page = SyncPullPage.read(body, position);
       } on SyncRemoteException catch (error) {
         if (error.code != 'sync_reset_required') rethrow;
         return recoverBaseline();
@@ -51,7 +51,7 @@ class SyncPullRunner {
         position.sequence,
       );
       if (_cancelled) return null;
-      final _PullPage page = _PullPage.read(body, position);
+      final SyncPullPage page = SyncPullPage.read(body, position);
       if (position.epoch != null && position.epoch != page.epoch) {
         throw const FormatException('同步基准在重拉期间发生变化');
       }
@@ -72,8 +72,8 @@ class SyncPullRunner {
   }
 }
 
-class _PullPage {
-  const _PullPage(
+class SyncPullPage {
+  const SyncPullPage(
     this.body,
     this.epoch,
     this.sequence,
@@ -81,7 +81,7 @@ class _PullPage {
     this.commits,
   );
 
-  factory _PullPage.read(SyncJson body, SyncPosition previous) {
+  factory SyncPullPage.read(SyncJson body, SyncPosition previous) {
     final Object? sequence = body['next_seq'];
     final Object? epoch = body['epoch'];
     final Object? more = body['has_more'];
@@ -96,7 +96,7 @@ class _PullPage {
         commits.any((Object? value) => value is! SyncJson)) {
       throw const FormatException('服务端返回了无效的同步游标');
     }
-    return _PullPage(body, epoch, sequence, more, commits.cast<SyncJson>());
+    return SyncPullPage(body, epoch, sequence, more, commits.cast<SyncJson>());
   }
 
   final SyncJson body;
