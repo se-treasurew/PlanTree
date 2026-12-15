@@ -37,7 +37,10 @@ class PlanningEmpty extends StatelessWidget {
                 color: t.accentPrimary,
               ),
               SizedBox(height: t.space4),
-              Text('本机规划', style: style.titleMedium),
+              Text(
+                controller.synchronized ? '同步演练' : '本机规划',
+                style: style.titleMedium,
+              ),
               SizedBox(height: t.space2),
               Text(
                 caption,
@@ -66,13 +69,19 @@ class PlanningEmpty extends StatelessWidget {
               ),
               SizedBox(height: t.space3),
               LinearSurfaceButton(
-                label: data.canRestore ? '打开备份或样例' : '切换数据',
+                label: controller.synchronized
+                    ? '导出备份'
+                    : data.canRestore
+                    ? '打开备份或样例'
+                    : '切换数据',
                 compact: true,
                 onTap: onSource,
               ),
               SizedBox(height: t.space3),
               Text(
-                '自动保存在本机，两端各自独立。',
+                controller.synchronized
+                    ? '两端使用独立演练库，联网后交换修改。'
+                    : '自动保存在本机，两端各自独立。',
                 style: style.bodySmall?.copyWith(color: t.textMuted),
               ),
             ],

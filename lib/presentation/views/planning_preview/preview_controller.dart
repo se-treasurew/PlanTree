@@ -12,10 +12,15 @@ import '../../../domain/services/tree_graph_layout_service.dart';
 /// Local view state. Selecting a record never changes a task and selecting a
 /// task in another perspective reveals it even under a previously folded parent.
 class PreviewController extends ChangeNotifier {
-  PreviewController(PlanningSnapshot initial, {this.repository}) {
+  PreviewController(
+    PlanningSnapshot initial, {
+    this.repository,
+    this.synchronized = false,
+  }) {
     _replace(initial);
   }
   final PlanningRepository? repository;
+  final bool synchronized;
   PlanningSnapshot? _savedTrial;
   bool saving = false;
   bool _disposed = false;
@@ -45,7 +50,16 @@ class PreviewController extends ChangeNotifier {
   TreeDisplayNode? get selected => projection[_id];
   Set<String> get folded => _folded[perspective]!;
   bool get byTime => perspective == TreePerspective.time;
-  String get sourceHint => data.isLocal
+  String get sourceName => synchronized
+      ? '同步演练'
+      : data.isLocal
+      ? '本机'
+      : data.readOnly
+      ? '只读'
+      : '样例';
+  String get sourceHint => synchronized
+      ? '隔离演练 · 仅连接本机测试服务'
+      : data.isLocal
       ? '仅保存在本机 · 未开启同步或提醒'
       : data.readOnly
       ? '备份只读 · 未写入本机任务库'
@@ -118,6 +132,17 @@ class PreviewController extends ChangeNotifier {
     } finally {
       saving = false;
       if (!_disposed) notifyListeners();
+    }
+  }
+
+  /// Called during a widget update. Retain the current camera and active
+  /// selection when a new snapshot arrives from the other window.
+  void refresh(PlanningSnapshot snapshot) {
+    if (_disposed || saving) return;
+    data = snapshot;
+    _build();
+    if (projection[_id] == null) {
+      _id = projection.roots.firstOrNull?.nodeId;
     }
   }
 

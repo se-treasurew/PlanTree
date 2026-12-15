@@ -29,10 +29,12 @@ class PreviewWorkspace extends StatefulWidget {
     required this.files,
     this.initial,
     this.repository,
+    this.synchronized = false,
   });
   final BackupFileService files;
   final PlanningSnapshot? initial;
   final PlanningRepository? repository;
+  final bool synchronized;
   @override
   State<PreviewWorkspace> createState() => _PreviewWorkspaceState();
 }
@@ -41,6 +43,7 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
   late final _controller = PreviewController(
     widget.initial ?? PlanningTrial.example(),
     repository: widget.repository,
+    synchronized: widget.synchronized,
   );
   bool _panel = true;
   bool _busy = false;
@@ -51,8 +54,18 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
     super.dispose();
   }
 
+  @override
+  void didUpdateWidget(PreviewWorkspace oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.synchronized && widget.initial != oldWidget.initial) {
+      _controller.refresh(widget.initial!);
+    }
+  }
+
   Future<void> _source() async {
-    final action = await choosePreviewSource(context, _controller);
+    final action = widget.synchronized
+        ? PreviewSource.exportBackup
+        : await choosePreviewSource(context, _controller);
     if (!mounted || action == null) return;
     ScaffoldMessenger.of(context).removeCurrentSnackBar();
     setState(() => _busy = true);
@@ -153,7 +166,9 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
           listenable: c,
           builder: (context, _) => LayoutBuilder(
             builder: (context, bounds) {
-              final wide = bounds.maxWidth >= 960 && bounds.maxHeight >= 480;
+              final wide =
+                  bounds.maxWidth >= (c.synchronized ? 840 : 960) &&
+                  bounds.maxHeight >= 480;
               void open(TreeDisplayNode node) {
                 c.select(node);
                 _showDetails(wide);

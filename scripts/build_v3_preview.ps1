@@ -3,7 +3,8 @@ param(
   [ValidateSet('Windows','Android','Both')][string]$Platform = 'Both',
   [switch]$Offline,
   [switch]$Local,
-  [switch]$History
+  [switch]$History,
+  [switch]$Sync
 )
 
 $ErrorActionPreference = 'Stop'
@@ -15,12 +16,18 @@ $win = $Platform -ne 'Android'
 $apk = $Platform -ne 'Windows'
 $utf8 = [Text.UTF8Encoding]::new($false)
 $oldPreview = $env:PLANTREE_ANDROID_PREVIEW_SIGNING
-if ($Local -and $History) { throw 'Choose only one preview' }
+if (($Local -and $History) -or ($Sync -and ($Local -or $History))) { throw 'Choose only one preview' }
+if ($Sync -and $Platform -ne 'Windows') { throw 'Use -Sync -Platform Windows for the two-device lab' }
 $entrypoint = if ($Local -or $History) { 'lib/main_v3_local.dart' } else { 'lib/main_v3_preview.dart' }
 $appSuffix = if ($History) { '.preview.v3.history' } elseif ($Local) { '.preview.v3.local' } else { '.preview.v3' }
 $label = if ($History) { 'PlanTree V3 History' } elseif ($Local) { 'PlanTree V3 Local' } else { 'PlanTree V3' }
 $linkName = if ($History) { 'PlanTree-V3-History.lnk' } elseif ($Local) { 'PlanTree-V3-Local.lnk' } else { 'PlanTree-V3-Demo.lnk' }
 $apkName = if ($History) { 'PlanTree-v3-p3-preview.apk' } elseif ($Local) { 'PlanTree-v3-p2-preview.apk' } else { 'PlanTree-v3-p1-preview.apk' }
+
+if ($Sync) {
+  $entrypoint = 'lib/main_v3_sync.dart'
+  $linkName = 'PlanTree-P4-Sync.lnk'
+}
 
 # Use separate native build folders so an open V2 preview keeps its own DLLs,
 # startup profile and application assets. Only copy project source.
@@ -84,7 +91,31 @@ try {
     $link.Arguments = if ($History) { '--dev-instance=v3-history' } elseif ($Local) { '--dev-instance=v3-local' } else { '--dev-instance=v3-planning' }
     $link.WorkingDirectory = Split-Path -Parent $exe
     $link.Description = if ($History) { 'PlanTree V3 - isolated planning history' } elseif ($Local) { 'PlanTree V3 - isolated local workspace' } else { 'PlanTree V3 - dual tree preview (memory only)' }
+    if ($Sync) {
+      $folder = Split-Path -Parent $exe
+      $launcher = Join-Path $folder 'start_planning_preview.ps1'
+      Copy-Item -LiteralPath (Join-Path $root 'scripts\start_planning_preview.ps1') -Destination $launcher
+      $oldCgo = $env:CGO_ENABLED
+      try {
+        $env:CGO_ENABLED = '0'
+        & go -C (Join-Path $root 'server') build -trimpath -o (Join-Path $folder 'plantree-lab-server.exe') ./cmd/plantree-server
+        if ($LASTEXITCODE) { throw 'Go preview build failed' }
+      } finally { $env:CGO_ENABLED = $oldCgo }
+      $link.TargetPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+      # WScript reinitializes the working directory when TargetPath changes.
+      $link.WorkingDirectory = $folder
+      $link.Arguments = '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $launcher + '"'
+      $link.WindowStyle = 7
+      $link.Description = 'PlanTree P4 - two isolated devices and a local test service'
+      $link.IconLocation = $exe + ',0'
+    }
     $link.Save()
+    if ($Sync) {
+      $saved = $shell.CreateShortcut((Join-Path $root $linkName))
+      if ($saved.WorkingDirectory -ne $folder -or !$saved.Arguments.Contains($launcher)) {
+        throw 'P4 shortcut does not refer to the built preview'
+      }
+    }
     Write-Output $exe
   }
   if ($apk) {

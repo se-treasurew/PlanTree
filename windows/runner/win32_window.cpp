@@ -155,6 +155,18 @@ bool Win32Window::Create(const std::wstring& title,
     }
     window_x = work.left + (work_width - window_width) / 2;
     window_y = work.top + (work_height - window_height) / 2;
+#if defined(PLANTREE_DEV_BUILD)
+    // The paired, isolated planning lab starts side by side without
+    // moving either window after its first frame or affecting other profiles.
+    const int side = PlanningLabSide();
+    if (side != 0 && work_width > 0 && work_height > 0) {
+      const int center = work.left + work_width / 2;
+      window_x = side == 1 ? work.left : center;
+      window_y = work.top;
+      window_width = (side == 1 ? center : work.right) - window_x;
+      window_height = work_height;
+    }
+#endif
   }
 
   HWND window = CreateWindow(

@@ -730,7 +730,13 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
         HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
         UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
         double scale = dpi > 0 ? (dpi / 96.0) : 1.0;
-        mmi->ptMinTrackSize.x = static_cast<LONG>(kMinWindowWidth * scale);
+        int min_width = kMinWindowWidth;
+#if defined(PLANTREE_DEV_BUILD)
+        if (PlanningLabSide() != 0) {
+          min_width = 360;
+        }
+#endif
+        mmi->ptMinTrackSize.x = static_cast<LONG>(min_width * scale);
         mmi->ptMinTrackSize.y = static_cast<LONG>(kMinWindowHeight * scale);
         return 0;
       }

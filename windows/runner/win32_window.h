@@ -25,6 +25,22 @@ class Win32Window {
         : width(width), height(height) {}
   };
 
+#if defined(PLANTREE_DEV_BUILD)
+  static int PlanningLabSide() {
+    static const int side = []() {
+      wchar_t profile[48] = {};
+      const DWORD length =
+          GetEnvironmentVariableW(L"PLANTREE_EFFECTIVE_PROFILE", profile, 48);
+      if (length == 0 || length >= 48) return 0;
+      const std::wstring name(profile, length);
+      if (name == L"dev-v3-p4-a") return 1;
+      if (name == L"dev-v3-p4-b") return 2;
+      return 0;
+    }();
+    return side;
+  }
+#endif
+
   Win32Window();
   virtual ~Win32Window();
 

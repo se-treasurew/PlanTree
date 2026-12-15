@@ -33,11 +33,8 @@ class PreviewToolbar extends StatelessWidget {
         Theme.of(context).platform == TargetPlatform.android;
     final writable = !c.data.readOnly;
     final local = c.data.isLocal;
-    final source = local
-        ? '本机'
-        : writable
-        ? '样例'
-        : '只读';
+    final source = c.sourceName;
+    final action = c.synchronized ? '导出备份' : '切换数据';
     final compact = MediaQuery.sizeOf(context).width < 620;
     final short = MediaQuery.sizeOf(context).height < 480;
     final barHeight = short
@@ -117,7 +114,9 @@ class PreviewToolbar extends StatelessWidget {
                   if (wide) ...[
                     Text(
                       local
-                          ? '仅保存在本机'
+                          ? c.synchronized
+                                ? '演练数据'
+                                : '仅保存在本机'
                           : writable
                           ? '演示日期  ${Granularity.day.periodKeyForDate(c.data.today)}'
                           : '备份只读',
@@ -128,9 +127,13 @@ class PreviewToolbar extends StatelessWidget {
                     SizedBox(width: t.space3),
                   ],
                   LinearSurfaceButton(
-                    icon: writable ? Icons.folder_open : Icons.dataset_outlined,
-                    label: wide ? '切换数据' : null,
-                    tooltip: '切换数据',
+                    icon: c.synchronized
+                        ? Icons.download_outlined
+                        : writable
+                        ? Icons.folder_open
+                        : Icons.dataset_outlined,
+                    label: wide ? action : null,
+                    tooltip: action,
                     compact: true,
                     touchTarget: touch,
                     onTap: onSource,
