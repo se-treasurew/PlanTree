@@ -115,6 +115,8 @@ void main() {
       expect(data.tasks[day.id]!.note, '复核完成');
       await _tap(t, _key('open-goal:${data.goals.keys.single}'));
       await _tap(t, find.text('归档'));
+      expect(_dialog('保留待办'), findsOneWidget);
+      await _tap(t, _key('commit-branch'));
       expect(find.text('添加下级任务'), findsNothing);
       await _tap(t, find.text('取消归档'));
       await _tap(t, find.text('删除'));

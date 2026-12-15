@@ -39,8 +39,17 @@ class PreviewLabel {
               : goal.color == null
               ? t.accentPrimary
               : t.taskColor(goal.color!),
+          goal.isDone && node.pendingBelow > 0
+              ? '已完成 · 余 ${node.pendingBelow} 项'
+              : caption,
           caption,
-          caption,
+        );
+      case DisplayKind.archive:
+        return PreviewLabel(
+          Icons.inventory_2_outlined,
+          t.textSecondary,
+          '已归档 · ${node.children.length} 个分支',
+          '归档分组',
         );
       case DisplayKind.independent:
         return PreviewLabel(
@@ -69,7 +78,11 @@ class PreviewLabel {
         );
       case DisplayKind.history:
         final record = node.record!;
-        final marker = record.wasOverdue ? '曾逾期' : '已顺延';
+        final marker = record.wasOverdue
+            ? '曾逾期'
+            : record.action == 'defer'
+            ? '已顺延'
+            : record.description;
         return PreviewLabel(
           Icons.history,
           record.wasOverdue ? t.semanticOverdue : t.textSecondary,
@@ -86,7 +99,10 @@ class PreviewLabel {
             : task.isTodo
             ? ''
             : '${task.status.label} · ';
-        final key = deferred
+        final state = node.archivedBy != null ? '归档 · ' : '';
+        final key = node.previous != null && node.previous!.action != 'defer'
+            ? '${node.previous!.origin} → ${task.periodKey}'
+            : deferred
             ? PeriodFormatters.compactDeferRange(task)
             : task.periodKey;
         return PreviewLabel(
@@ -108,7 +124,9 @@ class PreviewLabel {
               : task.color != null
               ? t.taskColor(task.color!)
               : t.textSecondary,
-          '$status${task.granularity.label} · $key',
+          !task.isTodo && node.pendingBelow > 0
+              ? '${task.periodKey} · 余 ${node.pendingBelow} 项'
+              : '$status$state${task.granularity.label} · $key',
           '${task.granularity.label}任务',
         );
     }

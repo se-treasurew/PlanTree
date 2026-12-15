@@ -2,7 +2,8 @@
 param(
   [ValidateSet('Windows','Android','Both')][string]$Platform = 'Both',
   [switch]$Offline,
-  [switch]$Local
+  [switch]$Local,
+  [switch]$History
 )
 
 $ErrorActionPreference = 'Stop'
@@ -14,11 +15,12 @@ $win = $Platform -ne 'Android'
 $apk = $Platform -ne 'Windows'
 $utf8 = [Text.UTF8Encoding]::new($false)
 $oldPreview = $env:PLANTREE_ANDROID_PREVIEW_SIGNING
-$entrypoint = if ($Local) { 'lib/main_v3_local.dart' } else { 'lib/main_v3_preview.dart' }
-$appSuffix = if ($Local) { '.preview.v3.local' } else { '.preview.v3' }
-$label = if ($Local) { 'PlanTree V3 Local' } else { 'PlanTree V3' }
-$linkName = if ($Local) { 'PlanTree-V3-Local.lnk' } else { 'PlanTree-V3-Demo.lnk' }
-$apkName = if ($Local) { 'PlanTree-v3-p2-preview.apk' } else { 'PlanTree-v3-p1-preview.apk' }
+if ($Local -and $History) { throw 'Choose only one preview' }
+$entrypoint = if ($Local -or $History) { 'lib/main_v3_local.dart' } else { 'lib/main_v3_preview.dart' }
+$appSuffix = if ($History) { '.preview.v3.history' } elseif ($Local) { '.preview.v3.local' } else { '.preview.v3' }
+$label = if ($History) { 'PlanTree V3 History' } elseif ($Local) { 'PlanTree V3 Local' } else { 'PlanTree V3' }
+$linkName = if ($History) { 'PlanTree-V3-History.lnk' } elseif ($Local) { 'PlanTree-V3-Local.lnk' } else { 'PlanTree-V3-Demo.lnk' }
+$apkName = if ($History) { 'PlanTree-v3-p3-preview.apk' } elseif ($Local) { 'PlanTree-v3-p2-preview.apk' } else { 'PlanTree-v3-p1-preview.apk' }
 
 # Use separate native build folders so an open V2 preview keeps its own DLLs,
 # startup profile and application assets. Only copy project source.
@@ -79,9 +81,9 @@ try {
     $shell = New-Object -ComObject WScript.Shell
     $link = $shell.CreateShortcut((Join-Path $root $linkName))
     $link.TargetPath = $exe
-    $link.Arguments = if ($Local) { '--dev-instance=v3-local' } else { '--dev-instance=v3-planning' }
+    $link.Arguments = if ($History) { '--dev-instance=v3-history' } elseif ($Local) { '--dev-instance=v3-local' } else { '--dev-instance=v3-planning' }
     $link.WorkingDirectory = Split-Path -Parent $exe
-    $link.Description = if ($Local) { 'PlanTree V3 - isolated local workspace' } else { 'PlanTree V3 - dual tree preview (memory only)' }
+    $link.Description = if ($History) { 'PlanTree V3 - isolated planning history' } elseif ($Local) { 'PlanTree V3 - isolated local workspace' } else { 'PlanTree V3 - dual tree preview (memory only)' }
     $link.Save()
     Write-Output $exe
   }

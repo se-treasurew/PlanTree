@@ -8,6 +8,7 @@ import '../../../domain/models/task_item.dart';
 import '../../../domain/services/task_lifecycle_service.dart';
 import '../../widgets/linear_surface_button.dart';
 import 'planning_actions.dart';
+import 'planning_event_dialog.dart';
 import 'preview_controller.dart';
 import 'preview_history.dart';
 import 'preview_label.dart';
@@ -111,6 +112,7 @@ class PreviewInspector extends StatelessWidget {
                   ),
                   SizedBox(height: t.space2),
                   Text(node.title, style: AppTheme.tabular(style.titleMedium!)),
+                  PlanningContextInfo(node, task),
                   if (task != null) ...[
                     SizedBox(height: t.space2),
                     Text(
@@ -125,7 +127,7 @@ class PreviewInspector extends StatelessWidget {
                       ),
                       SizedBox(height: t.space1),
                       Text(
-                        record.wasOverdue ? '曾逾期 · 此安排已结束' : '提前顺延 · 此安排已结束',
+                        '${record.wasOverdue ? '曾逾期' : record.description} · 此安排已结束',
                         style: small.copyWith(color: label.color),
                       ),
                       SizedBox(height: t.space3),
@@ -147,16 +149,17 @@ class PreviewInspector extends StatelessWidget {
                     SizedBox(height: t.space2),
                     if (node.goal?.note case final note?)
                       SelectableText(note, style: small),
-                    Text(
-                      node.kind == DisplayKind.period
-                          ? '时间分组 · ${node.period}'
-                          : node.goal?.isArchived == true
-                          ? '已归档，仍保留已有任务。恢复后可继续添加。'
-                          : node.kind == DisplayKind.goal
-                          ? '没有固定周期，可直接添加不同粒度的任务。'
-                          : '不需要预先设置上级，也能安排自己的任务。',
-                      style: small,
-                    ),
+                    if (node.kind != DisplayKind.archive)
+                      Text(
+                        node.kind == DisplayKind.period
+                            ? '时间分组 · ${node.period}'
+                            : node.goal?.isArchived == true
+                            ? '已归档，仍保留已有任务。恢复后可继续添加。'
+                            : node.kind == DisplayKind.goal
+                            ? '没有固定周期，可直接添加不同粒度的任务。'
+                            : '不需要预先设置上级，也能安排自己的任务。',
+                        style: small,
+                      ),
                   ],
                   SizedBox(height: t.space4),
                   Semantics(
@@ -207,6 +210,7 @@ class PreviewInspector extends StatelessWidget {
                         if (!data.readOnly &&
                             (node.goal?.canAddTasks == true ||
                                 (node.task != null &&
+                                    node.archivedBy == null &&
                                     node.scale != Granularity.day)))
                           LinearSurfaceButton(
                             label: '添加下级任务',

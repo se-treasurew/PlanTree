@@ -54,6 +54,7 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
   Future<void> _source() async {
     final action = await choosePreviewSource(context, _controller);
     if (!mounted || action == null) return;
+    ScaffoldMessenger.of(context).removeCurrentSnackBar();
     setState(() => _busy = true);
     try {
       await applySource(context, _controller, action, widget.files);

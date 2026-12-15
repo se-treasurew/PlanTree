@@ -1,19 +1,30 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../domain/models/granularity.dart';
+import '../../../domain/models/plan_batch.dart';
+import '../../../domain/models/plan_event.dart';
 import '../../../domain/models/planning_snapshot.dart';
 import '../../../domain/models/task_parent.dart';
-import '../../../domain/models/task_status.dart';
 import '../../../domain/repositories/planning_repository.dart';
+import '../../../domain/services/task_lifecycle_service.dart';
+import '../../widgets/period_picker_dialog.dart';
 import 'planning_dialog.dart';
 import 'planning_editor.dart';
 import 'planning_parent_dialog.dart';
+import 'planning_schedule_dialog.dart';
+import 'planning_workflow.dart';
 import 'preview_controller.dart';
 
 enum PlanningAction {
   move('更换上级'),
   edit('编辑'),
   complete('标记完成'),
+  cancel('取消任务'),
   reopen('恢复待办'),
+  defer('顺延'),
+  reschedule('改期'),
+  schedule('调整时段'),
+  copy('复制到…'),
   archive('归档'),
   unarchive('取消归档'),
   delete('删除');
@@ -26,16 +37,23 @@ Iterable<PlanningAction> planningActions(TreeDisplayNode node) sync* {
   final goal = node.goal;
   final task = node.task;
   if (task == null && goal == null) return;
-  if (task != null) yield PlanningAction.move;
+  yield (goal?.isDone == true || (task != null && !task.isTodo))
+      ? PlanningAction.reopen
+      : PlanningAction.complete;
+  if (task != null && task.isTodo) {
+    yield PlanningAction.defer;
+    yield PlanningAction.reschedule;
+    if (task.granularity == Granularity.day) yield PlanningAction.schedule;
+  }
   yield PlanningAction.edit;
-  if (goal != null || (task!.planRevisionId == null && !task.isCancelled)) {
-    yield (goal?.isDone ?? task!.isDone)
-        ? PlanningAction.reopen
-        : PlanningAction.complete;
+  if (task != null) {
+    yield PlanningAction.move;
+    yield PlanningAction.copy;
+    if (task.isTodo) yield PlanningAction.cancel;
   }
-  if (goal != null) {
-    yield goal.isArchived ? PlanningAction.unarchive : PlanningAction.archive;
-  }
+  yield (goal?.isArchived ?? task!.isArchived)
+      ? PlanningAction.unarchive
+      : PlanningAction.archive;
   yield PlanningAction.delete;
 }
 
@@ -100,30 +118,75 @@ Future<void> performPlanningAction(
           }
           return null;
         });
+      case PlanningAction.schedule:
+        final value = await choosePlanningSchedule(context, task!);
+        if (!context.mounted || value == null || value == scheduleOf(task)) {
+          return;
+        }
+        await withPlanningConflicts(
+          context,
+          (approvals) => c.saveLocal((repo) async {
+            await repo.schedule(task, value, approval: approvals.lastOrNull);
+            return node.nodeId;
+          }),
+        );
+      case PlanningAction.copy:
+      case PlanningAction.defer:
+      case PlanningAction.reschedule:
+        final defer = action == PlanningAction.defer;
+        final target = await showTargetPeriodPickerDialog(
+          context,
+          granularity: task!.granularity,
+          initialPeriodKey: defer
+              ? const TaskLifecycleService().suggestedDeferTarget(
+                  task,
+                  c.data.today,
+                )
+              : task.periodKey,
+          today: c.data.today,
+          title: '${action == PlanningAction.copy ? '复制' : action.label}至',
+          strictlyAfterPeriodKey: defer ? task.periodKey : null,
+        );
+        if (!context.mounted || target == null) return;
+        if (action == PlanningAction.copy) {
+          await withPlanningConflicts(
+            context,
+            (approvals) => c.saveLocal((repo) async {
+              final copied = await repo.copyTask(
+                task,
+                target,
+                approval: approvals.lastOrNull,
+              );
+              return 'task:${copied.id}';
+            }),
+          );
+        } else if (target != task.periodKey) {
+          await runPlanningBranch(
+            context,
+            c,
+            TaskParent.task(task.id),
+            defer ? PlanAction.defer : PlanAction.reschedule,
+            period: target,
+          );
+        }
       case PlanningAction.complete:
+      case PlanningAction.cancel:
       case PlanningAction.reopen:
       case PlanningAction.archive:
       case PlanningAction.unarchive:
-        await c.saveLocal((repo) async {
-          if (goal != null) {
-            final change = switch (action) {
-              PlanningAction.complete => GoalAction.complete,
-              PlanningAction.reopen => GoalAction.reopen,
-              PlanningAction.archive => GoalAction.archive,
-              PlanningAction.unarchive => GoalAction.unarchive,
-              _ => throw StateError('Unexpected goal action'),
-            };
-            await repo.changeGoal(goal, change);
-          } else {
-            await repo.changeStatus(
-              task!,
-              action == PlanningAction.complete
-                  ? TaskStatus.done
-                  : TaskStatus.todo,
-            );
-          }
-          return node.nodeId;
-        });
+        await runPlanningBranch(
+          context,
+          c,
+          TaskParent.fromIds(goalId: goal?.id, parentId: task?.id),
+          switch (action) {
+            PlanningAction.complete => PlanAction.complete,
+            PlanningAction.cancel => PlanAction.cancel,
+            PlanningAction.reopen => PlanAction.reopen,
+            PlanningAction.archive => PlanAction.archive,
+            PlanningAction.unarchive => PlanAction.unarchive,
+            _ => throw StateError('Invalid branch action'),
+          },
+        );
     }
   } catch (e) {
     if (context.mounted) planningMessage(context, planningError(e));

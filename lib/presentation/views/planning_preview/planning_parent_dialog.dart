@@ -36,6 +36,7 @@ Future<TaskParent?> choosePlanningParent(
   required String period,
   required TaskParent current,
   String? childId,
+  Set<TaskParent> excluded = const {},
 }) {
   var query = '';
   final t = context.tokens;
@@ -44,13 +45,16 @@ Future<TaskParent?> choosePlanningParent(
     context: context,
     builder: (dialog) => StatefulBuilder(
       builder: (context, update) {
-        final choices = _service.choices(
-          data,
-          scale: scale,
-          period: period,
-          childId: childId,
-          query: query,
-        );
+        final choices = _service
+            .choices(
+              data,
+              scale: scale,
+              period: period,
+              childId: childId,
+              query: query,
+            )
+            .where((option) => !excluded.contains(option.parent))
+            .toList();
         return PlanningDialog(
           scroll: false,
           child: ConstrainedBox(

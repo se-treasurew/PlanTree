@@ -67,7 +67,11 @@ class PreviewController extends ChangeNotifier {
     _returnRecord = null;
     _id = input.history.isEmpty ? null : 'task:${input.history.last.taskId}';
     _build();
+    if (projection['archive'] != null) folded.add('archive');
     _id ??= input.tasks.isEmpty ? null : 'task:${input.tasks.keys.first}';
+    if (projection.ancestors(_id).contains('archive')) {
+      _id = projection.roots.firstOrNull?.nodeId;
+    }
     _reveal();
   }
 

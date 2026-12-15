@@ -26,7 +26,9 @@ class PreviewNode extends StatelessWidget {
     final selected = controller.selected?.nodeId == node.nodeId;
     final historical = node.record != null;
     final container =
-        node.kind == DisplayKind.period || node.kind == DisplayKind.independent;
+        node.kind == DisplayKind.period ||
+        node.kind == DisplayKind.independent ||
+        node.kind == DisplayKind.archive;
     final folded = controller.folded.contains(node.nodeId);
     final background = selected
         ? t.bgSelected
