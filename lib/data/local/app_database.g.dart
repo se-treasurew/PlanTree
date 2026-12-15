@@ -940,6 +940,17 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _archivedAtMeta = const VerificationMeta(
+    'archivedAt',
+  );
+  @override
+  late final GeneratedColumn<int> archivedAt = GeneratedColumn<int>(
+    'archived_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -966,6 +977,7 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
     colorKey,
     goalId,
     planRevisionId,
+    archivedAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1158,6 +1170,12 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
         ),
       );
     }
+    if (data.containsKey('archived_at')) {
+      context.handle(
+        _archivedAtMeta,
+        archivedAt.isAcceptableOrUnknown(data['archived_at']!, _archivedAtMeta),
+      );
+    }
     return context;
   }
 
@@ -1263,6 +1281,10 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
         DriftSqlType.string,
         data['${effectivePrefix}plan_revision_id'],
       ),
+      archivedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}archived_at'],
+      ),
     );
   }
 
@@ -1297,6 +1319,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
   final String? colorKey;
   final String? goalId;
   final String? planRevisionId;
+  final int? archivedAt;
   const TaskRow({
     required this.id,
     required this.title,
@@ -1322,6 +1345,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     this.colorKey,
     this.goalId,
     this.planRevisionId,
+    this.archivedAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1374,6 +1398,9 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     if (!nullToAbsent || planRevisionId != null) {
       map['plan_revision_id'] = Variable<String>(planRevisionId);
     }
+    if (!nullToAbsent || archivedAt != null) {
+      map['archived_at'] = Variable<int>(archivedAt);
+    }
     return map;
   }
 
@@ -1425,6 +1452,9 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
       planRevisionId: planRevisionId == null && nullToAbsent
           ? const Value.absent()
           : Value(planRevisionId),
+      archivedAt: archivedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(archivedAt),
     );
   }
 
@@ -1460,6 +1490,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
       colorKey: serializer.fromJson<String?>(json['colorKey']),
       goalId: serializer.fromJson<String?>(json['goalId']),
       planRevisionId: serializer.fromJson<String?>(json['planRevisionId']),
+      archivedAt: serializer.fromJson<int?>(json['archivedAt']),
     );
   }
   @override
@@ -1490,6 +1521,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
       'colorKey': serializer.toJson<String?>(colorKey),
       'goalId': serializer.toJson<String?>(goalId),
       'planRevisionId': serializer.toJson<String?>(planRevisionId),
+      'archivedAt': serializer.toJson<int?>(archivedAt),
     };
   }
 
@@ -1518,6 +1550,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     Value<String?> colorKey = const Value.absent(),
     Value<String?> goalId = const Value.absent(),
     Value<String?> planRevisionId = const Value.absent(),
+    Value<int?> archivedAt = const Value.absent(),
   }) => TaskRow(
     id: id ?? this.id,
     title: title ?? this.title,
@@ -1549,6 +1582,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     planRevisionId: planRevisionId.present
         ? planRevisionId.value
         : this.planRevisionId,
+    archivedAt: archivedAt.present ? archivedAt.value : this.archivedAt,
   );
   TaskRow copyWithCompanion(TasksCompanion data) {
     return TaskRow(
@@ -1596,6 +1630,9 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
       planRevisionId: data.planRevisionId.present
           ? data.planRevisionId.value
           : this.planRevisionId,
+      archivedAt: data.archivedAt.present
+          ? data.archivedAt.value
+          : this.archivedAt,
     );
   }
 
@@ -1625,7 +1662,8 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
           ..write('lastModifiedBy: $lastModifiedBy, ')
           ..write('colorKey: $colorKey, ')
           ..write('goalId: $goalId, ')
-          ..write('planRevisionId: $planRevisionId')
+          ..write('planRevisionId: $planRevisionId, ')
+          ..write('archivedAt: $archivedAt')
           ..write(')'))
         .toString();
   }
@@ -1656,6 +1694,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     colorKey,
     goalId,
     planRevisionId,
+    archivedAt,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -1684,7 +1723,8 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
           other.lastModifiedBy == this.lastModifiedBy &&
           other.colorKey == this.colorKey &&
           other.goalId == this.goalId &&
-          other.planRevisionId == this.planRevisionId);
+          other.planRevisionId == this.planRevisionId &&
+          other.archivedAt == this.archivedAt);
 }
 
 class TasksCompanion extends UpdateCompanion<TaskRow> {
@@ -1712,6 +1752,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
   final Value<String?> colorKey;
   final Value<String?> goalId;
   final Value<String?> planRevisionId;
+  final Value<int?> archivedAt;
   final Value<int> rowid;
   const TasksCompanion({
     this.id = const Value.absent(),
@@ -1738,6 +1779,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     this.colorKey = const Value.absent(),
     this.goalId = const Value.absent(),
     this.planRevisionId = const Value.absent(),
+    this.archivedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   TasksCompanion.insert({
@@ -1765,6 +1807,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     this.colorKey = const Value.absent(),
     this.goalId = const Value.absent(),
     this.planRevisionId = const Value.absent(),
+    this.archivedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        title = Value(title),
@@ -1798,6 +1841,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     Expression<String>? colorKey,
     Expression<String>? goalId,
     Expression<String>? planRevisionId,
+    Expression<int>? archivedAt,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1826,6 +1870,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
       if (colorKey != null) 'color_key': colorKey,
       if (goalId != null) 'goal_id': goalId,
       if (planRevisionId != null) 'plan_revision_id': planRevisionId,
+      if (archivedAt != null) 'archived_at': archivedAt,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1855,6 +1900,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     Value<String?>? colorKey,
     Value<String?>? goalId,
     Value<String?>? planRevisionId,
+    Value<int?>? archivedAt,
     Value<int>? rowid,
   }) {
     return TasksCompanion(
@@ -1882,6 +1928,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
       colorKey: colorKey ?? this.colorKey,
       goalId: goalId ?? this.goalId,
       planRevisionId: planRevisionId ?? this.planRevisionId,
+      archivedAt: archivedAt ?? this.archivedAt,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1961,6 +2008,9 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     if (planRevisionId.present) {
       map['plan_revision_id'] = Variable<String>(planRevisionId.value);
     }
+    if (archivedAt.present) {
+      map['archived_at'] = Variable<int>(archivedAt.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1994,6 +2044,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
           ..write('colorKey: $colorKey, ')
           ..write('goalId: $goalId, ')
           ..write('planRevisionId: $planRevisionId, ')
+          ..write('archivedAt: $archivedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -2158,6 +2209,61 @@ class $PlanEventsTable extends PlanEvents
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _operationIdMeta = const VerificationMeta(
+    'operationId',
+  );
+  @override
+  late final GeneratedColumn<String> operationId = GeneratedColumn<String>(
+    'operation_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _afterTitleMeta = const VerificationMeta(
+    'afterTitle',
+  );
+  @override
+  late final GeneratedColumn<String> afterTitle = GeneratedColumn<String>(
+    'after_title',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _afterParentPathMeta = const VerificationMeta(
+    'afterParentPath',
+  );
+  @override
+  late final GeneratedColumn<String> afterParentPath = GeneratedColumn<String>(
+    'after_parent_path',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _beforeArchivedAtMeta = const VerificationMeta(
+    'beforeArchivedAt',
+  );
+  @override
+  late final GeneratedColumn<int> beforeArchivedAt = GeneratedColumn<int>(
+    'before_archived_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _afterArchivedAtMeta = const VerificationMeta(
+    'afterArchivedAt',
+  );
+  @override
+  late final GeneratedColumn<int> afterArchivedAt = GeneratedColumn<int>(
+    'after_archived_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -2174,6 +2280,11 @@ class $PlanEventsTable extends PlanEvents
     afterSchedule,
     beforeStatus,
     afterStatus,
+    operationId,
+    afterTitle,
+    afterParentPath,
+    beforeArchivedAt,
+    afterArchivedAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2306,6 +2417,48 @@ class $PlanEventsTable extends PlanEvents
     } else if (isInserting) {
       context.missing(_afterStatusMeta);
     }
+    if (data.containsKey('operation_id')) {
+      context.handle(
+        _operationIdMeta,
+        operationId.isAcceptableOrUnknown(
+          data['operation_id']!,
+          _operationIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('after_title')) {
+      context.handle(
+        _afterTitleMeta,
+        afterTitle.isAcceptableOrUnknown(data['after_title']!, _afterTitleMeta),
+      );
+    }
+    if (data.containsKey('after_parent_path')) {
+      context.handle(
+        _afterParentPathMeta,
+        afterParentPath.isAcceptableOrUnknown(
+          data['after_parent_path']!,
+          _afterParentPathMeta,
+        ),
+      );
+    }
+    if (data.containsKey('before_archived_at')) {
+      context.handle(
+        _beforeArchivedAtMeta,
+        beforeArchivedAt.isAcceptableOrUnknown(
+          data['before_archived_at']!,
+          _beforeArchivedAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('after_archived_at')) {
+      context.handle(
+        _afterArchivedAtMeta,
+        afterArchivedAt.isAcceptableOrUnknown(
+          data['after_archived_at']!,
+          _afterArchivedAtMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -2371,6 +2524,26 @@ class $PlanEventsTable extends PlanEvents
         DriftSqlType.int,
         data['${effectivePrefix}after_status'],
       )!,
+      operationId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}operation_id'],
+      ),
+      afterTitle: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}after_title'],
+      ),
+      afterParentPath: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}after_parent_path'],
+      ),
+      beforeArchivedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}before_archived_at'],
+      ),
+      afterArchivedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}after_archived_at'],
+      ),
     );
   }
 
@@ -2395,6 +2568,11 @@ class PlanEventRow extends DataClass implements Insertable<PlanEventRow> {
   final String afterSchedule;
   final int beforeStatus;
   final int afterStatus;
+  final String? operationId;
+  final String? afterTitle;
+  final String? afterParentPath;
+  final int? beforeArchivedAt;
+  final int? afterArchivedAt;
   const PlanEventRow({
     required this.id,
     required this.taskId,
@@ -2410,6 +2588,11 @@ class PlanEventRow extends DataClass implements Insertable<PlanEventRow> {
     required this.afterSchedule,
     required this.beforeStatus,
     required this.afterStatus,
+    this.operationId,
+    this.afterTitle,
+    this.afterParentPath,
+    this.beforeArchivedAt,
+    this.afterArchivedAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2430,6 +2613,21 @@ class PlanEventRow extends DataClass implements Insertable<PlanEventRow> {
     map['after_schedule'] = Variable<String>(afterSchedule);
     map['before_status'] = Variable<int>(beforeStatus);
     map['after_status'] = Variable<int>(afterStatus);
+    if (!nullToAbsent || operationId != null) {
+      map['operation_id'] = Variable<String>(operationId);
+    }
+    if (!nullToAbsent || afterTitle != null) {
+      map['after_title'] = Variable<String>(afterTitle);
+    }
+    if (!nullToAbsent || afterParentPath != null) {
+      map['after_parent_path'] = Variable<String>(afterParentPath);
+    }
+    if (!nullToAbsent || beforeArchivedAt != null) {
+      map['before_archived_at'] = Variable<int>(beforeArchivedAt);
+    }
+    if (!nullToAbsent || afterArchivedAt != null) {
+      map['after_archived_at'] = Variable<int>(afterArchivedAt);
+    }
     return map;
   }
 
@@ -2451,6 +2649,21 @@ class PlanEventRow extends DataClass implements Insertable<PlanEventRow> {
       afterSchedule: Value(afterSchedule),
       beforeStatus: Value(beforeStatus),
       afterStatus: Value(afterStatus),
+      operationId: operationId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(operationId),
+      afterTitle: afterTitle == null && nullToAbsent
+          ? const Value.absent()
+          : Value(afterTitle),
+      afterParentPath: afterParentPath == null && nullToAbsent
+          ? const Value.absent()
+          : Value(afterParentPath),
+      beforeArchivedAt: beforeArchivedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(beforeArchivedAt),
+      afterArchivedAt: afterArchivedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(afterArchivedAt),
     );
   }
 
@@ -2474,6 +2687,11 @@ class PlanEventRow extends DataClass implements Insertable<PlanEventRow> {
       afterSchedule: serializer.fromJson<String>(json['afterSchedule']),
       beforeStatus: serializer.fromJson<int>(json['beforeStatus']),
       afterStatus: serializer.fromJson<int>(json['afterStatus']),
+      operationId: serializer.fromJson<String?>(json['operationId']),
+      afterTitle: serializer.fromJson<String?>(json['afterTitle']),
+      afterParentPath: serializer.fromJson<String?>(json['afterParentPath']),
+      beforeArchivedAt: serializer.fromJson<int?>(json['beforeArchivedAt']),
+      afterArchivedAt: serializer.fromJson<int?>(json['afterArchivedAt']),
     );
   }
   @override
@@ -2494,6 +2712,11 @@ class PlanEventRow extends DataClass implements Insertable<PlanEventRow> {
       'afterSchedule': serializer.toJson<String>(afterSchedule),
       'beforeStatus': serializer.toJson<int>(beforeStatus),
       'afterStatus': serializer.toJson<int>(afterStatus),
+      'operationId': serializer.toJson<String?>(operationId),
+      'afterTitle': serializer.toJson<String?>(afterTitle),
+      'afterParentPath': serializer.toJson<String?>(afterParentPath),
+      'beforeArchivedAt': serializer.toJson<int?>(beforeArchivedAt),
+      'afterArchivedAt': serializer.toJson<int?>(afterArchivedAt),
     };
   }
 
@@ -2512,6 +2735,11 @@ class PlanEventRow extends DataClass implements Insertable<PlanEventRow> {
     String? afterSchedule,
     int? beforeStatus,
     int? afterStatus,
+    Value<String?> operationId = const Value.absent(),
+    Value<String?> afterTitle = const Value.absent(),
+    Value<String?> afterParentPath = const Value.absent(),
+    Value<int?> beforeArchivedAt = const Value.absent(),
+    Value<int?> afterArchivedAt = const Value.absent(),
   }) => PlanEventRow(
     id: id ?? this.id,
     taskId: taskId ?? this.taskId,
@@ -2527,6 +2755,17 @@ class PlanEventRow extends DataClass implements Insertable<PlanEventRow> {
     afterSchedule: afterSchedule ?? this.afterSchedule,
     beforeStatus: beforeStatus ?? this.beforeStatus,
     afterStatus: afterStatus ?? this.afterStatus,
+    operationId: operationId.present ? operationId.value : this.operationId,
+    afterTitle: afterTitle.present ? afterTitle.value : this.afterTitle,
+    afterParentPath: afterParentPath.present
+        ? afterParentPath.value
+        : this.afterParentPath,
+    beforeArchivedAt: beforeArchivedAt.present
+        ? beforeArchivedAt.value
+        : this.beforeArchivedAt,
+    afterArchivedAt: afterArchivedAt.present
+        ? afterArchivedAt.value
+        : this.afterArchivedAt,
   );
   PlanEventRow copyWithCompanion(PlanEventsCompanion data) {
     return PlanEventRow(
@@ -2560,6 +2799,21 @@ class PlanEventRow extends DataClass implements Insertable<PlanEventRow> {
       afterStatus: data.afterStatus.present
           ? data.afterStatus.value
           : this.afterStatus,
+      operationId: data.operationId.present
+          ? data.operationId.value
+          : this.operationId,
+      afterTitle: data.afterTitle.present
+          ? data.afterTitle.value
+          : this.afterTitle,
+      afterParentPath: data.afterParentPath.present
+          ? data.afterParentPath.value
+          : this.afterParentPath,
+      beforeArchivedAt: data.beforeArchivedAt.present
+          ? data.beforeArchivedAt.value
+          : this.beforeArchivedAt,
+      afterArchivedAt: data.afterArchivedAt.present
+          ? data.afterArchivedAt.value
+          : this.afterArchivedAt,
     );
   }
 
@@ -2579,7 +2833,12 @@ class PlanEventRow extends DataClass implements Insertable<PlanEventRow> {
           ..write('beforeSchedule: $beforeSchedule, ')
           ..write('afterSchedule: $afterSchedule, ')
           ..write('beforeStatus: $beforeStatus, ')
-          ..write('afterStatus: $afterStatus')
+          ..write('afterStatus: $afterStatus, ')
+          ..write('operationId: $operationId, ')
+          ..write('afterTitle: $afterTitle, ')
+          ..write('afterParentPath: $afterParentPath, ')
+          ..write('beforeArchivedAt: $beforeArchivedAt, ')
+          ..write('afterArchivedAt: $afterArchivedAt')
           ..write(')'))
         .toString();
   }
@@ -2600,6 +2859,11 @@ class PlanEventRow extends DataClass implements Insertable<PlanEventRow> {
     afterSchedule,
     beforeStatus,
     afterStatus,
+    operationId,
+    afterTitle,
+    afterParentPath,
+    beforeArchivedAt,
+    afterArchivedAt,
   );
   @override
   bool operator ==(Object other) =>
@@ -2618,7 +2882,12 @@ class PlanEventRow extends DataClass implements Insertable<PlanEventRow> {
           other.beforeSchedule == this.beforeSchedule &&
           other.afterSchedule == this.afterSchedule &&
           other.beforeStatus == this.beforeStatus &&
-          other.afterStatus == this.afterStatus);
+          other.afterStatus == this.afterStatus &&
+          other.operationId == this.operationId &&
+          other.afterTitle == this.afterTitle &&
+          other.afterParentPath == this.afterParentPath &&
+          other.beforeArchivedAt == this.beforeArchivedAt &&
+          other.afterArchivedAt == this.afterArchivedAt);
 }
 
 class PlanEventsCompanion extends UpdateCompanion<PlanEventRow> {
@@ -2636,6 +2905,11 @@ class PlanEventsCompanion extends UpdateCompanion<PlanEventRow> {
   final Value<String> afterSchedule;
   final Value<int> beforeStatus;
   final Value<int> afterStatus;
+  final Value<String?> operationId;
+  final Value<String?> afterTitle;
+  final Value<String?> afterParentPath;
+  final Value<int?> beforeArchivedAt;
+  final Value<int?> afterArchivedAt;
   final Value<int> rowid;
   const PlanEventsCompanion({
     this.id = const Value.absent(),
@@ -2652,6 +2926,11 @@ class PlanEventsCompanion extends UpdateCompanion<PlanEventRow> {
     this.afterSchedule = const Value.absent(),
     this.beforeStatus = const Value.absent(),
     this.afterStatus = const Value.absent(),
+    this.operationId = const Value.absent(),
+    this.afterTitle = const Value.absent(),
+    this.afterParentPath = const Value.absent(),
+    this.beforeArchivedAt = const Value.absent(),
+    this.afterArchivedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   PlanEventsCompanion.insert({
@@ -2669,6 +2948,11 @@ class PlanEventsCompanion extends UpdateCompanion<PlanEventRow> {
     required String afterSchedule,
     required int beforeStatus,
     required int afterStatus,
+    this.operationId = const Value.absent(),
+    this.afterTitle = const Value.absent(),
+    this.afterParentPath = const Value.absent(),
+    this.beforeArchivedAt = const Value.absent(),
+    this.afterArchivedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        taskId = Value(taskId),
@@ -2698,6 +2982,11 @@ class PlanEventsCompanion extends UpdateCompanion<PlanEventRow> {
     Expression<String>? afterSchedule,
     Expression<int>? beforeStatus,
     Expression<int>? afterStatus,
+    Expression<String>? operationId,
+    Expression<String>? afterTitle,
+    Expression<String>? afterParentPath,
+    Expression<int>? beforeArchivedAt,
+    Expression<int>? afterArchivedAt,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -2715,6 +3004,11 @@ class PlanEventsCompanion extends UpdateCompanion<PlanEventRow> {
       if (afterSchedule != null) 'after_schedule': afterSchedule,
       if (beforeStatus != null) 'before_status': beforeStatus,
       if (afterStatus != null) 'after_status': afterStatus,
+      if (operationId != null) 'operation_id': operationId,
+      if (afterTitle != null) 'after_title': afterTitle,
+      if (afterParentPath != null) 'after_parent_path': afterParentPath,
+      if (beforeArchivedAt != null) 'before_archived_at': beforeArchivedAt,
+      if (afterArchivedAt != null) 'after_archived_at': afterArchivedAt,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2734,6 +3028,11 @@ class PlanEventsCompanion extends UpdateCompanion<PlanEventRow> {
     Value<String>? afterSchedule,
     Value<int>? beforeStatus,
     Value<int>? afterStatus,
+    Value<String?>? operationId,
+    Value<String?>? afterTitle,
+    Value<String?>? afterParentPath,
+    Value<int?>? beforeArchivedAt,
+    Value<int?>? afterArchivedAt,
     Value<int>? rowid,
   }) {
     return PlanEventsCompanion(
@@ -2751,6 +3050,11 @@ class PlanEventsCompanion extends UpdateCompanion<PlanEventRow> {
       afterSchedule: afterSchedule ?? this.afterSchedule,
       beforeStatus: beforeStatus ?? this.beforeStatus,
       afterStatus: afterStatus ?? this.afterStatus,
+      operationId: operationId ?? this.operationId,
+      afterTitle: afterTitle ?? this.afterTitle,
+      afterParentPath: afterParentPath ?? this.afterParentPath,
+      beforeArchivedAt: beforeArchivedAt ?? this.beforeArchivedAt,
+      afterArchivedAt: afterArchivedAt ?? this.afterArchivedAt,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2800,6 +3104,21 @@ class PlanEventsCompanion extends UpdateCompanion<PlanEventRow> {
     if (afterStatus.present) {
       map['after_status'] = Variable<int>(afterStatus.value);
     }
+    if (operationId.present) {
+      map['operation_id'] = Variable<String>(operationId.value);
+    }
+    if (afterTitle.present) {
+      map['after_title'] = Variable<String>(afterTitle.value);
+    }
+    if (afterParentPath.present) {
+      map['after_parent_path'] = Variable<String>(afterParentPath.value);
+    }
+    if (beforeArchivedAt.present) {
+      map['before_archived_at'] = Variable<int>(beforeArchivedAt.value);
+    }
+    if (afterArchivedAt.present) {
+      map['after_archived_at'] = Variable<int>(afterArchivedAt.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2823,6 +3142,376 @@ class PlanEventsCompanion extends UpdateCompanion<PlanEventRow> {
           ..write('afterSchedule: $afterSchedule, ')
           ..write('beforeStatus: $beforeStatus, ')
           ..write('afterStatus: $afterStatus, ')
+          ..write('operationId: $operationId, ')
+          ..write('afterTitle: $afterTitle, ')
+          ..write('afterParentPath: $afterParentPath, ')
+          ..write('beforeArchivedAt: $beforeArchivedAt, ')
+          ..write('afterArchivedAt: $afterArchivedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $PlanningBatchesTable extends PlanningBatches
+    with TableInfo<$PlanningBatchesTable, PlanningBatchRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PlanningBatchesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _rootKeyMeta = const VerificationMeta(
+    'rootKey',
+  );
+  @override
+  late final GeneratedColumn<String> rootKey = GeneratedColumn<String>(
+    'root_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _actionMeta = const VerificationMeta('action');
+  @override
+  late final GeneratedColumn<String> action = GeneratedColumn<String>(
+    'action',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _occurredAtMeta = const VerificationMeta(
+    'occurredAt',
+  );
+  @override
+  late final GeneratedColumn<int> occurredAt = GeneratedColumn<int>(
+    'occurred_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _undoOfMeta = const VerificationMeta('undoOf');
+  @override
+  late final GeneratedColumn<String> undoOf = GeneratedColumn<String>(
+    'undo_of',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'UNIQUE REFERENCES planning_batches (id)',
+    ),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    rootKey,
+    action,
+    occurredAt,
+    undoOf,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'planning_batches';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PlanningBatchRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('root_key')) {
+      context.handle(
+        _rootKeyMeta,
+        rootKey.isAcceptableOrUnknown(data['root_key']!, _rootKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_rootKeyMeta);
+    }
+    if (data.containsKey('action')) {
+      context.handle(
+        _actionMeta,
+        action.isAcceptableOrUnknown(data['action']!, _actionMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_actionMeta);
+    }
+    if (data.containsKey('occurred_at')) {
+      context.handle(
+        _occurredAtMeta,
+        occurredAt.isAcceptableOrUnknown(data['occurred_at']!, _occurredAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_occurredAtMeta);
+    }
+    if (data.containsKey('undo_of')) {
+      context.handle(
+        _undoOfMeta,
+        undoOf.isAcceptableOrUnknown(data['undo_of']!, _undoOfMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  PlanningBatchRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PlanningBatchRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      rootKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}root_key'],
+      )!,
+      action: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}action'],
+      )!,
+      occurredAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}occurred_at'],
+      )!,
+      undoOf: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}undo_of'],
+      ),
+    );
+  }
+
+  @override
+  $PlanningBatchesTable createAlias(String alias) {
+    return $PlanningBatchesTable(attachedDatabase, alias);
+  }
+}
+
+class PlanningBatchRow extends DataClass
+    implements Insertable<PlanningBatchRow> {
+  final String id;
+  final String rootKey;
+  final String action;
+  final int occurredAt;
+  final String? undoOf;
+  const PlanningBatchRow({
+    required this.id,
+    required this.rootKey,
+    required this.action,
+    required this.occurredAt,
+    this.undoOf,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['root_key'] = Variable<String>(rootKey);
+    map['action'] = Variable<String>(action);
+    map['occurred_at'] = Variable<int>(occurredAt);
+    if (!nullToAbsent || undoOf != null) {
+      map['undo_of'] = Variable<String>(undoOf);
+    }
+    return map;
+  }
+
+  PlanningBatchesCompanion toCompanion(bool nullToAbsent) {
+    return PlanningBatchesCompanion(
+      id: Value(id),
+      rootKey: Value(rootKey),
+      action: Value(action),
+      occurredAt: Value(occurredAt),
+      undoOf: undoOf == null && nullToAbsent
+          ? const Value.absent()
+          : Value(undoOf),
+    );
+  }
+
+  factory PlanningBatchRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PlanningBatchRow(
+      id: serializer.fromJson<String>(json['id']),
+      rootKey: serializer.fromJson<String>(json['rootKey']),
+      action: serializer.fromJson<String>(json['action']),
+      occurredAt: serializer.fromJson<int>(json['occurredAt']),
+      undoOf: serializer.fromJson<String?>(json['undoOf']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'rootKey': serializer.toJson<String>(rootKey),
+      'action': serializer.toJson<String>(action),
+      'occurredAt': serializer.toJson<int>(occurredAt),
+      'undoOf': serializer.toJson<String?>(undoOf),
+    };
+  }
+
+  PlanningBatchRow copyWith({
+    String? id,
+    String? rootKey,
+    String? action,
+    int? occurredAt,
+    Value<String?> undoOf = const Value.absent(),
+  }) => PlanningBatchRow(
+    id: id ?? this.id,
+    rootKey: rootKey ?? this.rootKey,
+    action: action ?? this.action,
+    occurredAt: occurredAt ?? this.occurredAt,
+    undoOf: undoOf.present ? undoOf.value : this.undoOf,
+  );
+  PlanningBatchRow copyWithCompanion(PlanningBatchesCompanion data) {
+    return PlanningBatchRow(
+      id: data.id.present ? data.id.value : this.id,
+      rootKey: data.rootKey.present ? data.rootKey.value : this.rootKey,
+      action: data.action.present ? data.action.value : this.action,
+      occurredAt: data.occurredAt.present
+          ? data.occurredAt.value
+          : this.occurredAt,
+      undoOf: data.undoOf.present ? data.undoOf.value : this.undoOf,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PlanningBatchRow(')
+          ..write('id: $id, ')
+          ..write('rootKey: $rootKey, ')
+          ..write('action: $action, ')
+          ..write('occurredAt: $occurredAt, ')
+          ..write('undoOf: $undoOf')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, rootKey, action, occurredAt, undoOf);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PlanningBatchRow &&
+          other.id == this.id &&
+          other.rootKey == this.rootKey &&
+          other.action == this.action &&
+          other.occurredAt == this.occurredAt &&
+          other.undoOf == this.undoOf);
+}
+
+class PlanningBatchesCompanion extends UpdateCompanion<PlanningBatchRow> {
+  final Value<String> id;
+  final Value<String> rootKey;
+  final Value<String> action;
+  final Value<int> occurredAt;
+  final Value<String?> undoOf;
+  final Value<int> rowid;
+  const PlanningBatchesCompanion({
+    this.id = const Value.absent(),
+    this.rootKey = const Value.absent(),
+    this.action = const Value.absent(),
+    this.occurredAt = const Value.absent(),
+    this.undoOf = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PlanningBatchesCompanion.insert({
+    required String id,
+    required String rootKey,
+    required String action,
+    required int occurredAt,
+    this.undoOf = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       rootKey = Value(rootKey),
+       action = Value(action),
+       occurredAt = Value(occurredAt);
+  static Insertable<PlanningBatchRow> custom({
+    Expression<String>? id,
+    Expression<String>? rootKey,
+    Expression<String>? action,
+    Expression<int>? occurredAt,
+    Expression<String>? undoOf,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (rootKey != null) 'root_key': rootKey,
+      if (action != null) 'action': action,
+      if (occurredAt != null) 'occurred_at': occurredAt,
+      if (undoOf != null) 'undo_of': undoOf,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PlanningBatchesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? rootKey,
+    Value<String>? action,
+    Value<int>? occurredAt,
+    Value<String?>? undoOf,
+    Value<int>? rowid,
+  }) {
+    return PlanningBatchesCompanion(
+      id: id ?? this.id,
+      rootKey: rootKey ?? this.rootKey,
+      action: action ?? this.action,
+      occurredAt: occurredAt ?? this.occurredAt,
+      undoOf: undoOf ?? this.undoOf,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (rootKey.present) {
+      map['root_key'] = Variable<String>(rootKey.value);
+    }
+    if (action.present) {
+      map['action'] = Variable<String>(action.value);
+    }
+    if (occurredAt.present) {
+      map['occurred_at'] = Variable<int>(occurredAt.value);
+    }
+    if (undoOf.present) {
+      map['undo_of'] = Variable<String>(undoOf.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PlanningBatchesCompanion(')
+          ..write('id: $id, ')
+          ..write('rootKey: $rootKey, ')
+          ..write('action: $action, ')
+          ..write('occurredAt: $occurredAt, ')
+          ..write('undoOf: $undoOf, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -4461,6 +5150,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $LongTermGoalsTable longTermGoals = $LongTermGoalsTable(this);
   late final $TasksTable tasks = $TasksTable(this);
   late final $PlanEventsTable planEvents = $PlanEventsTable(this);
+  late final $PlanningBatchesTable planningBatches = $PlanningBatchesTable(
+    this,
+  );
   late final $AppSettingsEntriesTable appSettingsEntries =
       $AppSettingsEntriesTable(this);
   late final $SyncMetaTable syncMeta = $SyncMetaTable(this);
@@ -4491,6 +5183,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'idx_plan_events_period',
     'CREATE INDEX idx_plan_events_period ON plan_events (from_period, task_id)',
   );
+  late final Index idxPlanEventsOperation = Index(
+    'idx_plan_events_operation',
+    'CREATE UNIQUE INDEX idx_plan_events_operation ON plan_events (operation_id, task_id)',
+  );
   late final Index idxSyncOutboxEntity = Index(
     'idx_sync_outbox_entity',
     'CREATE INDEX idx_sync_outbox_entity ON sync_outbox (entity_type, entity_id, revision)',
@@ -4503,6 +5199,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     longTermGoals,
     tasks,
     planEvents,
+    planningBatches,
     appSettingsEntries,
     syncMeta,
     syncOutbox,
@@ -4514,6 +5211,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     idxTasksReminderScan,
     idxPlanEventsTask,
     idxPlanEventsPeriod,
+    idxPlanEventsOperation,
     idxSyncOutboxEntity,
   ];
 }
@@ -4969,6 +5667,7 @@ typedef $$TasksTableCreateCompanionBuilder = TasksCompanion Function({
   Value<String?> colorKey,
   Value<String?> goalId,
   Value<String?> planRevisionId,
+  Value<int?> archivedAt,
   Value<int> rowid,
 });
 typedef $$TasksTableUpdateCompanionBuilder = TasksCompanion Function({
@@ -4996,6 +5695,7 @@ typedef $$TasksTableUpdateCompanionBuilder = TasksCompanion Function({
   Value<String?> colorKey,
   Value<String?> goalId,
   Value<String?> planRevisionId,
+  Value<int?> archivedAt,
   Value<int> rowid,
 });
 
@@ -5171,6 +5871,11 @@ class $$TasksTableFilterComposer extends Composer<_$AppDatabase, $TasksTable> {
 
   ColumnFilters<String> get planRevisionId => $composableBuilder(
     column: $table.planRevisionId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get archivedAt => $composableBuilder(
+    column: $table.archivedAt,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -5365,6 +6070,11 @@ class $$TasksTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get archivedAt => $composableBuilder(
+    column: $table.archivedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$TasksTableOrderingComposer get parentId {
     final $$TasksTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -5507,6 +6217,11 @@ class $$TasksTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<int> get archivedAt => $composableBuilder(
+    column: $table.archivedAt,
+    builder: (column) => column,
+  );
+
   $$TasksTableAnnotationComposer get parentId {
     final $$TasksTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -5635,6 +6350,7 @@ class $$TasksTableTableManager
                 Value<String?> colorKey = const Value.absent(),
                 Value<String?> goalId = const Value.absent(),
                 Value<String?> planRevisionId = const Value.absent(),
+                Value<int?> archivedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => TasksCompanion(
                 id: id,
@@ -5661,6 +6377,7 @@ class $$TasksTableTableManager
                 colorKey: colorKey,
                 goalId: goalId,
                 planRevisionId: planRevisionId,
+                archivedAt: archivedAt,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -5689,6 +6406,7 @@ class $$TasksTableTableManager
                 Value<String?> colorKey = const Value.absent(),
                 Value<String?> goalId = const Value.absent(),
                 Value<String?> planRevisionId = const Value.absent(),
+                Value<int?> archivedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => TasksCompanion.insert(
                 id: id,
@@ -5715,6 +6433,7 @@ class $$TasksTableTableManager
                 colorKey: colorKey,
                 goalId: goalId,
                 planRevisionId: planRevisionId,
+                archivedAt: archivedAt,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -5830,6 +6549,11 @@ typedef $$PlanEventsTableCreateCompanionBuilder = PlanEventsCompanion Function({
   required String afterSchedule,
   required int beforeStatus,
   required int afterStatus,
+  Value<String?> operationId,
+  Value<String?> afterTitle,
+  Value<String?> afterParentPath,
+  Value<int?> beforeArchivedAt,
+  Value<int?> afterArchivedAt,
   Value<int> rowid,
 });
 typedef $$PlanEventsTableUpdateCompanionBuilder = PlanEventsCompanion Function({
@@ -5847,6 +6571,11 @@ typedef $$PlanEventsTableUpdateCompanionBuilder = PlanEventsCompanion Function({
   Value<String> afterSchedule,
   Value<int> beforeStatus,
   Value<int> afterStatus,
+  Value<String?> operationId,
+  Value<String?> afterTitle,
+  Value<String?> afterParentPath,
+  Value<int?> beforeArchivedAt,
+  Value<int?> afterArchivedAt,
   Value<int> rowid,
 });
 
@@ -5955,6 +6684,31 @@ class $$PlanEventsTableFilterComposer
 
   ColumnFilters<int> get afterStatus => $composableBuilder(
     column: $table.afterStatus,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get operationId => $composableBuilder(
+    column: $table.operationId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get afterTitle => $composableBuilder(
+    column: $table.afterTitle,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get afterParentPath => $composableBuilder(
+    column: $table.afterParentPath,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get beforeArchivedAt => $composableBuilder(
+    column: $table.beforeArchivedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get afterArchivedAt => $composableBuilder(
+    column: $table.afterArchivedAt,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -6074,6 +6828,31 @@ class $$PlanEventsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get operationId => $composableBuilder(
+    column: $table.operationId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get afterTitle => $composableBuilder(
+    column: $table.afterTitle,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get afterParentPath => $composableBuilder(
+    column: $table.afterParentPath,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get beforeArchivedAt => $composableBuilder(
+    column: $table.beforeArchivedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get afterArchivedAt => $composableBuilder(
+    column: $table.afterArchivedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$TasksTableOrderingComposer get taskId {
     final $$TasksTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -6180,6 +6959,31 @@ class $$PlanEventsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get operationId => $composableBuilder(
+    column: $table.operationId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get afterTitle => $composableBuilder(
+    column: $table.afterTitle,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get afterParentPath => $composableBuilder(
+    column: $table.afterParentPath,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get beforeArchivedAt => $composableBuilder(
+    column: $table.beforeArchivedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get afterArchivedAt => $composableBuilder(
+    column: $table.afterArchivedAt,
+    builder: (column) => column,
+  );
+
   $$TasksTableAnnotationComposer get taskId {
     final $$TasksTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -6269,6 +7073,11 @@ class $$PlanEventsTableTableManager
                 Value<String> afterSchedule = const Value.absent(),
                 Value<int> beforeStatus = const Value.absent(),
                 Value<int> afterStatus = const Value.absent(),
+                Value<String?> operationId = const Value.absent(),
+                Value<String?> afterTitle = const Value.absent(),
+                Value<String?> afterParentPath = const Value.absent(),
+                Value<int?> beforeArchivedAt = const Value.absent(),
+                Value<int?> afterArchivedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PlanEventsCompanion(
                 id: id,
@@ -6285,6 +7094,11 @@ class $$PlanEventsTableTableManager
                 afterSchedule: afterSchedule,
                 beforeStatus: beforeStatus,
                 afterStatus: afterStatus,
+                operationId: operationId,
+                afterTitle: afterTitle,
+                afterParentPath: afterParentPath,
+                beforeArchivedAt: beforeArchivedAt,
+                afterArchivedAt: afterArchivedAt,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -6303,6 +7117,11 @@ class $$PlanEventsTableTableManager
                 required String afterSchedule,
                 required int beforeStatus,
                 required int afterStatus,
+                Value<String?> operationId = const Value.absent(),
+                Value<String?> afterTitle = const Value.absent(),
+                Value<String?> afterParentPath = const Value.absent(),
+                Value<int?> beforeArchivedAt = const Value.absent(),
+                Value<int?> afterArchivedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PlanEventsCompanion.insert(
                 id: id,
@@ -6319,6 +7138,11 @@ class $$PlanEventsTableTableManager
                 afterSchedule: afterSchedule,
                 beforeStatus: beforeStatus,
                 afterStatus: afterStatus,
+                operationId: operationId,
+                afterTitle: afterTitle,
+                afterParentPath: afterParentPath,
+                beforeArchivedAt: beforeArchivedAt,
+                afterArchivedAt: afterArchivedAt,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -6396,6 +7220,331 @@ typedef $$PlanEventsTableProcessedTableManager =
       (PlanEventRow, $$PlanEventsTableReferences),
       PlanEventRow,
       PrefetchHooks Function({bool taskId, bool previousId})
+    >;
+typedef $$PlanningBatchesTableCreateCompanionBuilder =
+    PlanningBatchesCompanion Function({
+      required String id,
+      required String rootKey,
+      required String action,
+      required int occurredAt,
+      Value<String?> undoOf,
+      Value<int> rowid,
+    });
+typedef $$PlanningBatchesTableUpdateCompanionBuilder =
+    PlanningBatchesCompanion Function({
+      Value<String> id,
+      Value<String> rootKey,
+      Value<String> action,
+      Value<int> occurredAt,
+      Value<String?> undoOf,
+      Value<int> rowid,
+    });
+
+final class $$PlanningBatchesTableReferences
+    extends
+        BaseReferences<_$AppDatabase, $PlanningBatchesTable, PlanningBatchRow> {
+  $$PlanningBatchesTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $PlanningBatchesTable _undoOfTable(_$AppDatabase db) => db
+      .planningBatches
+      .createAlias('planning_batches__undo_of__planning_batches__id');
+
+  $$PlanningBatchesTableProcessedTableManager? get undoOf {
+    final $_column = $_itemColumn<String>('undo_of');
+    if ($_column == null) return null;
+    final manager = $$PlanningBatchesTableTableManager(
+      $_db,
+      $_db.planningBatches,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_undoOfTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$PlanningBatchesTableFilterComposer
+    extends Composer<_$AppDatabase, $PlanningBatchesTable> {
+  $$PlanningBatchesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get rootKey => $composableBuilder(
+    column: $table.rootKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get action => $composableBuilder(
+    column: $table.action,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get occurredAt => $composableBuilder(
+    column: $table.occurredAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$PlanningBatchesTableFilterComposer get undoOf {
+    final $$PlanningBatchesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.undoOf,
+      referencedTable: $db.planningBatches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PlanningBatchesTableFilterComposer(
+            $db: $db,
+            $table: $db.planningBatches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PlanningBatchesTableOrderingComposer
+    extends Composer<_$AppDatabase, $PlanningBatchesTable> {
+  $$PlanningBatchesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get rootKey => $composableBuilder(
+    column: $table.rootKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get action => $composableBuilder(
+    column: $table.action,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get occurredAt => $composableBuilder(
+    column: $table.occurredAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$PlanningBatchesTableOrderingComposer get undoOf {
+    final $$PlanningBatchesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.undoOf,
+      referencedTable: $db.planningBatches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PlanningBatchesTableOrderingComposer(
+            $db: $db,
+            $table: $db.planningBatches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PlanningBatchesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PlanningBatchesTable> {
+  $$PlanningBatchesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get rootKey =>
+      $composableBuilder(column: $table.rootKey, builder: (column) => column);
+
+  GeneratedColumn<String> get action =>
+      $composableBuilder(column: $table.action, builder: (column) => column);
+
+  GeneratedColumn<int> get occurredAt => $composableBuilder(
+    column: $table.occurredAt,
+    builder: (column) => column,
+  );
+
+  $$PlanningBatchesTableAnnotationComposer get undoOf {
+    final $$PlanningBatchesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.undoOf,
+      referencedTable: $db.planningBatches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PlanningBatchesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.planningBatches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PlanningBatchesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PlanningBatchesTable,
+          PlanningBatchRow,
+          $$PlanningBatchesTableFilterComposer,
+          $$PlanningBatchesTableOrderingComposer,
+          $$PlanningBatchesTableAnnotationComposer,
+          $$PlanningBatchesTableCreateCompanionBuilder,
+          $$PlanningBatchesTableUpdateCompanionBuilder,
+          (PlanningBatchRow, $$PlanningBatchesTableReferences),
+          PlanningBatchRow,
+          PrefetchHooks Function({bool undoOf})
+        > {
+  $$PlanningBatchesTableTableManager(
+    _$AppDatabase db,
+    $PlanningBatchesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PlanningBatchesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PlanningBatchesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PlanningBatchesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> rootKey = const Value.absent(),
+                Value<String> action = const Value.absent(),
+                Value<int> occurredAt = const Value.absent(),
+                Value<String?> undoOf = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PlanningBatchesCompanion(
+                id: id,
+                rootKey: rootKey,
+                action: action,
+                occurredAt: occurredAt,
+                undoOf: undoOf,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String rootKey,
+                required String action,
+                required int occurredAt,
+                Value<String?> undoOf = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PlanningBatchesCompanion.insert(
+                id: id,
+                rootKey: rootKey,
+                action: action,
+                occurredAt: occurredAt,
+                undoOf: undoOf,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PlanningBatchesTable, PlanningBatchRow>(table),
+                  $$PlanningBatchesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({undoOf = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (undoOf) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.undoOf,
+                        referencedTable: $$PlanningBatchesTableReferences
+                            ._undoOfTable(db),
+                        referencedColumn: $$PlanningBatchesTableReferences
+                            ._undoOfTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$PlanningBatchesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PlanningBatchesTable,
+      PlanningBatchRow,
+      $$PlanningBatchesTableFilterComposer,
+      $$PlanningBatchesTableOrderingComposer,
+      $$PlanningBatchesTableAnnotationComposer,
+      $$PlanningBatchesTableCreateCompanionBuilder,
+      $$PlanningBatchesTableUpdateCompanionBuilder,
+      (PlanningBatchRow, $$PlanningBatchesTableReferences),
+      PlanningBatchRow,
+      PrefetchHooks Function({bool undoOf})
     >;
 typedef $$AppSettingsEntriesTableCreateCompanionBuilder =
     AppSettingsEntriesCompanion Function({
@@ -7374,6 +8523,8 @@ class $AppDatabaseManager {
       $$TasksTableTableManager(_db, _db.tasks);
   $$PlanEventsTableTableManager get planEvents =>
       $$PlanEventsTableTableManager(_db, _db.planEvents);
+  $$PlanningBatchesTableTableManager get planningBatches =>
+      $$PlanningBatchesTableTableManager(_db, _db.planningBatches);
   $$AppSettingsEntriesTableTableManager get appSettingsEntries =>
       $$AppSettingsEntriesTableTableManager(_db, _db.appSettingsEntries);
   $$SyncMetaTableTableManager get syncMeta =>

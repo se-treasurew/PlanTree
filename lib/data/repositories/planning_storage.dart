@@ -30,22 +30,16 @@ LongTermGoalsCompanion _goalInsert(LongTermGoal goal) =>
       deletedAt: Value(goal.deletedAtUtcMs),
     );
 
-PlanEventsCompanion _eventInsert(PlanEvent event) => PlanEventsCompanion.insert(
-  id: event.id,
-  taskId: event.taskId,
-  previousId: Value(event.previousId),
-  action: event.action,
-  occurredAt: event.occurredAtUtcMs,
-  localDay: event.localDay,
-  title: event.title,
-  parentPath: jsonEncode(event.parentPath),
-  fromPeriod: event.fromPeriod,
-  toPeriod: event.toPeriod,
-  beforeSchedule: jsonEncode(_backup.scheduleJson(event.beforeSchedule)),
-  afterSchedule: jsonEncode(_backup.scheduleJson(event.afterSchedule)),
-  beforeStatus: event.beforeStatus.dbValue,
-  afterStatus: event.afterStatus.dbValue,
-);
+Future<List<PlanEvent>> _events(AppDatabase db, List<TaskItem> tasks) async {
+  final byId = {for (final task in tasks) task.id: task};
+  if (byId.isEmpty) return const [];
+  final periods = PlanPeriodIndex();
+  return [
+    for (final row in await db.select(db.planEvents).get())
+      if (byId[row.taskId] case final task?)
+        PlanningJournal.read(row, task, periods),
+  ];
+}
 
 Future<bool> _empty(AppDatabase db) async =>
     (await db
@@ -57,35 +51,18 @@ Future<bool> _empty(AppDatabase db) async =>
     null;
 
 Future<Map<String, dynamic>> _export(AppDatabase db) async {
-  final tasks = (await db.select(db.tasks).get()).map(
-    LocalTaskRepository.taskFromRow,
-  );
+  final tasks = (await db.select(db.tasks).get())
+      .map(LocalTaskRepository.taskFromRow)
+      .toList();
   final goals = (await db.select(db.longTermGoals).get()).map(_goal);
-  final events = await db.select(db.planEvents).get();
-  final payload = _backup.serialize(PlanningBackup(goals: goals, tasks: tasks));
-  if (events.isNotEmpty) {
-    payload['plan_events'] = [
-      for (final row in events)
-        <String, dynamic>{
-          'id': row.id,
-          'task_id': row.taskId,
-          'previous_id': row.previousId,
-          'action': row.action,
-          'occurred_at': row.occurredAt,
-          'local_day': row.localDay,
-          'title': row.title,
-          'parent_path': jsonDecode(row.parentPath),
-          'from_period': row.fromPeriod,
-          'to_period': row.toPeriod,
-          'before_schedule': jsonDecode(row.beforeSchedule),
-          'after_schedule': jsonDecode(row.afterSchedule),
-          'before_status': row.beforeStatus,
-          'after_status': row.afterStatus,
-        },
-    ];
-    return _backup.serialize(_backup.parse(payload));
-  }
-  return payload;
+  final payload = _backup.serialize(
+    PlanningBackup(
+      goals: goals,
+      tasks: tasks,
+      events: await _events(db, tasks),
+    ),
+  );
+  return _backup.serialize(_backup.parse(payload));
 }
 
 Future<int> _restore(AppDatabase db, Map<String, dynamic> payload) async {
@@ -99,7 +76,10 @@ Future<int> _restore(AppDatabase db, Map<String, dynamic> payload) async {
       db.tasks,
       data.tasks.map(LocalTaskRepository.taskToInsert).toList(),
     );
-    batch.insertAll(db.planEvents, data.events.map(_eventInsert).toList());
+    batch.insertAll(
+      db.planEvents,
+      data.events.map(PlanningJournal.insert).toList(),
+    );
   });
   return data.tasks.length;
 }

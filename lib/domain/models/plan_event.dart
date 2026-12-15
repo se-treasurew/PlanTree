@@ -9,12 +9,17 @@ PlanSchedule scheduleOf(TaskItem task) => (
   remind: task.remindOffsetMinutes,
 );
 
-/// A stored revision imported from a backup. A V2 task has no revisions.
+/// Append-only task revision. A V2 task starts without a revision.
 final class PlanEvent {
   PlanEvent({
     required this.id,
     required this.taskId,
     required this.previousId,
+    this.operationId,
+    this.afterTitle,
+    List<String>? afterParentPath,
+    this.beforeArchivedAt,
+    this.afterArchivedAt,
     required this.action,
     required this.occurredAtUtcMs,
     required this.localDay,
@@ -26,11 +31,19 @@ final class PlanEvent {
     required this.afterSchedule,
     required this.beforeStatus,
     required this.afterStatus,
-  }) : parentPath = List.unmodifiable(parentPath);
+  }) : parentPath = List.unmodifiable(parentPath),
+       afterParentPath = afterParentPath == null
+           ? null
+           : List.unmodifiable(afterParentPath);
 
   final String id;
   final String taskId;
   final String? previousId;
+  final String? operationId;
+  final String? afterTitle;
+  final List<String>? afterParentPath;
+  final int? beforeArchivedAt;
+  final int? afterArchivedAt;
   final String action;
   final int occurredAtUtcMs;
   final String localDay;

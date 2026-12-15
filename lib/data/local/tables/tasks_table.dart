@@ -102,6 +102,8 @@ class Tasks extends Table {
 
   TextColumn get planRevisionId => text().nullable()();
 
+  IntColumn get archivedAt => integer().nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => <Column<Object>>{id};
 

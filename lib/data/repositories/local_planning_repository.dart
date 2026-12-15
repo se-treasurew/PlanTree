@@ -1,26 +1,30 @@
-import 'dart:convert';
-
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../domain/models/domain_exception.dart';
+import '../../domain/models/plan_batch.dart';
 import '../../domain/models/plan_event.dart';
 import '../../domain/models/planning_snapshot.dart';
+import '../../domain/models/schedule_overlap.dart';
 import '../../domain/models/task_color.dart';
 import '../../domain/models/task_item.dart';
 import '../../domain/models/task_parent.dart';
 import '../../domain/models/task_status.dart';
 import '../../domain/repositories/planning_repository.dart';
 import '../../domain/repositories/task_repository.dart';
+import '../../domain/services/plan_change_service.dart';
+import '../../domain/services/plan_history_service.dart';
 import '../../domain/services/planning_backup_service.dart';
 import '../../domain/services/task_lifecycle_service.dart';
 import '../local/app_database.dart';
 import '../local/planning_scope.dart';
 import 'local_task_repository.dart';
+import 'planning_journal.dart';
 
+part 'planning_batch_storage.dart';
 part 'planning_storage.dart';
 
-/// All P2 mutations are scoped to the isolated offline database. A task uses the
+/// All planning mutations are scoped to the isolated offline database. A task uses the
 /// same validators, notification rules and transactional deletes as the calendar.
 class LocalPlanningRepository implements PlanningRepository {
   LocalPlanningRepository(this._db, {DateTime Function()? clock})
@@ -42,6 +46,10 @@ class LocalPlanningRepository implements PlanningRepository {
   @override
   Future<PlanningSnapshot> load() => _db.transaction(() async {
     await requireOfflinePlanning(_db);
+    return _snapshot(withHistory: true);
+  });
+
+  Future<PlanningSnapshot> _snapshot({bool withHistory = false}) async {
     final goals =
         await (_db.select(_db.longTermGoals)
               ..where((g) => g.deletedAt.isNull())
@@ -52,15 +60,24 @@ class LocalPlanningRepository implements PlanningRepository {
               ]))
             .get();
     final tasks = await _tasks.getAllLive();
-    return PlanningSnapshot(
+    if (!withHistory) {
+      return PlanningSnapshot(
+        tasks: tasks,
+        goals: goals.map(_goal),
+        today: _clock().toLocal(),
+        readOnly: false,
+        isLocal: true,
+      );
+    }
+    return const PlanHistoryService().snapshot(
+      events: await _events(_db, tasks),
       tasks: tasks,
       goals: goals.map(_goal),
       today: _clock().toLocal(),
-      readOnly: false,
       isLocal: true,
       canRestore: tasks.isEmpty && goals.isEmpty && await _empty(_db),
     );
-  });
+  }
 
   @override
   Future<LongTermGoal> saveGoal({
@@ -147,6 +164,14 @@ class LocalPlanningRepository implements PlanningRepository {
         if (archive == goal.isArchived) return;
         changes = update.copyWith(archivedAt: Value(archive ? now : null));
       case GoalAction.delete:
+        final children = await (_db.select(
+          _db.tasks,
+        )..where((t) => t.goalId.equals(goal.id) & t.deletedAt.isNull())).get();
+        await PlanningJournal(_db).recordDetachment(
+          children.map(LocalTaskRepository.taskFromRow),
+          _uuid.v7(),
+          now,
+        );
         await (_db.update(
           _db.tasks,
         )..where((t) => t.goalId.equals(goal.id) & t.deletedAt.isNull())).write(
@@ -160,8 +185,66 @@ class LocalPlanningRepository implements PlanningRepository {
   });
 
   @override
-  Future<TaskItem> createTask(CreateTaskInput input) =>
-      _write(() => _tasks.createTask(input));
+  Future<TaskItem> createTask(
+    CreateTaskInput input, {
+    ScheduleOverlapApproval? approval,
+  }) => _write(
+    () => _tasks.createTask(
+      input,
+      checkScheduleOverlap: true,
+      overlapApproval: approval,
+    ),
+  );
+
+  @override
+  Future<TaskItem> copyTask(
+    TaskItem task,
+    String period, {
+    ScheduleOverlapApproval? approval,
+  }) => _write(() async {
+    final current = await _tasks.getById(task.id);
+    if (current == null ||
+        current.copyWith(notifiedAtUtcMs: task.notifiedAtUtcMs) != task) {
+      throw const DomainValidationException('原任务已变化，请重新查看。');
+    }
+    return _tasks.copyTaskToPeriod(
+      sourceTaskId: task.id,
+      targetPeriodKey: period,
+      checkScheduleOverlap: true,
+      overlapApproval: approval,
+    );
+  });
+
+  @override
+  Future<void> schedule(
+    TaskItem task,
+    PlanSchedule schedule, {
+    ScheduleOverlapApproval? approval,
+  }) => _write(() async {
+    await _tasks.updateTask(
+      UpdateTaskInput(
+        taskId: task.id,
+        expectedSchedule: task,
+        startMinute: schedule.start,
+        endMinute: schedule.end,
+        remindOffsetMinutes: schedule.remind,
+      ),
+      checkScheduleOverlap: true,
+      overlapApproval: approval,
+    );
+  });
+
+  @override
+  Future<PlanReceipt?> apply(
+    PlanBatch plan, {
+    List<ScheduleOverlapApproval> approvals = const [],
+  }) => _write(() => _applyBatch(plan, approvals));
+
+  @override
+  Future<void> undo(
+    PlanReceipt receipt, {
+    List<ScheduleOverlapApproval> approvals = const [],
+  }) => _write(() => _undoBatch(receipt, approvals));
 
   @override
   Future<void> reparent(TaskItem task, TaskParent target) => _write(() async {
@@ -199,9 +282,6 @@ class LocalPlanningRepository implements PlanningRepository {
         final row = await _tasks.getById(task.id);
         if (row == null || !row.hasSameSchedulingState(task)) {
           throw const DomainValidationException('任务安排已变化，请重新查看。');
-        }
-        if (row.planRevisionId != null) {
-          throw const DomainValidationException('此任务已有关联历史，请在支持记录历史的版本中更改状态。');
         }
         await _tasks.setTaskStatus(
           taskId: task.id,

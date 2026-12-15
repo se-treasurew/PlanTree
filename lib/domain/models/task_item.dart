@@ -17,6 +17,7 @@ class TaskItem {
     this.parentId,
     this.goalId,
     this.planRevisionId,
+    this.archivedAtUtcMs,
     required this.granularity,
     required this.periodKey,
     required this.originalPeriodKey,
@@ -40,6 +41,8 @@ class TaskItem {
   final String? parentId;
   final String? goalId;
   final String? planRevisionId;
+  final int? archivedAtUtcMs;
+  bool get isArchived => archivedAtUtcMs != null;
   TaskParent get parent =>
       TaskParent.fromIds(parentId: parentId, goalId: goalId);
   final Granularity granularity;
@@ -96,6 +99,7 @@ class TaskItem {
     Object? parentId = _unset,
     Object? goalId = _unset,
     Object? planRevisionId = _unset,
+    Object? archivedAtUtcMs = _unset,
     Granularity? granularity,
     String? periodKey,
     String? originalPeriodKey,
@@ -123,6 +127,9 @@ class TaskItem {
       planRevisionId: identical(planRevisionId, _unset)
           ? this.planRevisionId
           : planRevisionId as String?,
+      archivedAtUtcMs: identical(archivedAtUtcMs, _unset)
+          ? this.archivedAtUtcMs
+          : archivedAtUtcMs as int?,
       granularity: granularity ?? this.granularity,
       periodKey: periodKey ?? this.periodKey,
       originalPeriodKey: originalPeriodKey ?? this.originalPeriodKey,
@@ -163,6 +170,7 @@ class TaskItem {
             parentId == other.parentId &&
             goalId == other.goalId &&
             planRevisionId == other.planRevisionId &&
+            archivedAtUtcMs == other.archivedAtUtcMs &&
             granularity == other.granularity &&
             periodKey == other.periodKey &&
             originalPeriodKey == other.originalPeriodKey &&
@@ -180,7 +188,8 @@ class TaskItem {
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
+    archivedAtUtcMs,
     id,
     title,
     note,
@@ -201,7 +210,7 @@ class TaskItem {
     updatedAtUtcMs,
     completedAtUtcMs,
     deletedAtUtcMs,
-  );
+  ]);
 
   @override
   String toString() {

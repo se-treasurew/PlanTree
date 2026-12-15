@@ -8,6 +8,7 @@ import '../models/planning_snapshot.dart';
 import '../models/task_color.dart';
 import '../models/task_item.dart';
 import '../models/task_status.dart';
+import 'plan_history_service.dart';
 import 'planning_backup_service.dart';
 import 'task_lifecycle_service.dart';
 
@@ -22,7 +23,12 @@ class PlanningTrial {
       throw const BackupValidationException('请选择 PlanTree 导出的 JSON 任务备份。');
     }
     final data = const PlanningBackupService().parse(raw);
-    return PlanningSnapshot(tasks: data.tasks, goals: data.goals, today: today);
+    return const PlanHistoryService().snapshot(
+      tasks: data.tasks,
+      goals: data.goals,
+      events: data.events,
+      today: today,
+    );
   }
 
   static PlanningSnapshot example() {

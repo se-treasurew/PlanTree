@@ -15,6 +15,7 @@ part 'app_database.g.dart';
     LongTermGoals,
     Tasks,
     PlanEvents,
+    PlanningBatches,
     AppSettingsEntries,
     SyncMeta,
     SyncOutbox,
@@ -29,7 +30,7 @@ class AppDatabase extends _$AppDatabase {
     : super(driftDatabase(name: name, native: native));
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -96,6 +97,7 @@ class AppDatabase extends _$AppDatabase {
         }
       }
       if (from < 5) await _migratePlanning(migrator);
+      if (from < 6) await _migrateHistory(migrator);
       await installSyncCapture(this);
       if ((await customSelect('PRAGMA foreign_key_check').get()).isNotEmpty) {
         throw StateError('迁移后发现无效的关联，已回滚。');
@@ -173,6 +175,31 @@ class AppDatabase extends _$AppDatabase {
       if (!indexes.contains(index.entityName)) {
         await migrator.createIndex(index);
       }
+    }
+  }
+
+  Future<void> _migrateHistory(Migrator migrator) async {
+    if (!(await _tableColumns('tasks')).contains('archived_at')) {
+      await migrator.addColumn(tasks, tasks.archivedAt);
+    }
+    final columns = await _tableColumns('plan_events');
+    for (final column in [
+      planEvents.operationId,
+      planEvents.afterTitle,
+      planEvents.afterParentPath,
+      planEvents.beforeArchivedAt,
+      planEvents.afterArchivedAt,
+    ]) {
+      if (!columns.contains(column.name)) {
+        await migrator.addColumn(planEvents, column);
+      }
+    }
+    if (!(await _schemaObjects('index'))
+        .contains(idxPlanEventsOperation.entityName)) {
+      await migrator.createIndex(idxPlanEventsOperation);
+    }
+    if (!(await _schemaObjects('table')).contains('planning_batches')) {
+      await migrator.createTable(planningBatches);
     }
   }
 

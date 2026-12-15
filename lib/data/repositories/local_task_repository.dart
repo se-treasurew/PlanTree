@@ -15,6 +15,7 @@ import '../../domain/services/task_lifecycle_service.dart';
 import '../../domain/services/task_relation_service.dart';
 import '../local/app_database.dart';
 import '../local/planning_scope.dart';
+import 'planning_journal.dart';
 
 /// Drift/SQLite implementation of [TaskRepository].
 class LocalTaskRepository implements TaskRepository {
@@ -33,6 +34,7 @@ class LocalTaskRepository implements TaskRepository {
   static DateTime _defaultUtcNow() => DateTime.now().toUtc();
 
   final AppDatabase _db;
+  late final _journal = PlanningJournal(_db);
   final TaskRelationService relationService;
   final TaskLifecycleService lifecycleService;
   final BackupValidatorService backupValidator;
@@ -189,10 +191,10 @@ class LocalTaskRepository implements TaskRepository {
       );
 
       if (checkScheduleOverlap) {
-        await _checkScheduleOverlap(created, overlapApproval);
+        await validateScheduleOverlap(created, overlapApproval);
       }
       await _db.into(_db.tasks).insert(taskToInsert(created));
-      return created;
+      return _journal.append(null, created);
     });
   }
 
@@ -322,12 +324,16 @@ class LocalTaskRepository implements TaskRepository {
         updatedAtUtcMs: nowMs,
       );
 
+      if (updated.copyWith(updatedAtUtcMs: existing.updatedAtUtcMs) ==
+          existing) {
+        return existing;
+      }
       if (checkScheduleOverlap &&
           (overlapApproval != null ||
               updated.periodKey != existing.periodKey ||
               updated.startMinute != existing.startMinute ||
               updated.endMinute != existing.endMinute)) {
-        await _checkScheduleOverlap(updated, overlapApproval);
+        await validateScheduleOverlap(updated, overlapApproval);
       }
       await (_db.update(
         _db.tasks,
@@ -346,7 +352,7 @@ class LocalTaskRepository implements TaskRepository {
           updatedAt: Value<int>(updated.updatedAtUtcMs),
         ),
       );
-      return updated;
+      return _journal.append(existing, updated);
     });
   }
 
@@ -371,7 +377,7 @@ class LocalTaskRepository implements TaskRepository {
       );
 
       if (checkScheduleOverlap) {
-        await _checkScheduleOverlap(deferred, overlapApproval);
+        await validateScheduleOverlap(deferred, overlapApproval);
       }
       await (_db.update(
         _db.tasks,
@@ -384,7 +390,7 @@ class LocalTaskRepository implements TaskRepository {
           updatedAt: Value<int>(deferred.updatedAtUtcMs),
         ),
       );
-      return deferred;
+      return _journal.append(existing, deferred);
     });
   }
 
@@ -397,6 +403,7 @@ class LocalTaskRepository implements TaskRepository {
   }) {
     return _db.transaction(() async {
       final TaskItem existing = await _requireLiveTask(taskId);
+      if (existing.status == status) return existing;
       final TaskItem updated = lifecycleService.prepareStatusChange(
         existing,
         newStatus: status,
@@ -406,7 +413,7 @@ class LocalTaskRepository implements TaskRepository {
       if (checkScheduleOverlap &&
           (overlapApproval != null ||
               (existing.isCancelled && !updated.isCancelled))) {
-        await _checkScheduleOverlap(updated, overlapApproval);
+        await validateScheduleOverlap(updated, overlapApproval);
       }
       await (_db.update(
         _db.tasks,
@@ -417,7 +424,7 @@ class LocalTaskRepository implements TaskRepository {
           updatedAt: Value<int>(updated.updatedAtUtcMs),
         ),
       );
-      return updated;
+      return _journal.append(existing, updated);
     });
   }
 
@@ -548,10 +555,10 @@ class LocalTaskRepository implements TaskRepository {
       );
 
       if (checkScheduleOverlap) {
-        await _checkScheduleOverlap(copied, overlapApproval);
+        await validateScheduleOverlap(copied, overlapApproval);
       }
       await _db.into(_db.tasks).insert(taskToInsert(copied));
-      return copied;
+      return _journal.append(null, copied, action: 'copy');
     });
   }
 
@@ -571,8 +578,22 @@ class LocalTaskRepository implements TaskRepository {
   @override
   Future<int> softDeleteTask(String taskId) {
     return _db.transaction(() async {
-      await _requireLiveTask(taskId);
+      final existing = await _requireLiveTask(taskId);
       final int nowMs = _clockUtc().toUtc().millisecondsSinceEpoch;
+      final operation = await hasPlanningData(_db) ? _uuid.v7() : null;
+      if (operation != null) {
+        await requireOfflinePlanning(_db);
+        final children =
+            await (_db.select(_db.tasks)..where(
+                  (t) => t.deletedAt.isNull() & t.parentId.equals(taskId),
+                ))
+                .get();
+        await _journal.recordDetachment(
+          children.map(taskFromRow),
+          operation,
+          nowMs,
+        );
+      }
 
       final int detachedCount =
           await (_db.update(_db.tasks)..where(
@@ -595,6 +616,13 @@ class LocalTaskRepository implements TaskRepository {
         ),
       );
 
+      if (operation != null) {
+        await _journal.append(
+          existing,
+          existing.copyWith(deletedAtUtcMs: nowMs, updatedAtUtcMs: nowMs),
+          operationId: operation,
+        );
+      }
       return detachedCount;
     });
   }
@@ -683,10 +711,11 @@ class LocalTaskRepository implements TaskRepository {
     return task;
   }
 
-  Future<void> _checkScheduleOverlap(
+  Future<void> validateScheduleOverlap(
     TaskItem candidate,
-    ScheduleOverlapApproval? approval,
-  ) async {
+    ScheduleOverlapApproval? approval, {
+    List<ScheduleOverlapApproval> batchApprovals = const [],
+  }) async {
     if (approval != null && !approval.matchesSchedule(candidate)) {
       throw const DomainValidationException('待保存的排期已变化，请重新查看后再操作。');
     }
@@ -719,7 +748,10 @@ class LocalTaskRepository implements TaskRepository {
         .map(taskFromRow)
         .toList();
     if (conflicts.isEmpty ||
-        (approval?.includesConflicts(conflicts) ?? false)) {
+        (approval?.includesConflicts(conflicts) ?? false) ||
+        batchApprovals.any(
+          (a) => a.matchesSchedule(candidate) && a.includesConflicts(conflicts),
+        )) {
       return;
     }
     throw ScheduleOverlapException(
@@ -810,6 +842,7 @@ class LocalTaskRepository implements TaskRepository {
       parentId: row.parentId,
       goalId: row.goalId,
       planRevisionId: row.planRevisionId,
+      archivedAtUtcMs: row.archivedAt,
       granularity: Granularity.fromDbValue(row.granularity),
       periodKey: row.periodKey,
       originalPeriodKey: row.originalPeriodKey,
@@ -836,6 +869,7 @@ class LocalTaskRepository implements TaskRepository {
       parentId: Value<String?>(item.parentId),
       goalId: Value<String?>(item.goalId),
       planRevisionId: Value<String?>(item.planRevisionId),
+      archivedAt: Value(item.archivedAtUtcMs),
       granularity: item.granularity.dbValue,
       periodKey: item.periodKey,
       originalPeriodKey: item.originalPeriodKey,

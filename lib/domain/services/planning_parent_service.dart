@@ -71,6 +71,7 @@ class PlanningParentService {
     }
     for (final entry in tasks.all) {
       final task = entry.task;
+      if (data.archiveSource(task) != null) continue;
       final detail = [
         '${task.granularity.label}任务',
         task.periodKey,

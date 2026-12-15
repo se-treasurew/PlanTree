@@ -9,7 +9,9 @@ import 'package:plantree/data/repositories/local_task_repository.dart';
 import 'package:plantree/data/sync/local_sync_backend.dart';
 import 'package:plantree/domain/models/domain_exception.dart';
 import 'package:plantree/domain/models/granularity.dart';
+import 'package:plantree/domain/models/schedule_overlap.dart';
 import 'package:plantree/domain/models/task_color.dart';
+import 'package:plantree/domain/models/task_item.dart';
 import 'package:plantree/domain/models/task_parent.dart';
 import 'package:plantree/domain/models/task_status.dart';
 import 'package:plantree/domain/repositories/planning_repository.dart';
@@ -33,6 +35,18 @@ CreateTaskInput _day({String? goal, String? parent}) => CreateTaskInput(
   remindOffsetMinutes: 15,
   color: TaskColor.orange,
 );
+
+Future<TaskItem> _createOverlapping(
+  LocalPlanningRepository repo,
+  CreateTaskInput input,
+) async {
+  try {
+    await repo.createTask(input);
+    fail('A repeated interval should require approval');
+  } on ScheduleOverlapException catch (e) {
+    return repo.createTask(input, approval: e.approval);
+  }
+}
 
 void main() {
   late AppDatabase db;
@@ -140,7 +154,14 @@ void main() {
         db,
       ).copyTaskToPeriod(sourceTaskId: task.id, targetPeriodKey: '2027-01-05');
       expect(copy.goalId, goal.id);
-      expect(copy.planRevisionId, isNull);
+      expect(copy.planRevisionId, isNotNull);
+      expect(copy.planRevisionId, isNot(edited.planRevisionId));
+      expect(
+        (await repo.load()).events
+            .singleWhere((e) => e.taskId == copy.id)
+            .previousId,
+        isNull,
+      );
       expect(copy.notifiedAtUtcMs, isNull);
     },
   );
@@ -171,7 +192,10 @@ void main() {
     goal = (await repo.load()).goals.values.single;
     await repo.changeGoal(goal, GoalAction.reopen);
     expect((await repo.load()).goals.values.single.completedAtUtcMs, isNull);
-    expect((await repo.createTask(_day(goal: goal.id))).goalId, goal.id);
+    expect(
+      (await _createOverlapping(repo, _day(goal: goal.id))).goalId,
+      goal.id,
+    );
   });
 
   test('failure during deletion restores the whole branch, then only direct work detaches', () async {
@@ -179,7 +203,7 @@ void main() {
     final week = await repo.createTask(_week);
     await repo.reparent(week, TaskParent.goal(goal.id));
     final day = await repo.createTask(_day(parent: week.id));
-    final old = await repo.createTask(_day(goal: goal.id));
+    final old = await _createOverlapping(repo, _day(goal: goal.id));
     await repo.deleteTask(old);
     await db.customStatement(
       '''CREATE TRIGGER fail_goal BEFORE UPDATE OF deleted_at
@@ -255,7 +279,7 @@ void main() {
       await db.customStatement('UPDATE tasks SET notified_at=123 WHERE id=?', [
         task.id,
       ]);
-      final old = await repo.createTask(_day(goal: goal.id));
+      final old = await _createOverlapping(repo, _day(goal: goal.id));
       await repo.deleteTask(old);
       final unused = await repo.saveGoal(title: '旧目标');
       await repo.changeGoal(unused, GoalAction.delete);

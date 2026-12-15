@@ -1,4 +1,7 @@
+import '../models/plan_batch.dart';
+import '../models/plan_event.dart';
 import '../models/planning_snapshot.dart';
+import '../models/schedule_overlap.dart';
 import '../models/task_color.dart';
 import '../models/task_item.dart';
 import '../models/task_parent.dart';
@@ -17,7 +20,30 @@ abstract interface class PlanningRepository {
     TaskColor? color,
   });
   Future<void> changeGoal(LongTermGoal goal, GoalAction action);
-  Future<TaskItem> createTask(CreateTaskInput input);
+  Future<TaskItem> createTask(
+    CreateTaskInput input, {
+    ScheduleOverlapApproval? approval,
+  });
+  Future<TaskItem> copyTask(
+    TaskItem task,
+    String period, {
+    ScheduleOverlapApproval? approval,
+  });
+  Future<void> schedule(
+    TaskItem task,
+    PlanSchedule schedule, {
+    ScheduleOverlapApproval? approval,
+  });
+
+  /// Returns null for a repeated operation id, even after restarting.
+  Future<PlanReceipt?> apply(
+    PlanBatch plan, {
+    List<ScheduleOverlapApproval> approvals = const [],
+  });
+  Future<void> undo(
+    PlanReceipt receipt, {
+    List<ScheduleOverlapApproval> approvals = const [],
+  });
   Future<void> editTask(
     TaskItem task, {
     required String title,

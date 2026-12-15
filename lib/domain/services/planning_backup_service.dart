@@ -7,6 +7,7 @@ import '../models/task_color.dart';
 import '../models/task_item.dart';
 import '../models/task_status.dart';
 import 'backup_validator_service.dart';
+import 'plan_history_service.dart';
 
 typedef _Json = Map<String, dynamic>;
 
@@ -76,10 +77,15 @@ class PlanningBackupService {
       }
     }
     final events = <String, PlanEvent>{};
+    final operations = <(String, String)>{};
+    final periods = PlanPeriodIndex();
     for (final row in _rows(payload, 'plan_events')) {
       final task = byId[_text(row, 'task_id')];
       if (task == null) _invalid('历史缺少对应任务');
-      final event = _parseEvent(row, task);
+      final event = parseEvent(row, task, periods: periods);
+      if (event.operationId case final operation?) {
+        if (!operations.add((operation, task.id))) _invalid('同一次操作不能重复写入同一任务');
+      }
       if (events.containsKey(event.id)) _invalid('计划修订 ID 重复');
       events[event.id] = event;
     }
@@ -92,6 +98,8 @@ class PlanningBackupService {
       var period = task.periodKey;
       var schedule = scheduleOf(task);
       var status = task.status;
+      var archive = task.archivedAtUtcMs;
+      var title = task.title;
       final chain = <PlanEvent>[];
       while (cursor != null) {
         final event = events.remove(cursor);
@@ -99,19 +107,79 @@ class PlanningBackupService {
             event.taskId != task.id ||
             event.toPeriod != period ||
             event.afterStatus != status ||
+            event.afterArchivedAt != archive ||
             event.afterSchedule != schedule) {
           _invalid('计划修订与任务或前后记录不一致');
         }
+        // P2 did not capture content edits. Validate the title only across
+        // revisions that explicitly carry P3 operation identity.
+        if (event.operationId != null) {
+          if ((event.afterTitle ?? event.title) != title ||
+              (event.action == 'delete' &&
+                  (!task.isDeleted || chain.isNotEmpty))) {
+            _invalid('任务与计划事件中的标题或删除记录不一致');
+          }
+          _checkAction(event);
+        }
+        title = event.title;
         chain.add(event);
         cursor = event.previousId;
         period = event.fromPeriod;
         status = event.beforeStatus;
+        archive = event.beforeArchivedAt;
         schedule = event.beforeSchedule;
+      }
+      if (archive != null) _invalid('任务归档缺少对应操作');
+      if (chain.isNotEmpty &&
+          chain.last.operationId != null &&
+          const {'create', 'copy'}.contains(chain.last.action)) {
+        var count = 0;
+        PlanEvent? prior;
+        for (final event in chain.reversed) {
+          if (event.action == 'defer') count++;
+          if (event.action == 'undo' && prior?.action == 'defer') count--;
+          prior = event;
+        }
+        if (chain.last.fromPeriod != task.originalPeriodKey ||
+            count != task.deferCount) {
+          _invalid('完整历史与原始周期或顺延次数不一致');
+        }
       }
       ordered.addAll(chain.reversed);
     }
     if (events.isNotEmpty) _invalid('包含未关联到当前任务的历史');
     return PlanningBackup(tasks: tasks, goals: goals.values, events: ordered);
+  }
+
+  void _checkAction(PlanEvent e) {
+    final moved = e.fromPeriod != e.toPeriod;
+    final status = e.beforeStatus != e.afterStatus;
+    final archive = e.beforeArchivedAt != e.afterArchivedAt;
+    final valid = switch (e.action) {
+      'create' || 'copy' =>
+        e.previousId == null &&
+            !moved &&
+            !status &&
+            !archive &&
+            e.beforeStatus == TaskStatus.todo &&
+            e.beforeSchedule == e.afterSchedule,
+      'defer' || 'reschedule' => moved && !status && !archive,
+      'schedule' =>
+        !moved && !status && !archive && e.beforeSchedule != e.afterSchedule,
+      'complete' || 'catch_up' =>
+        !moved && !archive && status && e.afterStatus == TaskStatus.done,
+      'cancel' =>
+        !moved && !archive && status && e.afterStatus == TaskStatus.cancelled,
+      'reopen' =>
+        !moved && !archive && status && e.afterStatus == TaskStatus.todo,
+      'archive' => !moved && !status && archive && e.beforeArchivedAt == null,
+      'unarchive' => !moved && !status && archive && e.afterArchivedAt == null,
+      'edit' || 'delete' || 'reparent' =>
+        !moved && !status && !archive && e.beforeSchedule == e.afterSchedule,
+      'undo' => e.previousId != null,
+      _ => false,
+    };
+    if (!valid) _invalid('计划动作与状态变化不一致');
   }
 
   LongTermGoal _parseGoal(_Json row) {
@@ -148,6 +216,11 @@ class PlanningBackupService {
     'id': e.id,
     'task_id': e.taskId,
     'previous_id': e.previousId,
+    if (e.operationId != null) 'operation_id': e.operationId,
+    if (e.afterTitle != null) 'after_title': e.afterTitle,
+    if (e.afterParentPath != null) 'after_parent_path': e.afterParentPath,
+    if (e.beforeArchivedAt != null) 'before_archived_at': e.beforeArchivedAt,
+    if (e.afterArchivedAt != null) 'after_archived_at': e.afterArchivedAt,
     'action': e.action,
     'occurred_at': e.occurredAtUtcMs,
     'local_day': e.localDay,
@@ -161,21 +234,30 @@ class PlanningBackupService {
     'after_status': e.afterStatus.dbValue,
   };
 
-  PlanEvent _parseEvent(_Json row, TaskItem task) {
-    final path = row['parent_path'];
-    if (path is! List<Object?> ||
-        path.any((e) => e is! String || e.trim().isEmpty)) {
-      _invalid('历史中的目标路径无效');
+  PlanEvent parseEvent(
+    Map<String, dynamic> row,
+    TaskItem task, {
+    required PlanPeriodIndex periods,
+  }) {
+    List<String> path(String key) {
+      final items = row[key];
+      if (items is! List<Object?> ||
+          items.any((e) => e is! String || e.trim().isEmpty)) {
+        _invalid('历史中的目标路径无效');
+      }
+      return items.cast<String>();
     }
+
     final day = _text(row, 'local_day');
     final from = _text(row, 'from_period');
     final to = _text(row, 'to_period');
     final action = _text(row, 'action');
     final scale = task.granularity;
-    if (!Granularity.day.isValidPeriodKey(day) ||
-        !scale.isValidPeriodKey(from) ||
-        !scale.isValidPeriodKey(to) ||
-        (action == 'defer' && scale.comparePeriodKeys(from, to) >= 0)) {
+    // Period keys of the same scale sort chronologically once validated.
+    if (periods.range(Granularity.day, day) == null ||
+        periods.range(scale, from) == null ||
+        periods.range(scale, to) == null ||
+        (action == 'defer' && from.compareTo(to) >= 0)) {
       _invalid('历史中的日期或任务周期无效');
     }
     TaskStatus status(String key) =>
@@ -206,7 +288,16 @@ class PlanningBackupService {
       occurredAtUtcMs: _int(row, 'occurred_at'),
       localDay: day,
       title: _text(row, 'title'),
-      parentPath: path.cast<String>(),
+      parentPath: path('parent_path'),
+      afterParentPath: row['after_parent_path'] == null
+          ? null
+          : path('after_parent_path'),
+      afterTitle: row['after_title'] == null ? null : _text(row, 'after_title'),
+      operationId: row['operation_id'] == null
+          ? null
+          : _text(row, 'operation_id'),
+      beforeArchivedAt: _optional<int>(row, 'before_archived_at'),
+      afterArchivedAt: _optional<int>(row, 'after_archived_at'),
       fromPeriod: from,
       toPeriod: to,
       beforeSchedule: schedule('before_schedule'),

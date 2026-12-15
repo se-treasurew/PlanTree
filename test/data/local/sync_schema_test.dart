@@ -23,7 +23,7 @@ void main() {
         final QueryRow userVersion = await database
             .customSelect('PRAGMA user_version')
             .getSingle();
-        expect(userVersion.read<int>('user_version'), 5);
+        expect(userVersion.read<int>('user_version'), 6);
         final TaskRow child = await (database.select(
           database.tasks,
         )..where((t) => t.id.equals('child'))).getSingle();
@@ -274,7 +274,7 @@ void main() {
     expect(_payload(changes[2])['day_view_enabled'], true);
   });
 
-  test('recovers cleanly when user_version was rolled back to 2 while v5 schema already exists', () async {
+  test('recovers cleanly when user_version was rolled back to 2 while v6 schema already exists', () async {
     final bool previousDontWarn =
         driftRuntimeOptions.dontWarnAboutMultipleDatabases;
     driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -289,7 +289,7 @@ void main() {
       '${directory.path}${Platform.pathSeparator}downgraded.db',
     );
 
-    // Step 1: Create a v2 database and migrate it to v5.
+    // Step 1: Create a v2 database and migrate it to v6.
     final AppDatabase first = AppDatabase(
       NativeDatabase(file, setup: (raw) => _seedPublishedV2(raw)),
     );
@@ -297,7 +297,7 @@ void main() {
       (await first.customSelect('PRAGMA user_version').getSingle()).read<int>(
         'user_version',
       ),
-      5,
+      6,
     );
     await LocalSettingsRepository(first).setDesktopNoteEnabled(false);
     await _enableSync(first);
@@ -308,7 +308,7 @@ void main() {
     await first.close();
 
     // Step 2: Simulate opening the file in V1.0.1 (schemaVersion=2), which
-    // resets PRAGMA user_version back to 2 while keeping all v5 columns,
+    // resets PRAGMA user_version back to 2 while keeping all v6 columns,
     // sync tables, indexes, and triggers intact.
     final AppDatabase reopened = AppDatabase(
       NativeDatabase(
@@ -323,7 +323,7 @@ void main() {
     final QueryRow versionRow = await reopened
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(versionRow.read<int>('user_version'), 5);
+    expect(versionRow.read<int>('user_version'), 6);
     expect(
       await reopened.customSelect('PRAGMA foreign_key_check').get(),
       isEmpty,

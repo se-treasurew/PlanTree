@@ -11,9 +11,16 @@ class PlanningProjectionService {
   TreeProjection goals(PlanningSnapshot data) {
     final byParent = <String, List<TaskItem>>{};
     final byGoal = <String?, List<TaskItem>>{};
+    final archived = <TaskItem>[];
     for (final task in data.tasks.values) {
       final parent = data.tasks[task.parentId];
-      if (parent != null &&
+      // Lift only the top archived node. Keep persisted paths unchanged.
+      if (task.isArchived &&
+          (parent == null
+              ? data.goals[task.goalId]?.isArchived != true
+              : data.archiveSource(parent) == null)) {
+        archived.add(task);
+      } else if (parent != null &&
           parent.granularity.canBeParentOf(task.granularity)) {
         (byParent[parent.id] ??= []).add(task);
       } else {
@@ -26,25 +33,39 @@ class PlanningProjectionService {
       if (items == null) return const [];
       items.sort(_order);
       return items.map(
-        (t) => TreeDisplayNode.current(t, build(byParent[t.id])),
+        (t) => TreeDisplayNode.current(t, build(byParent[t.id]), data),
       );
     }
 
+    TreeDisplayNode goalNode(LongTermGoal goal) => TreeDisplayNode(
+      nodeId: 'goal:${goal.id}',
+      kind: DisplayKind.goal,
+      goal: goal,
+      title: goal.title,
+      pendingBelow: data.pendingBelow('goal:${goal.id}'),
+      children: build(byGoal[goal.id]),
+    );
+    final stored = [
+      for (final goal in data.goals.values)
+        if (goal.isArchived) goalNode(goal),
+      ...build(archived),
+    ];
     return TreeProjection([
       for (final goal in data.goals.values)
-        TreeDisplayNode(
-          nodeId: 'goal:${goal.id}',
-          kind: DisplayKind.goal,
-          goal: goal,
-          title: goal.title,
-          children: build(byGoal[goal.id]),
-        ),
+        if (!goal.isArchived) goalNode(goal),
       if (byGoal.containsKey(null))
         TreeDisplayNode(
           nodeId: 'independent',
           kind: DisplayKind.independent,
           title: '独立任务',
           children: build(byGoal[null]),
+        ),
+      if (stored.isNotEmpty)
+        TreeDisplayNode(
+          nodeId: 'archive',
+          kind: DisplayKind.archive,
+          title: '已归档',
+          children: stored,
         ),
     ]);
   }
@@ -107,7 +128,9 @@ class PlanningProjectionService {
     }
     List<TreeDisplayNode> contents(String key) => [
       if (tasks[key] case final items?)
-        ...(items..sort(_order)).map(TreeDisplayNode.current),
+        ...(items..sort(_order)).map(
+          (t) => TreeDisplayNode.current(t, const [], data),
+        ),
       ...?history[key],
     ];
     TreeDisplayNode bucket(

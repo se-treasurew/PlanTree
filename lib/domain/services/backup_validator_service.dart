@@ -32,7 +32,10 @@ class BackupValidatorService {
       ..sort(_compareForRestoreInsert);
     if (!planning &&
         ordered.any(
-          (task) => task.goalId != null || task.planRevisionId != null,
+          (task) =>
+              task.goalId != null ||
+              task.planRevisionId != null ||
+              task.isArchived,
         )) {
       throw const BackupValidationException('规划数据需要使用新版备份格式。');
     }
@@ -117,6 +120,7 @@ class BackupValidatorService {
       'parent_id': task.parentId,
       if (planning) 'goal_id': task.goalId,
       if (planning) 'plan_revision_id': task.planRevisionId,
+      if (planning) 'archived_at': task.archivedAtUtcMs,
       'granularity': task.granularity.dbValue,
       'period_key': task.periodKey,
       'original_period_key': task.originalPeriodKey,
@@ -149,7 +153,8 @@ class BackupValidatorService {
     final String? parentId = _optionalString(map, 'parent_id', index);
     final goalId = _optionalString(map, 'goal_id', index);
     final revision = _optionalString(map, 'plan_revision_id', index);
-    if (!planning && (goalId != null || revision != null)) {
+    final archive = _optionalInt(map, 'archived_at', index);
+    if (!planning && (goalId != null || revision != null || archive != null)) {
       throw BackupValidationException('tasks[$index] 包含旧版不支持的关联。');
     }
     if (goalId != null && (goalId.trim().isEmpty || parentId != null)) {
@@ -238,6 +243,7 @@ class BackupValidatorService {
       parentId: parentId,
       goalId: goalId,
       planRevisionId: revision,
+      archivedAtUtcMs: archive,
       granularity: granularity,
       periodKey: periodKey,
       originalPeriodKey: originalPeriodKey,

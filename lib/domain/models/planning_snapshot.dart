@@ -1,6 +1,7 @@
 import 'granularity.dart';
 import 'layout_tree_node.dart';
 import 'long_term_goal.dart';
+import 'plan_event.dart';
 import 'task_item.dart';
 
 export 'long_term_goal.dart';
@@ -16,6 +17,8 @@ class PlanRecord {
     required this.destination,
     required this.wasOverdue,
     required this.path,
+    this.action = 'defer',
+    this.schedule,
   });
 
   final String id;
@@ -25,6 +28,14 @@ class PlanRecord {
   final String destination;
   final bool wasOverdue;
   final List<String> path;
+  final String action;
+  final PlanSchedule? schedule;
+
+  String get description => switch (action) {
+    'defer' => wasOverdue ? '曾逾期 · 已顺延' : '提前顺延',
+    'undo' => wasOverdue ? '曾逾期 · 已撤销' : '已撤销',
+    _ => wasOverdue ? '曾逾期 · 已改期' : '已改期',
+  };
 }
 
 /// Immutable inputs to both projections. No connection to a writable store.
@@ -37,6 +48,7 @@ class PlanningSnapshot {
     this.canRestore = false,
     Iterable<LongTermGoal> goals = const [],
     Iterable<PlanRecord> history = const [],
+    Iterable<PlanEvent> events = const [],
   }) : tasks = Map.unmodifiable({
          for (final task in tasks)
            if (!task.isDeleted) task.id: task,
@@ -45,7 +57,8 @@ class PlanningSnapshot {
          for (final goal in goals)
            if (!goal.isDeleted) goal.id: goal,
        }),
-       history = List.unmodifiable(history);
+       history = List.unmodifiable(history),
+       events = List.unmodifiable(events);
 
   final DateTime today;
   final bool readOnly;
@@ -55,6 +68,7 @@ class PlanningSnapshot {
   final Map<String, TaskItem> tasks;
   final Map<String, LongTermGoal> goals;
   final List<PlanRecord> history;
+  final List<PlanEvent> events;
 
   late final Map<String, List<PlanRecord>> _historyByTask = _indexHistory();
 
@@ -66,8 +80,62 @@ class PlanningSnapshot {
     return index.map((id, records) => MapEntry(id, List.unmodifiable(records)));
   }
 
+  late final Map<String, List<PlanEvent>> _eventIndex = _indexEvents();
+
+  Map<String, List<PlanEvent>> _indexEvents() {
+    final index = <String, List<PlanEvent>>{};
+    for (final e in events) {
+      (index[e.taskId] ??= []).add(e);
+    }
+    return index.map((key, value) => MapEntry(key, List.unmodifiable(value)));
+  }
+
+  List<PlanEvent> eventsFor(String taskId) => _eventIndex[taskId] ?? const [];
+
   List<PlanRecord> recordsFor(String taskId) =>
       _historyByTask[taskId] ?? const [];
+
+  // Count via real relationships, including pending work in a separately
+  // folded archive. Never infer this count from visible time buckets.
+  late final Map<String, int> _pending = _indexPending();
+  Map<String, int> _indexPending() {
+    final result = <String, int>{};
+    void add(String key) => result[key] = (result[key] ?? 0) + 1;
+    for (final task in tasks.values) {
+      if (!task.isTodo) continue;
+      var current = task;
+      while (current.parentId != null) {
+        final parent = tasks[current.parentId];
+        if (parent == null ||
+            !parent.granularity.canBeParentOf(current.granularity)) {
+          break;
+        }
+        add('task:${parent.id}');
+        current = parent;
+      }
+      if (current.goalId != null) add('goal:${current.goalId}');
+    }
+    return result;
+  }
+
+  int pendingBelow(String nodeId) => _pending[nodeId] ?? 0;
+
+  /// Only the owner carries an archive flag. Moving a branch immediately
+  /// changes the inherited state, without invalidating descendants' revisions.
+  String? archiveSource(TaskItem task) {
+    TaskItem current = task;
+    while (true) {
+      if (current.isArchived) return current.title;
+      final parent = tasks[current.parentId];
+      if (parent == null ||
+          !parent.granularity.canBeParentOf(current.granularity)) {
+        break;
+      }
+      current = parent;
+    }
+    final goal = goals[current.goalId];
+    return goal != null && goal.isArchived ? goal.title : null;
+  }
 
   List<String> pathFor(TaskItem task) {
     final path = <String>[];
@@ -89,7 +157,7 @@ class PlanningSnapshot {
 
 enum TreePerspective { goal, time }
 
-enum DisplayKind { goal, independent, period, task, history }
+enum DisplayKind { goal, independent, archive, period, task, history }
 
 class TreeDisplayNode implements LayoutTreeNode<TreeDisplayNode> {
   TreeDisplayNode({
@@ -101,17 +169,24 @@ class TreeDisplayNode implements LayoutTreeNode<TreeDisplayNode> {
     this.period,
     this.scale,
     this.goal,
+    this.archivedBy,
+    this.previous,
+    this.pendingBelow = 0,
     Iterable<TreeDisplayNode> children = const [],
   }) : children = List.unmodifiable(children);
 
   factory TreeDisplayNode.current(
     TaskItem task, [
     Iterable<TreeDisplayNode> children = const [],
+    PlanningSnapshot? source,
   ]) => TreeDisplayNode(
     nodeId: 'task:${task.id}',
     kind: DisplayKind.task,
     title: task.title,
     task: task,
+    archivedBy: source?.archiveSource(task),
+    pendingBelow: source?.pendingBelow('task:${task.id}') ?? 0,
+    previous: source?.recordsFor(task.id).lastOrNull,
     period: task.periodKey,
     scale: task.granularity,
     children: children,
@@ -125,6 +200,9 @@ class TreeDisplayNode implements LayoutTreeNode<TreeDisplayNode> {
   final String title;
   final TaskItem? task;
   final LongTermGoal? goal;
+  final String? archivedBy;
+  final PlanRecord? previous;
+  final int pendingBelow;
   final PlanRecord? record;
   final Granularity? scale;
   final String? period;
