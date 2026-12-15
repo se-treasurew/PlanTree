@@ -6,6 +6,8 @@ import "errors"
 var ErrInvalid = errors.New("invalid synchronization data")
 
 type PushRequest struct {
+	BaseSeq     *int64              `json:"base_seq,omitempty"`
+	Goals       []GoalMutation      `json:"goals,omitempty"`
 	BatchID     string              `json:"batch_id"`
 	DeviceID    string              `json:"device_id"`
 	Epoch       string              `json:"epoch"`
@@ -32,15 +34,19 @@ type Task struct {
 	CompletedAt         *int64  `json:"completed_at"`
 	DeletedAt           *int64  `json:"deleted_at"`
 	// Omitting an unset color preserves the digest of pre-color push requests.
-	ColorKey *string `json:"color_key,omitempty"`
+	ColorKey       *string `json:"color_key,omitempty"`
+	GoalID         *string `json:"goal_id,omitempty"`
+	ArchivedAt     *int64  `json:"archived_at,omitempty"`
+	PlanRevisionID *string `json:"plan_revision_id,omitempty"`
 }
 
 // TaskMutation includes a complete local snapshot. Fields specifies which
 // groups the user edited since BaseVersion. Creations send all groups.
 type TaskMutation struct {
 	Task
-	BaseVersion int64    `json:"base_version"`
-	Fields      []string `json:"fields,omitempty"`
+	Event       *PlanEvent `json:"event,omitempty"`
+	BaseVersion int64      `json:"base_version"`
+	Fields      []string   `json:"fields,omitempty"`
 }
 
 type Clock struct {
@@ -100,6 +106,8 @@ type PreferenceState struct {
 }
 
 type PushResponse struct {
+	Goals       []GoalState      `json:"goals,omitempty"`
+	Protocol    int              `json:"protocol_version,omitempty"`
 	Tasks       []TaskResult     `json:"tasks"`
 	Preferences *PreferenceState `json:"preferences,omitempty"`
 	LatestSeq   int64            `json:"latest_seq"`
@@ -108,6 +116,8 @@ type PushResponse struct {
 
 // Commit is an indivisible set of changes assigned a sequence per account.
 type Commit struct {
+	Goals       []GoalState      `json:"goals,omitempty"`
+	Events      []PlanEvent      `json:"plan_events,omitempty"`
 	Seq         int64            `json:"seq"`
 	Tasks       []TaskState      `json:"tasks"`
 	Preferences *PreferenceState `json:"preferences,omitempty"`
@@ -115,9 +125,12 @@ type Commit struct {
 }
 
 type PullResponse struct {
-	Commits    []Commit `json:"commits"`
-	NextSeq    int64    `json:"next_seq"`
-	HasMore    bool     `json:"has_more"`
-	Epoch      string   `json:"epoch"`
-	TaskColors bool     `json:"task_colors"`
+	Protocol      int      `json:"protocol_version,omitempty"`
+	LongTermGoals bool     `json:"long_term_goals,omitempty"`
+	PlanHistory   bool     `json:"plan_history,omitempty"`
+	Commits       []Commit `json:"commits"`
+	NextSeq       int64    `json:"next_seq"`
+	HasMore       bool     `json:"has_more"`
+	Epoch         string   `json:"epoch"`
+	TaskColors    bool     `json:"task_colors"`
 }

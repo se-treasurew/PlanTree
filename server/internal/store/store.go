@@ -15,7 +15,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 2
+const schemaVersion = 3
 
 //go:embed schema.sql
 var schema string
@@ -105,6 +105,14 @@ func New(ctx context.Context, db *sql.DB) (*Store, error) {
 			return nil, err
 		}
 	}
+	if version < 3 {
+		if _, err := tx.ExecContext(ctx, planningSchema); err != nil {
+			return nil, fmt.Errorf("initialize planning protocol: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO sync_schema_migrations VALUES (3, ?)`, time.Now().UnixMilli()); err != nil {
+			return nil, err
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
@@ -183,13 +191,4 @@ func readEpoch(row *sql.Row) (string, error) {
 	var epoch string
 	err := row.Scan(&epoch)
 	return epoch, err
-}
-
-func latestSeq(ctx context.Context, tx *sql.Tx, userID string) (int64, error) {
-	var seq int64
-	err := tx.QueryRowContext(ctx, `SELECT last_seq FROM user_sync_cursors WHERE user_id = ?`, userID).Scan(&seq)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, nil
-	}
-	return seq, err
 }

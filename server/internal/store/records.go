@@ -12,7 +12,7 @@ import (
 const taskColumns = `id, title, note, parent_id, granularity, period_key, original_period_key,
 	defer_count, start_minute, end_minute, remind_offset_minutes, status, sort_order,
 	created_at, updated_at, completed_at, deleted_at, server_version, server_seq,
-	last_modified_by, clocks_json, color_key`
+	last_modified_by, clocks_json, color_key, goal_id, archived_at, plan_revision_id`
 
 type rowScanner interface {
 	Scan(dest ...any) error
@@ -26,7 +26,7 @@ func scanTask(row rowScanner) (sync.TaskState, error) {
 		&task.OriginalPeriodKey, &task.DeferCount, &task.StartMinute, &task.EndMinute,
 		&task.RemindOffsetMinutes, &task.Status, &task.SortOrder, &task.CreatedAt, &task.UpdatedAt,
 		&task.CompletedAt, &task.DeletedAt, &task.ServerVersion, &task.ServerSeq,
-		&task.LastModifiedBy, &clocks, &task.ColorKey,
+		&task.LastModifiedBy, &clocks, &task.ColorKey, &task.GoalID, &task.ArchivedAt, &task.PlanRevisionID,
 	); err != nil {
 		return task, err
 	}
@@ -54,7 +54,7 @@ func writeTask(ctx context.Context, tx *sql.Tx, userID string, task sync.TaskSta
 		return err
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO tasks (user_id, `+taskColumns+`)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(user_id, id) DO UPDATE SET title = excluded.title, note = excluded.note,
 		parent_id = excluded.parent_id, period_key = excluded.period_key,
 		defer_count = excluded.defer_count, start_minute = excluded.start_minute,
@@ -63,12 +63,12 @@ func writeTask(ctx context.Context, tx *sql.Tx, userID string, task sync.TaskSta
 		completed_at = excluded.completed_at, deleted_at = excluded.deleted_at,
 		server_version = excluded.server_version, server_seq = excluded.server_seq,
 		last_modified_by = excluded.last_modified_by, clocks_json = excluded.clocks_json,
-		color_key = excluded.color_key`,
+		color_key = excluded.color_key, goal_id=excluded.goal_id, archived_at=excluded.archived_at, plan_revision_id=excluded.plan_revision_id`,
 		userID, task.ID, task.Title, task.Note, task.ParentID, task.Granularity, task.PeriodKey,
 		task.OriginalPeriodKey, task.DeferCount, task.StartMinute, task.EndMinute,
 		task.RemindOffsetMinutes, task.Status, task.SortOrder, task.CreatedAt, task.UpdatedAt,
 		task.CompletedAt, task.DeletedAt, task.ServerVersion, task.ServerSeq,
-		task.LastModifiedBy, string(clocks), task.ColorKey)
+		task.LastModifiedBy, string(clocks), task.ColorKey, task.GoalID, task.ArchivedAt, task.PlanRevisionID)
 	return err
 }
 

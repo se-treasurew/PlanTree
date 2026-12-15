@@ -15,6 +15,9 @@ const (
 )
 
 func (store *Store) Pull(ctx context.Context, userID, requestedEpoch string, since int64, limit int) (sync.PullResponse, error) {
+	return store.PullProtocol(ctx, userID, requestedEpoch, since, limit, LegacyProtocol)
+}
+func (store *Store) PullProtocol(ctx context.Context, userID, requestedEpoch string, since int64, limit, protocol int) (sync.PullResponse, error) {
 	if userID == "" || since < 0 || limit < 1 || limit > MaxCommitsPerPage {
 		return sync.PullResponse{}, fmt.Errorf("%w: invalid user, cursor or page limit", sync.ErrInvalid)
 	}
@@ -24,21 +27,27 @@ func (store *Store) Pull(ctx context.Context, userID, requestedEpoch string, sin
 	}
 	defer tx.Rollback()
 
-	epoch, err := readEpoch(tx.QueryRowContext(ctx, `SELECT epoch FROM sync_identity WHERE singleton = 1`))
+	status, err := readStatus(ctx, tx, userID)
 	if err != nil {
 		return sync.PullResponse{}, err
 	}
+	if status.Protocol != protocol {
+		return sync.PullResponse{}, ErrProtocol
+	}
+	epoch := status.Epoch
 	if requestedEpoch != epoch && (requestedEpoch != "" || since != 0) {
 		return sync.PullResponse{}, ErrEpochMismatch
 	}
-	latest, err := latestSeq(ctx, tx, userID)
-	if err != nil {
-		return sync.PullResponse{}, err
-	}
+	latest := status.LatestSeq
 	if since > latest {
 		return sync.PullResponse{}, ErrEpochMismatch
 	}
 	response := sync.PullResponse{Epoch: epoch, NextSeq: since, Commits: make([]sync.Commit, 0), TaskColors: true}
+	if protocol == PlanningProtocol {
+		response.Protocol = protocol
+		response.PlanHistory = true
+		response.LongTermGoals = true
+	}
 	if since < latest {
 		if err := readPage(ctx, tx, userID, limit, &response); err != nil {
 			return sync.PullResponse{}, err

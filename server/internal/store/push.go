@@ -22,6 +22,9 @@ const MaxTasksPerBatch = 200
 const maxSyncPayloadBytes = 24 << 20
 
 func (store *Store) Push(ctx context.Context, userID, deviceID string, request sync.PushRequest) (sync.PushResponse, error) {
+	return store.PushProtocol(ctx, userID, deviceID, request, LegacyProtocol)
+}
+func (store *Store) PushProtocol(ctx context.Context, userID, deviceID string, request sync.PushRequest, protocol int) (sync.PushResponse, error) {
 	if err := validatePushIdentity(userID, deviceID, request); err != nil {
 		return sync.PushResponse{}, err
 	}
@@ -35,10 +38,21 @@ func (store *Store) Push(ctx context.Context, userID, deviceID string, request s
 		return sync.PushResponse{}, err
 	}
 	defer tx.Rollback()
-	epoch, err := readEpoch(tx.QueryRowContext(ctx, `SELECT epoch FROM sync_identity WHERE singleton = 1`))
+	status, err := readStatus(ctx, tx, userID)
 	if err != nil {
 		return sync.PushResponse{}, err
 	}
+	if status.Protocol != protocol {
+		return sync.PushResponse{}, ErrProtocol
+	}
+	if protocol == LegacyProtocol {
+		if request.BaseSeq != nil || len(request.Goals) > 0 || slices.ContainsFunc(request.Tasks, sync.TaskMutation.UsesPlanning) {
+			return sync.PushResponse{}, ErrProtocol
+		}
+	} else if request.BaseSeq == nil {
+		return sync.PushResponse{}, sync.ErrInvalid
+	}
+	epoch := status.Epoch
 	if request.Epoch != epoch {
 		return sync.PushResponse{}, ErrEpochMismatch
 	}
@@ -51,11 +65,16 @@ func (store *Store) Push(ctx context.Context, userID, deviceID string, request s
 		return sync.PushResponse{}, err
 	}
 
-	latest, err := latestSeq(ctx, tx, userID)
-	if err != nil {
-		return sync.PushResponse{}, err
+	var response sync.PushResponse
+	if protocol == PlanningProtocol {
+		// Check deduplication before comparing a cursor advanced by this very batch.
+		if *request.BaseSeq != status.LatestSeq {
+			return sync.PushResponse{}, ErrCursorChanged
+		}
+		response, err = applyPlanningBatch(ctx, tx, userID, deviceID, request, status.LatestSeq)
+	} else {
+		response, err = applyBatch(ctx, tx, userID, deviceID, request, status.LatestSeq)
 	}
-	response, err := applyBatch(ctx, tx, userID, deviceID, request, latest)
 	if err != nil {
 		return sync.PushResponse{}, err
 	}
@@ -90,7 +109,11 @@ func validatePushIdentity(userID, deviceID string, request sync.PushRequest) err
 }
 
 func validatePushChanges(request sync.PushRequest) error {
-	if len(request.Tasks) > MaxTasksPerBatch || (len(request.Tasks) == 0 && request.Preferences == nil) {
+	if request.BaseSeq != nil && len(request.Tasks)+len(request.Goals) > 0 {
+		if len(request.Tasks)+len(request.Goals) > 4096 {
+			return sync.ErrInvalid
+		}
+	} else if len(request.Tasks) > MaxTasksPerBatch || (len(request.Tasks) == 0 && request.Preferences == nil) {
 		return fmt.Errorf("%w: push must contain changes and at most %d tasks", sync.ErrInvalid, MaxTasksPerBatch)
 	}
 	seen := make(map[string]struct{}, len(request.Tasks))

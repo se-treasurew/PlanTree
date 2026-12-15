@@ -64,6 +64,14 @@ func (api *API) events(w http.ResponseWriter, r *http.Request, identity auth.Ide
 		return
 	}
 	defer remove()
+	compatible := func() bool {
+		s, err := api.store.Status(r.Context(), identity.UserID)
+		return err == nil && s.Protocol == syncProtocol(r)
+	}
+	if !compatible() {
+		writeError(w, http.StatusConflict, "sync_protocol_mismatch")
+		return
+	}
 	control := http.NewResponseController(w)
 	send := func(message string) bool {
 		if err := control.SetWriteDeadline(time.Now().Add(5 * time.Second)); err != nil {
@@ -91,11 +99,11 @@ func (api *API) events(w http.ResponseWriter, r *http.Request, identity auth.Ide
 		case <-expires.C:
 			return
 		case <-ping.C:
-			if _, err := api.auth.Authenticate(r.Context(), bearer(r)); err != nil || !send(": ping\n\n") {
+			if _, err := api.auth.Authenticate(r.Context(), bearer(r)); err != nil || !compatible() || !send(": ping\n\n") {
 				return
 			}
 		case latest := <-listener.hints:
-			if _, err := api.auth.Authenticate(r.Context(), bearer(r)); err != nil ||
+			if _, err := api.auth.Authenticate(r.Context(), bearer(r)); err != nil || !compatible() ||
 				!send(fmt.Sprintf("event: sync_hint\ndata: {\"latest_seq\":%d}\n\n", latest)) {
 				return
 			}

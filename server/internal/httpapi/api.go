@@ -78,6 +78,11 @@ func NewWithOptions(opts Options) http.Handler {
 	mux.HandleFunc("POST /api/v1/sync/push", api.withIdentity(api.push))
 	mux.HandleFunc("GET /api/v1/sync/pull", api.withIdentity(api.pull))
 	mux.HandleFunc("GET /api/v1/sync/events", api.withIdentity(api.events))
+	mux.HandleFunc("GET /api/v2/sync/status", api.withIdentity(api.syncStatus))
+	mux.HandleFunc("POST /api/v2/sync/upgrade", api.withIdentity(api.upgrade))
+	mux.HandleFunc("POST /api/v2/sync/push", api.withIdentity(api.push))
+	mux.HandleFunc("GET /api/v2/sync/pull", api.withIdentity(api.pull))
+	mux.HandleFunc("GET /api/v2/sync/events", api.withIdentity(api.events))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -124,6 +129,8 @@ func (api *API) health(w http.ResponseWriter, r *http.Request) {
 			"require_email_verification": rt.RequireEmailVerification,
 			"email_enabled":              rt.SMTP.Configured(),
 			"task_colors":                true,
+			"long_term_goals":            true,
+			"plan_history":               true,
 		},
 	})
 }
@@ -407,7 +414,7 @@ func (api *API) push(w http.ResponseWriter, r *http.Request, identity auth.Ident
 		writeError(w, http.StatusForbidden, "device_mismatch")
 		return
 	}
-	response, err := api.store.Push(r.Context(), identity.UserID, identity.DeviceID, input)
+	response, err := api.store.PushProtocol(r.Context(), identity.UserID, identity.DeviceID, input, syncProtocol(r))
 	if err != nil {
 		serviceError(w, r, err)
 		return
@@ -436,7 +443,7 @@ func (api *API) pull(w http.ResponseWriter, r *http.Request, identity auth.Ident
 		}
 		limit = parsed
 	}
-	response, err := api.store.Pull(r.Context(), identity.UserID, query.Get("epoch"), since, limit)
+	response, err := api.store.PullProtocol(r.Context(), identity.UserID, query.Get("epoch"), since, limit, syncProtocol(r))
 	if err != nil {
 		serviceError(w, r, err)
 		return
@@ -562,6 +569,12 @@ func serviceError(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusBadRequest, "same_password")
 	case errors.Is(err, auth.ErrInvalid):
 		writeError(w, http.StatusBadRequest, "invalid_credentials")
+	case errors.Is(err, store.ErrProtocol):
+		writeError(w, http.StatusConflict, "sync_protocol_mismatch")
+	case errors.Is(err, store.ErrCursorChanged):
+		writeError(w, http.StatusConflict, "sync_cursor_changed")
+	case errors.Is(err, sync.ErrRevision):
+		writeError(w, http.StatusConflict, "plan_revision_conflict")
 	case errors.Is(err, store.ErrEpochMismatch):
 		writeError(w, http.StatusConflict, "sync_reset_required")
 	case errors.Is(err, store.ErrBatchReuse):
@@ -569,7 +582,7 @@ func serviceError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, sync.ErrInvalid):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_sync", "message": err.Error()})
 	default:
-		slog.Error("request failed", "method", r.Method, "path", r.URL.Path, "error", err)
+		slog.Error("request failed", "category", "internal_error", "route", r.Pattern)
 		writeError(w, http.StatusInternalServerError, "internal_error")
 	}
 }
