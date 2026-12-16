@@ -14,6 +14,8 @@ class PreviewList extends StatefulWidget {
 
 class _PreviewListState extends State<PreviewList> {
   final _scroll = ScrollController();
+  final _offsets = <TreePerspective, double>{};
+  TreePerspective? _view;
   int _request = -1;
   @override
   void dispose() {
@@ -31,19 +33,29 @@ class _PreviewListState extends State<PreviewList> {
       final index = entries.indexWhere(
         (row) => row.node.nodeId == controller.selected?.nodeId,
       );
+      final view = controller.perspective;
+      final previous = _view;
+      final switched = previous != null && previous != view;
+      if (_scroll.hasClients && switched) {
+        _offsets[previous] = _scroll.offset;
+      }
+      _view = view;
+      final request = _request;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || !_scroll.hasClients) return;
+        if (!mounted || !_scroll.hasClients || request != _request) return;
         final pos = _scroll.position;
         final start = index * extent;
-        if (index < 0 ||
-            start < pos.pixels ||
-            start + extent > pos.pixels + pos.viewportDimension) {
-          _scroll.jumpTo(
-            (start - pos.viewportDimension / 2 + extent / 2)
-                .clamp(0, pos.maxScrollExtent)
-                .toDouble(),
-          );
-        }
+        final restored = switched ? (_offsets[view] ?? 0.0) : pos.pixels;
+        final target = index < 0
+            ? switched
+                  ? restored
+                  : 0.0
+            : start < restored ||
+                  start + extent > restored + pos.viewportDimension
+            ? start - pos.viewportDimension / 2 + extent / 2
+            : restored;
+        final next = target.clamp(0.0, pos.maxScrollExtent).toDouble();
+        if (next != pos.pixels) _scroll.jumpTo(next);
       });
     }
     return ColoredBox(

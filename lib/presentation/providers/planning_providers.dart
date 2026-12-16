@@ -26,7 +26,7 @@ class PlanningNavigation extends Notifier<PlanningLocation> {
   PlanningLocation build() => (classic: false, taskId: null, visit: null);
 
   void showClassic(bool value) =>
-      state = (classic: value, taskId: null, visit: null);
+      state = (classic: value, taskId: state.taskId, visit: state.visit);
 
   void locate(String taskId, {PlanRecord? visit}) {
     state = (classic: false, taskId: taskId, visit: visit);

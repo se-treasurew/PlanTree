@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:plantree/domain/models/granularity.dart';
 import 'package:plantree/domain/models/planning_snapshot.dart';
 import 'package:plantree/domain/models/task_parent.dart';
 import 'package:plantree/domain/services/planning_drop_service.dart';
@@ -68,4 +69,67 @@ void main() {
     expect(drop.periodFor(data, day, time['period:${day.periodKey}']!), isNull);
     expect(drop.parentFor(data, day, old), isNull);
   });
+
+  test('quick dates use today, leap days and real ISO calendar boundaries', () {
+    Map<String, String?> dates(Granularity scale, DateTime today) => {
+      for (final item in drop.shortcuts(scale, today)) item.label: item.period,
+    };
+    expect(dates(Granularity.day, DateTime(2024, 2, 28)), {
+      '昨天': '2024-02-27',
+      '今天': '2024-02-28',
+      '明天': '2024-02-29',
+      '后天': '2024-03-01',
+      '选择日期': null,
+    });
+    final jan = DateTime(2027, 1, 1);
+    expect(dates(Granularity.week, jan), {
+      '上周': '2026-W52',
+      '本周': '2026-W53',
+      '下周': '2027-W01',
+      '选择周': null,
+    });
+    expect(dates(Granularity.month, jan), {
+      '上月': '2026-12',
+      '本月': '2027-01',
+      '下月': '2027-02',
+      '选择月份': null,
+    });
+    expect(dates(Granularity.year, jan), {
+      '去年': '2026',
+      '今年': '2027',
+      '明年': '2028',
+      '选择年份': null,
+    });
+    for (final scale in Granularity.values) {
+      for (final year in [DateTime(1), DateTime(9999, 12, 31)]) {
+        final options = dates(scale, year);
+        expect(
+          options.values.whereType<String>().every(scale.isValidPeriodKey),
+          isTrue,
+        );
+        expect(options.values.where((v) => v == null), hasLength(1));
+      }
+    }
+  });
+
+  test(
+    'shortcut drops allow an empty date and reject stale or invalid inputs',
+    () {
+      const empty = '2027-01-11';
+      expect(drop.rejection(data, day, empty), isNull);
+      expect(drop.rejection(data, day, day.periodKey), contains('已安排'));
+      expect(drop.rejection(data, day, '2027-02-29'), isNotNull);
+      expect(drop.rejection(data, day, '2027-W01'), isNotNull);
+      expect(
+        drop.rejection(data, day.copyWith(title: '陈旧'), empty),
+        contains('已变化'),
+      );
+      final old = time['record:${data.history.first.id}']!;
+      expect(drop.rejection(data, day, old.period, node: old), contains('只读'));
+      expect(
+        drop.rejection(data, week, day.periodKey, node: time['task:${day.id}']),
+        contains('另一周'),
+      );
+    },
+  );
 }

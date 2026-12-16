@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/granularity.dart';
-import '../../../domain/models/planning_snapshot.dart';
 import '../../../domain/services/planning_filter_service.dart';
 import '../../mobile/mobile_goal_tree_orientation.dart';
 import '../../widgets/linear_surface_button.dart';
@@ -11,6 +10,8 @@ import '../../widgets/period_picker_dialog.dart';
 import 'planning_dialog.dart';
 import 'preview_controller.dart';
 import 'preview_controls.dart';
+import 'workspace_time_drop_bar.dart';
+import 'workspace_view_tabs.dart';
 
 class WorkspaceToolbar extends StatelessWidget {
   const WorkspaceToolbar({
@@ -169,48 +170,24 @@ class WorkspaceToolbar extends StatelessWidget {
       ),
       button(Icons.tune, '节点详情', onDetails),
     ];
-    return ColoredBox(
+    final toolbar = ColoredBox(
       color: t.bgSurface,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           row([
             Expanded(
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: t.space1,
-                    children: [
-                      for (final view in TreePerspective.values)
-                        LinearSurfaceButton(
-                          label: view == TreePerspective.goal ? '按目标' : '按时间',
-                          icon: small
-                              ? null
-                              : view == TreePerspective.goal
-                              ? Icons.account_tree_outlined
-                              : Icons.calendar_today_outlined,
-                          isActive: c.perspective == view,
-                          compact: true,
-                          touchTarget: touch,
-                          onTap: () => c.switchPerspective(view),
-                        ),
-                    ],
-                  ),
-                ),
+              child: WorkspaceViewTabs(
+                selected: c.perspective,
+                compact: small || mobile,
+                touch: touch,
+                onSelect: (view) =>
+                    view == null ? c.openClassic() : c.switchPerspective(view),
               ),
             ),
             if (singleRow) ...controls,
             if (mobile)
               const MobileGoalTreeOrientationButton(showGraphOptions: false),
-            button(
-              Icons.history_toggle_off,
-              '切换到原树图',
-              c.openClassic,
-              text: wide ? '原树图' : null,
-            ),
             button(
               Icons.add,
               '新建任务或长期目标',
@@ -243,5 +220,6 @@ class WorkspaceToolbar extends StatelessWidget {
         ],
       ),
     );
+    return WorkspaceTimeDropBar(controller: c, child: toolbar);
   }
 }

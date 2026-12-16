@@ -4,18 +4,16 @@ import 'package:flutter/gestures.dart' show kPrecisePointerPanSlop;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_tokens.dart';
-import '../../../domain/models/plan_batch.dart';
 import '../../../domain/models/planning_snapshot.dart';
 import '../../../domain/models/task_item.dart';
-import '../../../domain/models/task_parent.dart';
 import '../../../domain/services/planning_drop_service.dart';
 import '../../../domain/services/planning_parent_service.dart';
 import '../../widgets/threshold_draggable.dart';
 import '../tree_review/tree_graph_canvas.dart';
 import 'planning_dialog.dart';
 import 'planning_editor.dart';
-import 'planning_workflow.dart';
 import 'preview_controller.dart';
+import 'workspace_reschedule.dart';
 
 class WorkspaceCanvasArea extends StatelessWidget {
   const WorkspaceCanvasArea({
@@ -60,60 +58,40 @@ class WorkspaceGestures extends StatelessWidget {
   final Widget child;
   static const _drop = PlanningDropService();
 
-  bool _accept(TaskItem source) =>
-      !controller.saving &&
-      (controller.byTime
-          ? _drop.periodFor(controller.data, source, node) != null
-          : _drop.parentFor(controller.data, source, node) != null);
-
   Future<void> _move(BuildContext context, TaskItem source) async {
     final c = controller;
-    final data = c.data;
-    final byTime = c.byTime;
-    if (!_accept(source)) return;
+    if (c.saving) return;
+    if (c.byTime) {
+      await rescheduleByDrop(context, c, source, node: node);
+      return;
+    }
+    final parent = _drop.parentFor(c.data, source, node);
+    if (parent == null) return;
     try {
-      final period = byTime ? _drop.periodFor(data, source, node) : null;
-      final parent = byTime ? null : _drop.parentFor(data, source, node);
-      final cross =
-          parent != null &&
-          const PlanningParentService().isCrossPeriod(
-            data,
-            parent,
-            source.granularity,
-            source.periodKey,
-          );
-      final message = byTime
-          ? '将「${source.title}」从 ${source.periodKey} 改至 $period。归属不变，不增加顺延次数。'
-          : '将「${source.title}」移至「${node.title}」。${cross ? '这是跨期关联，上级在 ${node.period}。' : ''}任务和下级的时间保持不变。';
+      final cross = const PlanningParentService().isCrossPeriod(
+        c.data,
+        parent,
+        source.granularity,
+        source.periodKey,
+      );
       final ok = await confirmPlanningAction(
         context,
-        title: byTime
-            ? '调整时间安排'
-            : cross
-            ? '确认跨期关联'
-            : '更换上级',
-        message: message,
-        confirm: byTime ? '确认改期' : '确认改挂',
+        title: cross ? '确认跨期关联' : '更换上级',
+        message:
+            '将「${source.title}」移至「${node.title}」。${cross ? '这是跨期关联，上级在 ${node.period}。' : ''}任务和下级的时间保持不变。',
+        confirm: '确认改挂',
       );
       if (!ok || !context.mounted) return;
-      if (byTime != c.byTime || !_accept(source)) {
+      if (c.byTime ||
+          c.saving ||
+          _drop.parentFor(c.data, source, node) != parent) {
         planningMessage(context, '任务或目标已变化，请重新选择。');
         return;
       }
-      if (period != null) {
-        await runPlanningBranch(
-          context,
-          c,
-          TaskParent.task(source.id),
-          PlanAction.reschedule,
-          period: period,
-        );
-      } else if (parent != null) {
-        await c.saveLocal((repo) async {
-          await repo.reparent(source, parent);
-          return 'task:${source.id}';
-        }, showGoal: true);
-      }
+      await c.saveLocal((repo) async {
+        await repo.reparent(source, parent);
+        return 'task:${source.id}';
+      }, showGoal: true);
     } catch (e) {
       if (context.mounted) planningMessage(context, planningError(e));
     }
@@ -121,6 +99,19 @@ class WorkspaceGestures extends StatelessWidget {
 
   Widget _drag(BuildContext context, TaskItem task, Widget card) {
     final t = context.tokens;
+    final time = controller.byTime;
+    void start() {
+      if (time) controller.draggingTime.value = task;
+    }
+
+    void finish() => controller.endTimeDrag(task);
+    void cancel(Velocity _, Offset _) {
+      finish();
+      if (time && context.mounted && controller.byTime) {
+        planningMessage(context, '未改期。请拖到顶部改期栏或高亮的时间节点。');
+      }
+    }
+
     final feedback = FractionalTranslation(
       translation: const Offset(-.5, -1.15),
       child: Container(
@@ -142,22 +133,30 @@ class WorkspaceGestures extends StatelessWidget {
     );
     if (Theme.of(context).platform == TargetPlatform.android) {
       return LongPressDraggable<TaskItem>(
+        key: ValueKey(task.id),
         data: task,
         maxSimultaneousDrags: 1,
         rootOverlay: true,
         delay: const Duration(milliseconds: 300),
+        onDragStarted: start,
+        onDragCompleted: finish,
+        onDraggableCanceled: cancel,
         dragAnchorStrategy: pointerDragAnchorStrategy,
         feedback: feedback,
         child: card,
       );
     }
     return ThresholdDraggable<TaskItem>(
+      key: ValueKey(task.id),
       data: task,
       maxSimultaneousDrags: 1,
       rootOverlay: true,
       // Match the enclosing canvas. With a larger threshold a slow mouse
       // move starts panning before the node can claim this gesture.
       dragSlop: kPrecisePointerPanSlop,
+      onDragStarted: start,
+      onDragCompleted: finish,
+      onDraggableCanceled: cancel,
       dragAnchorStrategy: pointerDragAnchorStrategy,
       feedback: feedback,
       child: card,
@@ -171,24 +170,45 @@ class WorkspaceGestures extends StatelessWidget {
     final card = GestureDetector(
       behavior: HitTestBehavior.opaque,
       onSecondaryTapUp: (_) => onOpen(),
+      onLongPress: controller.byTime && node.record != null ? onOpen : null,
       child: child,
     );
-    if (node.record != null || node.kind == DisplayKind.archive) return card;
+    if (node.kind == DisplayKind.archive) return card;
     final active = source != null && (!controller.byTime || source.isTodo)
         ? _drag(context, source, card)
         : card;
     return DragTarget<TaskItem>(
-      onWillAcceptWithDetails: (d) => _accept(d.data),
+      // Receive invalid time drops as well, to explain why nothing moved.
+      onWillAcceptWithDetails: (d) =>
+          !controller.saving &&
+          (controller.byTime ||
+              _drop.parentFor(controller.data, d.data, node) != null),
       onAcceptWithDetails: (d) => unawaited(_move(context, d.data)),
-      builder: (_, incoming, _) => DecoratedBox(
-        position: DecorationPosition.foreground,
-        decoration: BoxDecoration(
-          border: incoming.isEmpty
-              ? null
-              : Border.all(color: t.accentPrimary, width: 2 * t.borderWidth),
-          borderRadius: BorderRadius.circular(t.radiusMd),
-        ),
+      builder: (_, incoming, _) => ValueListenableBuilder<TaskItem?>(
+        valueListenable: controller.draggingTime,
         child: active,
+        builder: (_, dragging, child) {
+          final over = incoming.isNotEmpty;
+          final valid =
+              dragging != null &&
+              _drop.periodFor(controller.data, dragging, node) != null;
+          final show = over || valid;
+          return DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              border: !show
+                  ? null
+                  : Border.all(
+                      color: over && controller.byTime && !valid
+                          ? t.semanticOverdue
+                          : t.accentPrimary,
+                      width: (over ? 3 : 1) * t.borderWidth,
+                    ),
+              borderRadius: BorderRadius.circular(t.radiusMd),
+            ),
+            child: child,
+          );
+        },
       ),
     );
   }

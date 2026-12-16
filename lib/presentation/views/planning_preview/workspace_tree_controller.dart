@@ -28,6 +28,15 @@ class WorkspaceTreeController extends PreviewController {
   final ValueChanged<TaskItem> openCalendar;
   final VoidCallback openClassic;
   final VoidCallback openSettings;
+  final draggingTime = ValueNotifier<TaskItem?>(null);
+
+  void endTimeDrag(TaskItem task) {
+    // A sync can rebuild the source with a new object before pointer-up.
+    if (!_disposed && draggingTime.value?.id == task.id) {
+      draggingTime.value = null;
+    }
+  }
+
   DateTime anchor;
   PlanningFilter filter = PlanningFilter.all;
   Set<String> matches = const {};
@@ -72,7 +81,8 @@ class WorkspaceTreeController extends PreviewController {
   }
 
   @override
-  String get sourceHint => '两种视图共用同一项任务。改挂调整归属，改期调整时间。';
+  String get sourceHint =>
+      byTime ? '拖动待办到另一个周期或顶部改期栏。改期保留上级，历史安排只读。' : '拖动任务可更换上级，任务和下级的时间保持不变。';
 
   @override
   Set<String> get folded =>
@@ -168,6 +178,8 @@ class WorkspaceTreeController extends PreviewController {
     }
   }
 
+  void pauseHistory() => _subscribe(null);
+
   void retryHistory() {
     _subscribedMonth = null;
     _build();
@@ -210,6 +222,7 @@ class WorkspaceTreeController extends PreviewController {
   @override
   void dispose() {
     unawaited(_visits?.cancel());
+    draggingTime.dispose();
     super.dispose();
   }
 }

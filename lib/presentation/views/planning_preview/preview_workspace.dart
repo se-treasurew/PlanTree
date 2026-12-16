@@ -29,20 +29,20 @@ class PreviewWorkspace extends StatefulWidget {
     this.initial,
     this.repository,
     this.synchronized = false,
-    this.createWorkspace,
+    this.workspaceController,
   });
   final BackupFileService files;
   final PlanningSnapshot? initial;
   final PlanningRepository? repository;
   final bool synchronized;
-  final WorkspaceTreeController Function()? createWorkspace;
+  final WorkspaceTreeController? workspaceController;
   @override
   State<PreviewWorkspace> createState() => _PreviewWorkspaceState();
 }
 
 class _PreviewWorkspaceState extends State<PreviewWorkspace> {
   late final _controller =
-      widget.createWorkspace?.call() ??
+      widget.workspaceController ??
       PreviewController(
         widget.initial ?? PlanningTrial.example(),
         repository: widget.repository,
@@ -53,15 +53,14 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
 
   @override
   void dispose() {
-    _controller.dispose();
+    if (widget.workspaceController == null) _controller.dispose();
     super.dispose();
   }
 
   @override
   void didUpdateWidget(PreviewWorkspace oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if ((widget.synchronized || widget.createWorkspace != null) &&
-        widget.initial != oldWidget.initial) {
+    if (widget.synchronized && widget.initial != oldWidget.initial) {
       _controller.refresh(widget.initial!);
     }
   }

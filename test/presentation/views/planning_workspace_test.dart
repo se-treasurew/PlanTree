@@ -1,7 +1,7 @@
 import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
 import 'package:flutter/gestures.dart'
-    show PointerDeviceKind, kSecondaryMouseButton;
+    show PointerDeviceKind, PointerScrollEvent, kSecondaryMouseButton;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -258,54 +258,406 @@ void main() {
     );
   }
 
-  testWidgets(
-    'time-tree drag checks overlap, preserves goal and records a single reschedule',
-    (t) async {
-      final goal = (await plans.loadCurrent()).goals.values.single;
-      final task = await tasks.createTask(
-        CreateTaskInput(
-          title: '保留归属',
-          granularity: Granularity.day,
-          periodKey: '2026-12-30',
-          goalId: goal.id,
-          startMinute: 480,
-          endMinute: 510,
-        ),
+  for (final mode in ['列表', '图形', '缩小', '手机', '横屏']) {
+    final phone = mode == '手机' || mode == '横屏';
+    testWidgets(
+      'time-tree drag checks overlap, preserves goal and records a single reschedule, $mode',
+      (t) async {
+        final goal = (await plans.loadCurrent()).goals.values.single;
+        final task = await tasks.createTask(
+          CreateTaskInput(
+            title: '保留归属',
+            granularity: Granularity.day,
+            periodKey: '2026-12-30',
+            goalId: goal.id,
+            startMinute: 480,
+            endMinute: 510,
+          ),
+        );
+        final other = await tasks.createTask(
+          const CreateTaskInput(
+            title: '已有排期',
+            granularity: Granularity.day,
+            periodKey: '2026-12-31',
+            startMinute: 480,
+            endMinute: 510,
+          ),
+        );
+        await openTree(t, phone: phone);
+        try {
+          if (mode == '横屏') {
+            t.view.physicalSize = const Size(780, 360);
+            await t.pumpAndSettle();
+          }
+          await tap(t, find.text('按时间'));
+          if (mode == '列表') {
+            await tap(t, find.byTooltip('切换到列表'));
+          } else {
+            if (mode == '缩小') {
+              await tap(t, find.byTooltip('缩小'));
+              await tap(t, find.byTooltip('缩小'));
+            } else if (phone) {
+              await tap(t, find.byTooltip('适合屏幕'));
+            }
+          }
+          Future<void> attempt({bool ontoTask = false}) async {
+            await drag(
+              t,
+              key('open-task:${task.id}'),
+              ontoTask
+                  ? key('open-task:${other.id}')
+                  : key('open-period:2026-12-31'),
+              phone: phone,
+            );
+            await tap(t, find.text('确认改期'));
+            expect(find.text('日程重叠'), findsOneWidget);
+          }
+
+          await attempt();
+          await tap(t, find.text('返回调整'));
+          expect((await tasks.getById(task.id))!.periodKey, task.periodKey);
+          await attempt(ontoTask: true);
+          await tap(t, find.text('仍然保存'));
+          final after = await plans.loadHistory(task.id);
+          expect(after.tasks[task.id]!.goalId, goal.id);
+          expect(after.tasks[task.id]!.deferCount, 0);
+          expect(after.history.single.destination, '2026-12-31');
+          expect(after.history.single.action, 'reschedule');
+          expect(t.takeException(), isNull);
+        } finally {
+          await t.pumpWidget(const SizedBox.shrink());
+        }
+      },
+      variant: TargetPlatformVariant.only(
+        phone ? TargetPlatform.android : TargetPlatform.windows,
+      ),
+    );
+  }
+
+  for (final mobile in [false, true]) {
+    final platform = TargetPlatformVariant.only(
+      mobile ? TargetPlatform.android : TargetPlatform.windows,
+    );
+    testWidgets(
+      'three visible tabs switch directly and preserve time zoom, mobile=$mobile',
+      (t) async {
+        final item = await tasks.createTask(
+          const CreateTaskInput(
+            title: '测试切换',
+            granularity: Granularity.day,
+            periodKey: '2026-12-31',
+          ),
+        );
+        await openTree(t, phone: mobile);
+        try {
+          void tabs() {
+            final labels = ['按目标', '按时间', '经典树图'];
+            final y = t.getCenter(find.text(labels.first)).dy;
+            for (final label in labels) {
+              expect(find.text(label), findsOneWidget);
+              expect(t.getCenter(find.text(label)).dy, closeTo(y, 2));
+            }
+            expect(find.text('返回双树'), findsNothing);
+          }
+
+          if (mobile) {
+            t.view.physicalSize = const Size(320, 568);
+            await t.pumpAndSettle();
+          }
+          tabs();
+          await tap(t, find.text('按时间'));
+          await tap(t, find.byTooltip('放大'));
+          final viewer = t.widget<InteractiveViewer>(
+            find.byType(InteractiveViewer),
+          );
+          final before = viewer.transformationController!.value.clone();
+          await tap(t, find.text('经典树图'));
+          tabs();
+          expect(find.byType(PreviewWorkspace), findsNothing);
+          await tap(t, find.text('按时间'));
+          tabs();
+          expect(find.text('2026-12'), findsWidgets);
+          expect(key('open-task:${item.id}'), findsOneWidget);
+          final restored = t.widget<InteractiveViewer>(
+            find.byType(InteractiveViewer),
+          );
+          expect(restored.transformationController!.value, before);
+          await tap(t, find.text('按目标'));
+          await tap(t, find.text('按时间'));
+          expect(restored.transformationController!.value, before);
+          await tap(t, find.text('经典树图'));
+          await tap(t, find.text('按目标'));
+          expect(find.text('2026-12'), findsNothing);
+          expect(t.takeException(), isNull);
+        } finally {
+          await t.pumpWidget(const SizedBox.shrink());
+        }
+      },
+      variant: platform,
+    );
+
+    for (final (scale, from, dest) in const [
+      (Granularity.day, '2026-12-31', '2027-01-01'),
+      (Granularity.week, '2026-W53', '2027-W01'),
+      (Granularity.month, '2026-12', '2027-01'),
+      (Granularity.year, '2026', '2027'),
+    ]) {
+      testWidgets(
+        'shortcut moves to empty $scale and supports undo, mobile=$mobile',
+        (t) async {
+          final goal = (await plans.loadCurrent()).goals.values.single;
+          final item = await tasks.createTask(
+            CreateTaskInput(
+              title: '新周期',
+              goalId: goal.id,
+              granularity: scale,
+              periodKey: from,
+            ),
+          );
+          await openTree(t, phone: mobile);
+          try {
+            if (mobile) {
+              t.view.physicalSize = scale == Granularity.day
+                  ? const Size(320, 568)
+                  : const Size(780, 360);
+              await t.pumpAndSettle();
+            }
+            await tap(t, find.text('按时间'));
+            if (mobile) await tap(t, find.byTooltip('适合屏幕'));
+            if (scale == Granularity.year) {
+              await tap(t, find.byTooltip('切换到列表'));
+            }
+            expect(key('open-period:$dest'), findsNothing);
+            final source = key('open-task:${item.id}');
+            final bar = key('workspace-time-drop-bar');
+            expect(bar, findsNothing);
+            await drag(t, source, key('time-drop-$dest'), phone: mobile);
+            expect(bar, findsNothing);
+            expect(find.textContaining('改至 $dest'), findsOneWidget);
+            await tap(t, find.text('取消'));
+            expect((await tasks.getById(item.id))!.periodKey, from);
+            await drag(t, source, key('time-drop-$dest'), phone: mobile);
+            await tap(t, find.text('确认改期'));
+            final history = await plans.loadHistory(item.id);
+            expect(history.history.single.destination, dest);
+            expect(history.history.single.origin, from);
+            expect(history.tasks[item.id]!.goalId, goal.id);
+            expect(history.tasks[item.id]!.deferCount, 0);
+            expect(key('open-task:${item.id}'), findsOneWidget);
+            await tap(t, find.text('撤销'));
+            expect((await tasks.getById(item.id))!.periodKey, from);
+            expect(t.takeException(), isNull);
+          } finally {
+            await t.pumpWidget(const SizedBox.shrink());
+          }
+        },
+        variant: platform,
       );
-      await tasks.createTask(
+    }
+  }
+
+  testWidgets(
+    'time picker cancels safely, accepts a distant period and revalidates stale task',
+    (t) async {
+      final item = await tasks.createTask(
         const CreateTaskInput(
-          title: '已有排期',
-          granularity: Granularity.day,
-          periodKey: '2026-12-31',
-          startMinute: 480,
-          endMinute: 510,
+          title: '调整月份',
+          granularity: Granularity.month,
+          periodKey: '2026-12',
         ),
       );
       await openTree(t, phone: false);
-      await tap(t, find.text('按时间'));
-      await tap(t, find.byTooltip('切换到列表'));
-      Future<void> attempt() async {
-        await drag(
-          t,
-          key('open-task:${task.id}'),
-          key('open-period:2026-12-31'),
+      try {
+        await tap(t, find.text('按时间'));
+        final source = key('open-task:${item.id}');
+        await drag(t, source, key('time-drop-2026-12'));
+        expect(find.textContaining('已安排在 2026-12'), findsOneWidget);
+        expect(find.text('确认改期'), findsNothing);
+        await drag(t, source, key('time-drop-picker'));
+        await tap(t, key('period_picker_cancel'));
+        expect(find.text('确认改期'), findsNothing);
+        await drag(t, source, key('time-drop-picker'));
+        for (var i = 0; i < 3; i++) {
+          await tap(t, key('period_picker_next'));
+        }
+        await tap(t, key('period_picker_confirm'));
+        expect(find.textContaining('改至 2027-03'), findsOneWidget);
+        await tasks.updateTask(
+          UpdateTaskInput(taskId: item.id, title: '另一端已修改'),
         );
+        await t.pumpAndSettle();
         await tap(t, find.text('确认改期'));
-        expect(find.text('日程重叠'), findsOneWidget);
+        expect(find.textContaining('任务已变化'), findsOneWidget);
+        expect((await tasks.getById(item.id))!.periodKey, '2026-12');
+        expect((await plans.loadHistory(item.id)).history, isEmpty);
+        await drag(t, source, key('time-drop-picker'));
+        await tap(t, key('period_picker_next'));
+        await tap(t, key('period_picker_next'));
+        await tap(t, key('period_picker_confirm'));
+        await tap(t, find.text('确认改期'));
+        expect((await tasks.getById(item.id))!.periodKey, '2027-02');
+        expect(t.takeException(), isNull);
+      } finally {
+        await t.pumpWidget(const SizedBox.shrink());
       }
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
 
-      await attempt();
-      await tap(t, find.text('返回调整'));
-      expect((await tasks.getById(task.id))!.periodKey, task.periodKey);
-      await attempt();
-      await tap(t, find.text('仍然保存'));
-      final after = await plans.loadHistory(task.id);
-      expect(after.tasks[task.id]!.goalId, goal.id);
-      expect(after.tasks[task.id]!.deferCount, 0);
-      expect(after.history.single.destination, '2026-12-31');
-      expect(after.history.single.action, 'reschedule');
-      expect(t.takeException(), isNull);
-      await t.pumpWidget(const SizedBox.shrink());
+  testWidgets(
+    'remote edit during drag releases the toolbar without overwriting the task',
+    (t) async {
+      final item = await tasks.createTask(
+        const CreateTaskInput(
+          title: '变更前',
+          granularity: Granularity.day,
+          periodKey: '2026-12-31',
+        ),
+      );
+      await openTree(t, phone: false);
+      try {
+        await tap(t, find.text('按时间'));
+        final source = key('open-task:${item.id}');
+        final gesture = await t.startGesture(
+          t.getCenter(source),
+          kind: PointerDeviceKind.mouse,
+        );
+        await gesture.moveBy(const Offset(16, 0));
+        await t.pumpAndSettle();
+        expect(key('workspace-time-drop-bar'), findsOneWidget);
+        await tasks.updateTask(UpdateTaskInput(taskId: item.id, title: '同步更新'));
+        await t.pumpAndSettle();
+        await gesture.moveTo(t.getCenter(key('time-drop-2027-01-01')));
+        await t.pump();
+        await gesture.up();
+        await t.pumpAndSettle();
+        expect(key('workspace-time-drop-bar'), findsNothing);
+        expect(find.text('确认改期'), findsNothing);
+        expect(find.textContaining('任务已变化'), findsOneWidget);
+        final saved = (await tasks.getById(item.id))!;
+        expect(saved.periodKey, item.periodKey);
+        expect(saved.title, '同步更新');
+        await drag(t, source, key('time-drop-2027-01-01'));
+        await tap(t, find.text('取消'));
+        expect(t.takeException(), isNull);
+      } finally {
+        await t.pumpWidget(const SizedBox.shrink());
+      }
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    'wrong scale, own period, blank space and history explain rejected moves',
+    (t) async {
+      final item = await tasks.createTask(
+        const CreateTaskInput(
+          title: '留存旧安排',
+          granularity: Granularity.day,
+          periodKey: '2026-12-30',
+        ),
+      );
+      await openTree(t, phone: false);
+      try {
+        await tap(t, find.text('按时间'));
+        final source = key('open-task:${item.id}');
+        await drag(t, source, key('open-period:2026-W53'));
+        expect(find.textContaining('日任务请拖到另一天'), findsOneWidget);
+        expect(find.text('确认改期'), findsNothing);
+        await drag(t, source, key('open-period:2026-12-30'));
+        expect(find.textContaining('已安排在 2026-12-30'), findsOneWidget);
+        final gesture = await t.startGesture(
+          t.getCenter(source),
+          kind: PointerDeviceKind.mouse,
+        );
+        await gesture.moveBy(const Offset(8, 0));
+        await t.pumpAndSettle();
+        await gesture.moveTo(
+          t.getTopLeft(find.byType(InteractiveViewer)) + const Offset(4, 4),
+        );
+        await t.pump();
+        await gesture.up();
+        await t.pumpAndSettle();
+        expect(find.textContaining('未改期'), findsOneWidget);
+        expect(key('workspace-time-drop-bar'), findsNothing);
+        expect((await plans.loadHistory(item.id)).history, isEmpty);
+        await drag(t, source, key('time-drop-2026-12-31'));
+        await tap(t, find.text('确认改期'));
+        final previous = (await plans.loadHistory(item.id)).history.single;
+        final record = key('open-record:${previous.id}');
+        expect(
+          find.descendant(of: record, matching: find.text('只读')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: source,
+            matching: find.byIcon(Icons.drag_indicator),
+          ),
+          findsOneWidget,
+        );
+        await t.longPress(record);
+        await t.pumpAndSettle();
+        expect(key('workspace-time-drop-bar'), findsNothing);
+        expect(find.text('历史安排 · 只读'), findsOneWidget);
+        expect(find.text('定位当前安排'), findsWidgets);
+        await drag(t, source, record);
+        expect(find.text('历史安排只读，请拖到日期或周期标题上。'), findsOneWidget);
+        expect(find.text('确认改期'), findsNothing);
+        expect((await plans.loadHistory(item.id)).history, hasLength(1));
+        expect(t.takeException(), isNull);
+      } finally {
+        await t.pumpWidget(const SizedBox.shrink());
+      }
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    'lists remember their separate reading locations across all three tabs',
+    (t) async {
+      for (var i = 0; i < 24; i++) {
+        await tasks.createTask(
+          CreateTaskInput(
+            title: '条目 $i',
+            granularity: Granularity.day,
+            periodKey: '2026-12-31',
+          ),
+        );
+      }
+      await openTree(t, phone: false);
+      try {
+        await tap(t, find.byTooltip('切换到列表'));
+        final list = find.byType(ListView).first;
+        double position() => t.widget<ListView>(list).controller!.offset;
+        Future<void> wheel(double amount) async {
+          await t.sendEventToBinding(
+            PointerScrollEvent(
+              position: t.getCenter(list),
+              kind: PointerDeviceKind.mouse,
+              scrollDelta: Offset(0, amount),
+            ),
+          );
+          await t.pumpAndSettle();
+        }
+
+        await wheel(320);
+        final goal = position();
+        expect(goal, greaterThan(0));
+        await tap(t, find.text('按时间'));
+        expect(position(), 0);
+        await wheel(160);
+        final time = position();
+        expect(time, greaterThan(0));
+        await tap(t, find.text('经典树图'));
+        await tap(t, find.text('按目标'));
+        expect(position(), goal);
+        await tap(t, find.text('按时间'));
+        expect(position(), time);
+        expect(t.takeException(), isNull);
+      } finally {
+        await t.pumpWidget(const SizedBox.shrink());
+      }
     },
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );
@@ -409,9 +761,9 @@ void main() {
       await tap(t, find.text('临时显示中 · 恢复筛选'));
       expect(key('open-task:$id'), findsNothing);
       await tap(t, find.text('未找到匹配任务 · 清除筛选'));
-      await tap(t, find.byTooltip('切换到原树图'));
+      await tap(t, find.text('经典树图'));
       expect(find.byType(TreeReviewView), findsOneWidget);
-      await tap(t, find.text('返回双树'));
+      await tap(t, find.text('按目标'));
       expect(find.byType(PreviewWorkspace), findsOneWidget);
       expect(ref.read(planningNavigationProvider).classic, isFalse);
       await tasks.createTask(
@@ -422,7 +774,8 @@ void main() {
         ),
       );
       await t.pumpAndSettle();
-      await tap(t, find.byTooltip('切换到列表'));
+      // Classic keeps the prior dual-tree list mode.
+      expect(find.byTooltip('切换到树形图'), findsOneWidget);
       expect(find.text('另一端的修改'), findsWidgets);
       expect(t.takeException(), isNull);
       await t.pumpWidget(const SizedBox.shrink());

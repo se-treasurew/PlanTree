@@ -75,6 +75,9 @@ class _PreviewCanvasState extends State<PreviewCanvas> {
     final compact = size.width < 600 && controller.compactPhone;
     final changedAxis = controller.orientation != _axis || compact != _compact;
     final resized = _size != size || _scale != scale;
+    final switching =
+        controller is WorkspaceTreeController &&
+        _view != controller.perspective;
     final passiveUpdate =
         controller is WorkspaceTreeController &&
         _view == controller.perspective &&
@@ -97,7 +100,9 @@ class _PreviewCanvasState extends State<PreviewCanvas> {
       _folded = Set.of(controller.folded);
       _size = size;
       _compact = compact;
-      if (resized && _request >= 0) {
+      // The calendar toolbar changes the available height between tabs.
+      // Only an actual resize within a tab invalidates previously saved views.
+      if (resized && !switching && _request >= 0) {
         controller.cameras.clear();
       }
       _layout = compact
@@ -126,7 +131,14 @@ class _PreviewCanvasState extends State<PreviewCanvas> {
     if (passiveUpdate && viewport.hasVisibleNode(_camera.value)) return;
     if (changed || _request != controller.focusRequest) {
       _request = controller.focusRequest;
-      _frame(useSaved: true);
+      final saved = switching && controller.selected == null
+          ? controller.cameras[_view]
+          : null;
+      if (saved != null && viewport.hasVisibleNode(saved)) {
+        _camera.value = saved.clone();
+      } else {
+        _frame(useSaved: true);
+      }
     }
   }
 

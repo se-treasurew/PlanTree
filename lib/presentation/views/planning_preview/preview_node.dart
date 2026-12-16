@@ -54,6 +54,8 @@ class PreviewNode extends StatelessWidget {
         !PlanningCalendarViews.of(context)
             .isGranularityVisible(task.granularity);
     final caption = hidden ? '视图已隐藏 · ${info.caption}' : info.caption;
+    final timeNode = controller is WorkspaceTreeController && controller.byTime;
+    final canMove = timeNode && node.task?.isTodo == true;
     final historical = node.record != null;
     final container =
         node.kind == DisplayKind.period ||
@@ -116,23 +118,31 @@ class PreviewNode extends StatelessWidget {
                             mainAxisAlignment: MainAxisAlignment.center,
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                node.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppTheme.tabular(
-                                  style.copyWith(
-                                    fontSize: 14,
-                                    color: selected
-                                        ? t.accentPrimary
-                                        : historical || hidden
-                                        ? t.textSecondary
-                                        : t.textPrimary,
-                                    fontWeight: heading || selected
-                                        ? FontWeight.w600
-                                        : FontWeight.w500,
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      node.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppTheme.tabular(
+                                        style.copyWith(
+                                          fontSize: 14,
+                                          color: selected
+                                              ? t.accentPrimary
+                                              : historical || hidden
+                                              ? t.textSecondary
+                                              : t.textPrimary,
+                                          fontWeight: heading || selected
+                                              ? FontWeight.w600
+                                              : FontWeight.w500,
+                                        ),
+                                      ),
+                                    ),
                                   ),
-                                ),
+                                  if (timeNode && (historical || canMove))
+                                    _TimeMarker(readOnly: historical),
+                                ],
                               ),
                               SizedBox(height: t.space1),
                               Text(
@@ -179,5 +189,38 @@ class PreviewNode extends StatelessWidget {
             child: card,
           )
         : card;
+  }
+}
+
+class _TimeMarker extends StatelessWidget {
+  const _TimeMarker({required this.readOnly});
+  final bool readOnly;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final mobile = Theme.of(context).platform == TargetPlatform.android;
+    final hint = readOnly
+        ? '历史安排只读，打开详情可定位当前安排'
+        : mobile
+        ? '长按拖动到顶部改期栏或其他周期'
+        : '按住左键拖到顶部改期栏或其他周期';
+    final marker = readOnly
+        ? Text(
+            '只读',
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(fontSize: 11, color: t.textSecondary),
+          )
+        : MouseRegion(
+            cursor: SystemMouseCursors.grab,
+            child: Icon(Icons.drag_indicator, size: 16, color: t.textSecondary),
+          );
+    return Padding(
+      padding: EdgeInsets.only(left: t.space1),
+      // Mobile long-press belongs to the task, never to a tooltip.
+      child: mobile
+          ? Semantics(hint: hint, child: marker)
+          : Tooltip(message: hint, child: marker),
+    );
   }
 }
