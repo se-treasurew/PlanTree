@@ -5,6 +5,9 @@ import '../repositories/sync_backend.dart';
 class PlanningSyncRules {
   const PlanningSyncRules();
 
+  static const maxEntities = 4096;
+  static const maxRequestBytes = 4 * 1024 * 1024;
+
   static const _common = <String, List<String>>{
     'title': ['title'],
     'note': ['note'],

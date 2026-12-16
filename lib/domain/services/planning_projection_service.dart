@@ -2,6 +2,7 @@ import '../../core/utils/period_key_utils.dart';
 import '../models/granularity.dart';
 import '../models/planning_snapshot.dart';
 import '../models/task_item.dart';
+import 'planning_order_service.dart';
 
 /// Each view answers exactly one question. Swapping projections never changes
 /// the task's parent, period, identity or status.
@@ -31,7 +32,7 @@ class PlanningProjectionService {
 
     Iterable<TreeDisplayNode> build(List<TaskItem>? items) {
       if (items == null) return const [];
-      items.sort(_order);
+      items.sort(PlanningOrderService.compare);
       return items.map(
         (t) => TreeDisplayNode.current(t, build(byParent[t.id]), data),
       );
@@ -68,13 +69,6 @@ class PlanningProjectionService {
           children: stored,
         ),
     ]);
-  }
-
-  static int _order(TaskItem a, TaskItem b) {
-    final period = a.periodKey.compareTo(b.periodKey);
-    if (period != 0) return period;
-    final weight = a.sortOrder.compareTo(b.sortOrder);
-    return weight != 0 ? weight : a.id.compareTo(b.id);
   }
 
   /// The repository and the tree must agree on ISO weeks that straddle
@@ -166,7 +160,7 @@ class PlanningProjectionService {
     }
     List<TreeDisplayNode> contents(String key) => [
       if (tasks[key] case final items?)
-        ...(items..sort(_order)).map(
+        ...(items..sort(PlanningOrderService.compare)).map(
           (t) => TreeDisplayNode.current(t, const [], data),
         ),
       ...?history[key],

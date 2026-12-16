@@ -62,7 +62,7 @@ extension _PlanningOutbox on PlanningSync {
           await (_db.select(_db.syncOutbox)
                 ..where((r) => r.revision.isBiggerOrEqualValue(first.revision))
                 ..orderBy([(t) => OrderingTerm.asc(t.revision)])
-                ..limit(4097))
+                ..limit(PlanningSyncRules.maxEntities + 1))
               .get();
       for (final row in rows) {
         if (row.entityType == preferencesEntity) break;
@@ -83,8 +83,9 @@ extension _PlanningOutbox on PlanningSync {
       }
       if (goals.isNotEmpty) request['goals'] = goals;
     }
-    if (revisions.length > 4096 ||
-        utf8.encode(jsonEncode(request)).length > 4 * 1024 * 1024) {
+    if (revisions.length > PlanningSyncRules.maxEntities ||
+        utf8.encode(jsonEncode(request)).length >
+            PlanningSyncRules.maxRequestBytes) {
       throw const SyncRemoteException(
         'operation_too_large',
         '单次操作超过同步上限。修改已保留，请导出备份后处理。',

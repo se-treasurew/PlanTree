@@ -14,7 +14,7 @@ $old = @{}
 $labProcess = $null
 $labFolder = Join-Path $work 'p4-data'
 $isolated = @('ADMIN_USERNAME','ADMIN_PASSWORD','JWT_SECRET','SMTP_HOST','SMTP_PORT','SMTP_FROM','SMTP_FROM_NAME','SMTP_USERNAME','SMTP_PASSWORD','SMTP_TLS_MODE','TLS_CERT_FILE','TLS_KEY_FILE','TRUSTED_PROXY_CIDRS','PLANTREE_INSECURE_HTTP')
-$keys = $isolated + @('PORT','DATA_DIR','BIND_HOST','ALLOW_REGISTRATION','REQUIRE_EMAIL_VERIFICATION','PLANTREE_TEST_SERVER','PLANTREE_TEST_LEGACY_SERVER','PLANTREE_TEST_PLANNING_SERVER','PLANTREE_TEST_LAB_PASSWORD','PLANTREE_TEST_LAB_ROOT')
+$keys = $isolated + @('PORT','DATA_DIR','BIND_HOST','ALLOW_REGISTRATION','REQUIRE_EMAIL_VERIFICATION','PLANTREE_TEST_SERVER','PLANTREE_TEST_LEGACY_SERVER','PLANTREE_TEST_PLANNING_SERVER','PLANTREE_TEST_EDITOR_SERVER','PLANTREE_TEST_LAB_PASSWORD','PLANTREE_TEST_LAB_ROOT')
 foreach ($key in $keys) { $old[$key] = [Environment]::GetEnvironmentVariable($key) }
 
 function Start-PlanningFixture([string]$name,[string]$file) {
@@ -47,6 +47,7 @@ try {
   $env:ALLOW_REGISTRATION = 'true'
   $env:REQUIRE_EMAIL_VERIFICATION = 'false'
   $env:PLANTREE_TEST_PLANNING_SERVER = Start-PlanningFixture 'planning' (Resolve-Path -LiteralPath $ServerPath).Path
+  $env:PLANTREE_TEST_EDITOR_SERVER = Start-PlanningFixture 'editor' (Resolve-Path -LiteralPath $ServerPath).Path
   # Leave the production request limits intact. Full V2 regression and P4
   # protocol tests use distinct accounts, independent ports and fresh stores.
   $env:PLANTREE_TEST_SERVER = if ($All) {

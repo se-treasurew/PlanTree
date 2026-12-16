@@ -4,6 +4,12 @@ extension _PlanningBatchStorage on LocalPlanningRepository {
   static const _changes = PlanChangeService();
   static const _history = PlanHistoryService();
 
+  Future<LongTermGoal> _readGoal(String id) async => _goal(
+    await (_db.select(
+      _db.longTermGoals,
+    )..where((g) => g.id.equals(id))).getSingle(),
+  );
+
   Future<PlanReceipt?> _applyBatch(
     PlanBatch plan,
     List<ScheduleOverlapApproval> approvals,
@@ -26,7 +32,7 @@ extension _PlanningBatchStorage on LocalPlanningRepository {
             occurredAt: now.millisecondsSinceEpoch,
           ),
         );
-    int? version;
+    LongTermGoal? goalAfter;
     if (goal != null) {
       final action = switch (plan.action) {
         PlanAction.complete => GoalAction.complete,
@@ -36,9 +42,7 @@ extension _PlanningBatchStorage on LocalPlanningRepository {
         _ => throw const DomainValidationException('长期目标操作无效。'),
       };
       await changeGoal(goal, action);
-      version = (await (_db.select(
-        _db.longTermGoals,
-      )..where((g) => g.id.equals(goal.id))).getSingle()).updatedAt;
+      goalAfter = await _readGoal(goal.id);
     }
     final committed = await _storeChanges(
       latest,
@@ -51,12 +55,12 @@ extension _PlanningBatchStorage on LocalPlanningRepository {
       operationId: plan.id,
       rootKey: plan.impact.key,
       goalBefore: goal,
-      goalVersion: version,
+      goalAfter: goalAfter,
       changes: committed,
     );
   }
 
-  Future<void> _undoBatch(
+  Future<PlanReceipt?> _undoBatch(
     PlanReceipt receipt,
     List<ScheduleOverlapApproval> approvals,
   ) async {
@@ -71,25 +75,37 @@ extension _PlanningBatchStorage on LocalPlanningRepository {
     final previous = await (_db.select(
       _db.planningBatches,
     )..where((b) => b.undoOf.equals(receipt.operationId))).getSingleOrNull();
-    if (previous != null) return;
+    if (previous != null) return null;
+    final redo = prior.action == 'undo';
     final latest = await _snapshot();
+    if (receipt.scope case final scope?) {
+      const PlanningEditService().check(scope, latest);
+    }
     final now = _clock();
     final updates = _changes.compensate(receipt, latest, now);
+    LongTermGoal? goalBefore;
+    LongTermGoal? goalAfter;
     if (receipt.goalBefore case final original?) {
       final active = latest.goals[original.id];
-      if (active == null || active.updatedAtUtcMs != receipt.goalVersion) {
+      if (active == null || !active.sameVersion(receipt.goalAfter)) {
         throw const DomainValidationException('长期目标已变化，未撤销任何内容。');
       }
+      goalBefore = active;
+      final goalVersion = _nextTime(active, now.millisecondsSinceEpoch);
       await (_db.update(
         _db.longTermGoals,
       )..where((g) => g.id.equals(original.id))).write(
         LongTermGoalsCompanion(
+          title: Value(original.title),
+          note: Value(original.note),
+          colorKey: Value(original.color?.key),
           status: Value(original.isDone ? 1 : 0),
           completedAt: Value(original.completedAtUtcMs),
           archivedAt: Value(original.archivedAtUtcMs),
-          updatedAt: Value(_nextTime(active, now.millisecondsSinceEpoch)),
+          updatedAt: Value(goalVersion),
         ),
       );
+      goalAfter = await _readGoal(original.id);
     }
     final id = LocalPlanningRepository._uuid.v7();
     await _db
@@ -97,13 +113,28 @@ extension _PlanningBatchStorage on LocalPlanningRepository {
         .insert(
           PlanningBatchesCompanion.insert(
             id: id,
-            action: 'undo',
+            action: redo ? 'redo' : 'undo',
             rootKey: receipt.rootKey,
             occurredAt: now.millisecondsSinceEpoch,
             undoOf: Value(receipt.operationId),
           ),
         );
-    await _storeChanges(latest, updates, id, now, approvals, undo: true);
+    final committed = await _storeChanges(
+      latest,
+      updates,
+      id,
+      now,
+      approvals,
+      undo: !redo,
+    );
+    return PlanReceipt(
+      operationId: id,
+      rootKey: receipt.rootKey,
+      goalBefore: goalBefore,
+      goalAfter: goalAfter,
+      changes: committed,
+      scope: receipt.scope?.updated(committed),
+    );
   }
 
   /// Read the original path from the preview's validated transaction snapshot.
@@ -129,6 +160,24 @@ extension _PlanningBatchStorage on LocalPlanningRepository {
       for (final change in changes) {
         final before = change.before;
         final after = change.after;
+        if (before.sortOrder != after.sortOrder &&
+            before.copyWith(
+                  sortOrder: after.sortOrder,
+                  updatedAtUtcMs: after.updatedAtUtcMs,
+                ) ==
+                after) {
+          // Sort weights are not planning events, including undo and redo.
+          batch.update(
+            _db.tasks,
+            TasksCompanion(
+              sortOrder: Value(after.sortOrder),
+              updatedAt: Value(after.updatedAtUtcMs),
+            ),
+            where: (t) => t.id.equals(before.id),
+          );
+          committed.add(change);
+          continue;
+        }
         final event = _history.revision(
           id: LocalPlanningRepository._uuid.v7(),
           operationId: operation,
@@ -143,6 +192,9 @@ extension _PlanningBatchStorage on LocalPlanningRepository {
         batch.update(
           _db.tasks,
           TasksCompanion(
+            title: Value(after.title),
+            note: Value(after.note),
+            colorKey: Value(after.color?.key),
             status: Value(after.status.dbValue),
             completedAt: Value(after.completedAtUtcMs),
             archivedAt: Value(after.archivedAtUtcMs),

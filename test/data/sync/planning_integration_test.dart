@@ -15,6 +15,7 @@ import 'package:plantree/data/sync/planning_sync.dart';
 import 'package:plantree/data/sync/sync_pull_runner.dart';
 import 'package:plantree/domain/models/granularity.dart';
 import 'package:plantree/domain/models/plan_batch.dart';
+import 'package:plantree/domain/models/planning_edit.dart';
 import 'package:plantree/domain/models/task_parent.dart';
 import 'package:plantree/domain/models/task_status.dart';
 import 'package:plantree/domain/repositories/sync_backend.dart';
@@ -23,9 +24,17 @@ import 'package:plantree/domain/services/planning_branch_service.dart';
 import 'package:uuid/uuid.dart';
 
 void main() {
-  final url = Platform.environment['PLANTREE_TEST_PLANNING_SERVER'];
+  final server = Platform.environment['PLANTREE_TEST_PLANNING_SERVER'];
+  _suite(server);
+  _suite(
+    Platform.environment['PLANTREE_TEST_EDITOR_SERVER'] ?? server,
+    editor: true,
+  );
+}
+
+void _suite(String? url, {bool editor = false}) {
   group(
-    'planning against isolated Go',
+    editor ? 'editor against isolated Go' : 'planning against isolated Go',
     () {
       const uuid = Uuid();
       late AppDatabase a, b;
@@ -95,6 +104,70 @@ void main() {
         granularity: Granularity.day,
         periodKey: '2026-12-14',
       );
+      if (editor) {
+        test('workspace edit inverses and order-only updates reach the second device atomically', () async {
+          await enable();
+          final one = await repoA.createTask(input);
+          final two = await repoA.createTask(input);
+          final goal = await repoA.saveGoal(title: '目标');
+          Future<void> converge() async {
+            await left.synchronize();
+            await right.synchronize();
+            expect(await repoB.exportBackup(), await repoA.exportBackup());
+            expect(await left.pendingCount(), 0);
+            expect(await right.pendingCount(), 0);
+          }
+
+          await converge();
+          final order = (await repoA.applyEdit(
+            PlanningEdit.sort(await repoA.loadCurrent(), [
+              two.id,
+            ], OrderMove.first),
+          ))!;
+          await converge();
+          await repoA.reverse((await repoA.reverse(order))!);
+          await converge();
+          expect((await repoB.load()).events, hasLength(2));
+          final moved = (await repoA.applyEdit(
+            PlanningEdit.move(await repoA.loadCurrent(), [
+              one.id,
+              two.id,
+            ], TaskParent.goal(goal.id)),
+          ))!;
+          await converge();
+          await repoA.reverse((await repoA.reverse(moved))!);
+          await converge();
+          final shifted = (await repoA.applyEdit(
+            PlanningEdit.period(await repoA.loadCurrent(), {
+              one.id: '2026-12-15',
+              two.id: '2026-12-15',
+            }, defer: true),
+          ))!;
+          network.lose = true;
+          await expectLater(left.synchronize(), throwsA(_code('lost')));
+          await converge();
+          final undo = (await repoA.reverse(shifted))!;
+          await converge();
+          await repoA.reverse(undo);
+          await converge();
+          final title = (await repoA.applyEdit(
+            PlanningEdit.rename(await repoA.loadCurrent(), one.id, '更新标题'),
+          ))!;
+          await repoA.reverse((await repoA.reverse(title))!);
+          await converge();
+          final data = await repoB.load();
+          expect(data.tasks[one.id]!.title, '更新标题');
+          expect(data.tasks[two.id]!.goalId, goal.id);
+          expect(data.tasks[one.id]!.deferCount, 1);
+          expect(data.tasks[two.id]!.deferCount, 1);
+          expect(
+            data.events.where((e) => e.operationId == shifted.operationId),
+            hasLength(2),
+          );
+        });
+
+        return;
+      }
       test(
         'explicit opt in, old clients blocked and offline actions replay once',
         () async {

@@ -30,4 +30,19 @@ final class LongTermGoal {
   bool get isArchived => archivedAtUtcMs != null;
   bool get isDeleted => deletedAtUtcMs != null;
   bool get canAddTasks => !isDeleted && !isArchived;
+
+  /// Two clients can share a millisecond clock value. Undo and preview
+  /// validation must compare the actual contents as well.
+  bool sameVersion(LongTermGoal? other) =>
+      other != null &&
+      id == other.id &&
+      title == other.title &&
+      note == other.note &&
+      color == other.color &&
+      sortOrder == other.sortOrder &&
+      createdAtUtcMs == other.createdAtUtcMs &&
+      updatedAtUtcMs == other.updatedAtUtcMs &&
+      completedAtUtcMs == other.completedAtUtcMs &&
+      archivedAtUtcMs == other.archivedAtUtcMs &&
+      deletedAtUtcMs == other.deletedAtUtcMs;
 }

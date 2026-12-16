@@ -89,6 +89,35 @@ final class PlanBatch {
 
 typedef TaskChange = ({TaskItem before, TaskItem after});
 
+/// Snapshot of the branch, parent paths and period peers reviewed together.
+/// Local reminder delivery does not invalidate an edit.
+final class EditScope {
+  EditScope({
+    required Map<String, TaskItem> tasks,
+    required Map<String, LongTermGoal> goals,
+    required Set<String> roots,
+    required Set<String> periods,
+  }) : tasks = Map.unmodifiable(tasks),
+       goals = Map.unmodifiable(goals),
+       roots = Set.unmodifiable(roots),
+       periods = Set.unmodifiable(periods);
+
+  final Map<String, TaskItem> tasks;
+  final Map<String, LongTermGoal> goals;
+  final Set<String> roots;
+  final Set<String> periods;
+
+  EditScope updated(Iterable<TaskChange> committed) => EditScope(
+    tasks: {
+      ...tasks,
+      for (final change in committed) change.after.id: change.after,
+    },
+    goals: goals,
+    roots: roots,
+    periods: periods,
+  );
+}
+
 /// Short-lived capability to undo the exact successful operation. A second
 /// undo or a stale snapshot cannot overwrite subsequent user changes.
 final class PlanReceipt {
@@ -96,12 +125,14 @@ final class PlanReceipt {
     required this.operationId,
     required this.rootKey,
     required this.goalBefore,
-    required this.goalVersion,
+    required this.goalAfter,
     required Iterable<TaskChange> changes,
+    this.scope,
   }) : changes = List.unmodifiable(changes);
   final String operationId;
   final String rootKey;
   final LongTermGoal? goalBefore;
-  final int? goalVersion;
+  final LongTermGoal? goalAfter;
   final List<TaskChange> changes;
+  final EditScope? scope;
 }

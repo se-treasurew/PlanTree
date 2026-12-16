@@ -1,5 +1,6 @@
 import '../models/plan_batch.dart';
 import '../models/plan_event.dart';
+import '../models/planning_edit.dart';
 import '../models/planning_snapshot.dart';
 import '../models/schedule_overlap.dart';
 import '../models/task_color.dart';
@@ -18,6 +19,18 @@ abstract interface class PlanningWorkspaceRepository
   Stream<PlanningSnapshot> watchCurrent();
   Stream<List<PlanRecord>> watchPeriods(Set<String> periods);
   Future<PlanningSnapshot> loadHistory(String taskId);
+
+  Future<PlanReceipt?> applyEdit(
+    PlanningEdit edit, {
+    List<ScheduleOverlapApproval> approvals = const [],
+  });
+  Future<PlanReceipt> editGoal(LongTermGoal goal, EditContent content);
+
+  /// The inverse receipt can replay an undo as a new forward operation.
+  Future<PlanReceipt?> reverse(
+    PlanReceipt receipt, {
+    List<ScheduleOverlapApproval> approvals = const [],
+  });
 }
 
 /// Writable local workspace for offline or explicitly upgraded accounts.

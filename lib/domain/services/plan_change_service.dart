@@ -100,7 +100,7 @@ class PlanChangeService {
       final next = switch (decision.action) {
         ChildAction.complete => status(task, TaskStatus.done),
         ChildAction.cancel => status(task, TaskStatus.cancelled),
-        ChildAction.move => _move(latest, task, decision.parent!, nowMs),
+        ChildAction.move => move(latest, task, decision.parent!, nowMs),
         ChildAction.reschedule => changePeriod(task, decision.period),
       };
       changes.add((before: task, after: next));
@@ -108,7 +108,7 @@ class PlanChangeService {
     return changes;
   }
 
-  TaskItem _move(
+  TaskItem move(
     PlanningSnapshot data,
     TaskItem task,
     TaskParent target,
@@ -155,7 +155,9 @@ class PlanChangeService {
       }
       // A delivery arriving since the action must never be sent twice.
       final restored = before.copyWith(
-        updatedAtUtcMs: now.millisecondsSinceEpoch,
+        updatedAtUtcMs: now.millisecondsSinceEpoch > current.updatedAtUtcMs
+            ? now.millisecondsSinceEpoch
+            : current.updatedAtUtcMs + 1,
         notifiedAtUtcMs: current.periodKey == before.periodKey
             ? current.notifiedAtUtcMs
             : before.notifiedAtUtcMs,

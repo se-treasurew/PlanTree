@@ -93,7 +93,7 @@ class TaskLifecycleService {
             .toList()
           ..sort((a, b) {
             final order = b.periodKey.compareTo(a.periodKey);
-            return order != 0 ? order : _comparePeriodTasks(a, b);
+            return order != 0 ? order : comparePeriodTasks(a, b);
           });
     return List.unmodifiable(overdue);
   }
@@ -161,7 +161,7 @@ class TaskLifecycleService {
     );
 
     for (final String key in sortedKeysDesc) {
-      final List<TaskItem> tasks = byDay[key]!..sort(_comparePeriodTasks);
+      final List<TaskItem> tasks = byDay[key]!..sort(comparePeriodTasks);
       final DateTime dayDate = parsedDateByKey[key]!;
       final int daysOverdue = PeriodKeyUtils.wholeDaysBetween(dayDate, today);
       totalCount += tasks.length;
@@ -373,7 +373,9 @@ class TaskLifecycleService {
         before.remindOffsetMinutes != nextRemindOffsetMinutes;
   }
 
-  static int _comparePeriodTasks(TaskItem a, TaskItem b) {
+  /// Same tie-breakers as the calendar's SQLite query, including imported
+  /// records whose IDs need not be in creation order.
+  static int comparePeriodTasks(TaskItem a, TaskItem b) {
     final int sortCmp = a.sortOrder.compareTo(b.sortOrder);
     if (sortCmp != 0) {
       return sortCmp;

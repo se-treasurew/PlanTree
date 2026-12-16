@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../../domain/models/domain_exception.dart';
 import '../../domain/models/plan_batch.dart';
 import '../../domain/models/plan_event.dart';
+import '../../domain/models/planning_edit.dart';
 import '../../domain/models/planning_snapshot.dart';
 import '../../domain/models/schedule_overlap.dart';
 import '../../domain/models/task_color.dart';
@@ -15,6 +16,7 @@ import '../../domain/repositories/task_repository.dart';
 import '../../domain/services/plan_change_service.dart';
 import '../../domain/services/plan_history_service.dart';
 import '../../domain/services/planning_backup_service.dart';
+import '../../domain/services/planning_edit_service.dart';
 import '../../domain/services/task_lifecycle_service.dart';
 import '../local/app_database.dart';
 import '../local/planning_scope.dart';
@@ -23,6 +25,7 @@ import 'planning_journal.dart';
 import 'planning_transaction.dart';
 
 part 'planning_batch_storage.dart';
+part 'planning_edit_storage.dart';
 part 'planning_storage.dart';
 
 /// Offline and opted-in accounts use the same mutation boundary. A task uses the
@@ -177,9 +180,7 @@ class LocalPlanningRepository implements PlanningWorkspaceRepository {
     final row = await (_db.select(
       _db.longTermGoals,
     )..where((g) => g.id.equals(goal.id))).getSingleOrNull();
-    if (row == null ||
-        row.deletedAt != null ||
-        row.updatedAt != goal.updatedAtUtcMs) {
+    if (row == null || row.deletedAt != null || !goal.sameVersion(_goal(row))) {
       throw const DomainValidationException('长期目标已变化，请重新查看。');
     }
   }
@@ -288,7 +289,25 @@ class LocalPlanningRepository implements PlanningWorkspaceRepository {
   Future<void> undo(
     PlanReceipt receipt, {
     List<ScheduleOverlapApproval> approvals = const [],
+  }) async {
+    await reverse(receipt, approvals: approvals);
+  }
+
+  @override
+  Future<PlanReceipt?> reverse(
+    PlanReceipt receipt, {
+    List<ScheduleOverlapApproval> approvals = const [],
   }) => _write(() => _undoBatch(receipt, approvals));
+
+  @override
+  Future<PlanReceipt?> applyEdit(
+    PlanningEdit edit, {
+    List<ScheduleOverlapApproval> approvals = const [],
+  }) => _write(() => _applyEdit(edit, approvals));
+
+  @override
+  Future<PlanReceipt> editGoal(LongTermGoal goal, EditContent content) =>
+      _write(() => _editGoal(goal, content));
 
   @override
   Future<void> reparent(TaskItem task, TaskParent target) => _write(() async {

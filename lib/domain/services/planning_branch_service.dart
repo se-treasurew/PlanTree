@@ -119,7 +119,7 @@ class PlanningBranchService {
     final previous = plan.impact;
     final actual = inspect(latest, previous.root);
     if ((previous.task != null && !sameVersion(actual.task, previous.task!)) ||
-        actual.goal?.updatedAtUtcMs != previous.goal?.updatedAtUtcMs) {
+        (previous.goal != null && !previous.goal!.sameVersion(actual.goal))) {
       throw const DomainValidationException('上级已变化，请重新查看。');
     }
     if (plan.action.offersChildren) {
@@ -162,8 +162,7 @@ class PlanningBranchService {
           }
         }
         if (target.goalId case final id?) {
-          if (latest.goals[id]?.updatedAtUtcMs !=
-              previous.data.goals[id]?.updatedAtUtcMs) {
+          if (previous.data.goals[id]?.sameVersion(latest.goals[id]) != true) {
             throw const DomainValidationException('所选长期目标已变化，请重新选择。');
           }
         }
