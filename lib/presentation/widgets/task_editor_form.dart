@@ -101,9 +101,7 @@ class _TaskEditorFormState extends State<TaskEditorForm> {
       _granularity = next;
       _periodKey = next.periodKeyForDate(widget.anchorDate);
       if (next != Granularity.day) {
-        _startMinute = null;
-        _endMinute = null;
-        _remindOffsetMinutes = null;
+        _startMinute = _endMinute = _remindOffsetMinutes = null;
       }
       if (_buildParentCatalog().currentSelection == null) _parentId = null;
     });
@@ -126,6 +124,7 @@ class _TaskEditorFormState extends State<TaskEditorForm> {
       childGranularity: _granularity,
       childPeriodKey: _periodKey,
       childId: widget.existingTask?.id,
+      rootOption: widget.existingTask?.goalId == null ? null : (label: '保留原长期目标', selected: _parentId == null),
       currentParentId: _parentId,
       allLiveTasks: widget.allLiveTasks,
     );
@@ -221,6 +220,7 @@ class _TaskEditorFormState extends State<TaskEditorForm> {
           SizedBox(height: tokens.space3),
           TaskParentSelectorField(
             selectedEntry: selectedParent,
+            linkedToGoal: widget.existingTask?.goalId != null,
             recommendedCount: parentCatalog.recommended.length,
             totalCandidateCount: parentCatalog.all.length,
             onPick: _pickParent,

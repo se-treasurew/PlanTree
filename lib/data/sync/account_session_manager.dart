@@ -8,21 +8,33 @@ import 'package:uuid/uuid.dart';
 import '../../core/config/app_env.dart';
 import '../../core/platform/http_sync_client.dart';
 import '../../core/platform/sync_profile_store.dart';
+import '../../domain/models/domain_exception.dart';
+import '../../domain/models/planning_draft.dart';
+import '../../domain/models/schedule_overlap.dart';
 import '../../domain/models/sync_profile.dart';
 import '../../domain/repositories/account_sync_controller.dart';
+import '../../domain/repositories/planning_account_controller.dart';
+import '../../domain/repositories/planning_repository.dart';
 import '../../domain/repositories/settings_repository.dart';
 import '../../domain/repositories/sync_backend.dart';
 import '../../domain/repositories/task_repository.dart';
+import '../../domain/services/backup_validator_service.dart';
 import '../../domain/services/sync_engine.dart';
 import '../local/app_database.dart';
+import '../local/planning_scope.dart';
 import '../repositories/account_settings_repository.dart';
+import '../repositories/local_planning_repository.dart';
 import '../repositories/local_settings_repository.dart';
 import '../repositories/local_task_repository.dart';
+import '../repositories/planning_drafts.dart';
 import 'cloud_sync_engine.dart';
 import 'local_sync_backend.dart';
+import 'planning_sync.dart';
 import 'sync_account_actions.dart';
 import 'sync_pull_runner.dart';
 import 'sync_record.dart' show readObjects;
+
+part 'account_planning.dart';
 
 class AccountWorkspace {
   AccountWorkspace(
@@ -31,7 +43,25 @@ class AccountWorkspace {
     this.settings, {
     this.backend,
     this.id,
+    this._planning,
   });
+
+  /// Enable journaling before any ordinary calendar or note writes.
+  static Future<AccountWorkspace> local(AppDatabase db) async {
+    await db.transaction(() async {
+      await requireOfflinePlanning(db);
+      await markLocalPlanning(db);
+    });
+    return AccountWorkspace(
+      db,
+      LocalTaskRepository(db),
+      LocalSettingsRepository(db),
+      planning: LocalPlanningRepository(db),
+    );
+  }
+
+  PlanningWorkspaceRepository? _planning;
+  PlanningWorkspaceRepository? get planning => _planning;
 
   final AppDatabase database;
   final TaskRepository tasks;
@@ -55,6 +85,7 @@ class AccountSessionManager implements AccountSyncController {
   final AppEnvironment environment;
   final SyncProfileStore store;
   final AccountWorkspace offline;
+  late final PlanningAccountController planning = _AccountPlanning(this);
   final Future<void> Function(AccountWorkspace) onWorkspace;
   final AppDatabase Function(String name) _openDatabase;
   final Future<void> Function(Map<String, dynamic>)? _writeImportBackup;
@@ -81,6 +112,7 @@ class AccountSessionManager implements AccountSyncController {
     sync: _status,
     changing: _operation != null,
     passwordChange: _passwordChange,
+    planningActive: _online?.planning != null,
     taskColorsSupported: _profile.activeAccount == null
         ? null
         : _taskColorsSupported,
@@ -473,7 +505,7 @@ class AccountSessionManager implements AccountSyncController {
         canonical.scheme == 'http' && allowInsecureHttp;
     final Map<String, dynamic>? snapshot =
         importChoice == OfflineImportChoice.merge
-        ? await offline.tasks.exportBackupPayload()
+        ? await _legacyOfflineBackup(offline)
         : null;
     final bool includesColors = readObjects(snapshot?['tasks'])
         .any((SyncJson task) => task['color_key'] != null);
@@ -534,6 +566,9 @@ class AccountSessionManager implements AccountSyncController {
           oldAccount?.userId != account.userId;
       candidate = replacing ? await _open(account) : oldWorkspace!;
       if (snapshot != null) {
+        if (candidate.planning != null) {
+          throw const SyncRemoteException('planning_import_unsupported');
+        }
         await SyncPullRunner(
           local: candidate.backend!,
           remote: client,
@@ -668,7 +703,14 @@ class AccountSessionManager implements AccountSyncController {
   }
 
   @override
-  Future<void> syncNow() async => _engine?.synchronize();
+  Future<void> syncNow() async {
+    final engine = _engine;
+    if (engine == null) return;
+    await engine.synchronize();
+    // The status stream is asynchronous. A caller awaiting this operation
+    // must see its outcome even before the next stream notification.
+    if (identical(_engine, engine)) _status = engine.currentStatus;
+  }
 
   @override
   Future<List<SyncConflictItem>> conflicts() async {
@@ -692,7 +734,8 @@ class AccountSessionManager implements AccountSyncController {
     final AppDatabase database = _openDatabase(id);
     try {
       final DriftSyncBackend backend = DriftSyncBackend(database);
-      await backend.initializeAccount(account.userId);
+      final enabled = await reopenPlanningAccount(database, account.userId);
+      if (!enabled) await backend.initializeAccount(account.userId);
       return AccountWorkspace(
         database,
         LocalTaskRepository(database),
@@ -702,6 +745,7 @@ class AccountSessionManager implements AccountSyncController {
         ),
         backend: backend,
         id: id,
+        planning: enabled ? LocalPlanningRepository(database) : null,
       );
     } catch (_) {
       await database.close();
@@ -744,9 +788,14 @@ class AccountSessionManager implements AccountSyncController {
     HttpSyncClient client, {
     bool start = true,
   }) {
+    final planningSync = workspace.planning == null
+        ? null
+        : _planningSync(workspace, client, _profile.activeAccount!);
+    if (planningSync != null) _taskColorsSupported = true;
     final CloudSyncEngine engine = CloudSyncEngine(
       local: workspace.backend!,
-      remote: client,
+      remote: planningSync?.remote ?? client,
+      planningSync: planningSync?.synchronize,
       deviceId: _profile.deviceId,
       onTaskColorSupport: _updateTaskColorSupport,
     );
@@ -759,6 +808,17 @@ class AccountSessionManager implements AccountSyncController {
     });
     if (start && _networkActive) engine.start();
   }
+
+  PlanningSync _planningSync(
+    AccountWorkspace workspace,
+    HttpSyncClient client,
+    SyncAccount account,
+  ) => PlanningSync(
+    workspace.database,
+    client.planning,
+    userId: account.userId,
+    deviceId: _profile.deviceId,
+  );
 
   void _updateTaskColorSupport(bool supported) {
     if (_taskColorsSupported == supported) return;

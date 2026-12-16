@@ -9,23 +9,21 @@ import 'linear_surface_button.dart';
 import 'parent_picker_option_row.dart';
 import 'period_formatters.dart';
 
-/// Wraps the selected parent ID so `null` (detach to root) is distinguished
-/// from dialog dismissal (`null` future result).
+/// Distinguishes choosing the root option from dismissing the picker.
 class ReparentChoice {
   const ReparentChoice(this.parentId);
-
   final String? parentId;
+  bool changes(TaskItem task) => task.goalId != null || parentId != task.parentId;
 }
 
-/// Unified current-period-first parent task picker dialog shared by
-/// [showTaskEditorDialog] and [showReparentTaskDialog].
+typedef ParentRootOption = ({String label, bool selected});
 Future<ReparentChoice?> showParentTaskPickerDialog(
   BuildContext context, {
   required Granularity childGranularity,
   required String childPeriodKey,
   required List<TaskItem> allLiveTasks,
-  String? childId,
-  String? currentParentId,
+  String? childId, String? currentParentId,
+  ParentRootOption? rootOption,
   String title = '选择父任务',
   String? subtitle,
 }) {
@@ -36,6 +34,7 @@ Future<ReparentChoice?> showParentTaskPickerDialog(
       childPeriodKey: childPeriodKey,
       allLiveTasks: allLiveTasks,
       childId: childId,
+      rootOption: rootOption,
       currentParentId: currentParentId,
       title: title,
       subtitle: subtitle,
@@ -43,7 +42,6 @@ Future<ReparentChoice?> showParentTaskPickerDialog(
   );
 }
 
-/// Convenience wrapper for reparenting an existing [task] from menus or trees.
 Future<ReparentChoice?> showReparentTaskDialog(
   BuildContext context, {
   required TaskItem task,
@@ -58,6 +56,7 @@ Future<ReparentChoice?> showReparentTaskDialog(
     currentParentId: task.parentId,
     allLiveTasks: allLiveTasks,
     title: '重新挂载父任务',
+    rootOption: task.goalId == null ? null : (label: '移出长期目标，设为独立节点', selected: false),
     subtitle: '为「${task.title}」（$badge）选择上层父节点或设为独立根节点。',
   );
 }
@@ -68,6 +67,7 @@ class _ParentTaskPickerDialog extends StatefulWidget {
     required this.childPeriodKey,
     required this.allLiveTasks,
     required this.childId,
+    this.rootOption,
     required this.currentParentId,
     required this.title,
     required this.subtitle,
@@ -77,6 +77,7 @@ class _ParentTaskPickerDialog extends StatefulWidget {
   final String childPeriodKey, title;
   final List<TaskItem> allLiveTasks;
   final String? childId, currentParentId, subtitle;
+  final ParentRootOption? rootOption;
 
   @override
   State<_ParentTaskPickerDialog> createState() => _ParentTaskPickerDialogState();
@@ -196,8 +197,8 @@ class _ParentTaskPickerDialogState extends State<_ParentTaskPickerDialog> {
       if (!isSearching)
         ParentPickerOptionRow(
           key: const ValueKey<String>('reparent_option_root'),
-          plainLabel: '无父任务（设为独立根节点）',
-          selected: widget.currentParentId == null,
+          plainLabel: widget.rootOption?.label ?? '无父任务（设为独立根节点）',
+          selected: widget.rootOption?.selected ?? (widget.currentParentId == null),
           onTap: () => _select(null),
         ),
       if (pinCurrent) ...<Widget>[

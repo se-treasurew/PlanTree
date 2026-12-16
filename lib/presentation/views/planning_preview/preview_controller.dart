@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/utils/period_key_utils.dart';
@@ -5,9 +7,12 @@ import '../../../domain/models/granularity.dart';
 import '../../../domain/models/planning_snapshot.dart';
 import '../../../domain/models/task_item.dart';
 import '../../../domain/repositories/planning_repository.dart';
+import '../../../domain/services/planning_filter_service.dart';
 import '../../../domain/services/planning_projection_service.dart';
 import '../../../domain/services/planning_trial.dart';
 import '../../../domain/services/tree_graph_layout_service.dart';
+
+part 'workspace_tree_controller.dart';
 
 /// Local view state. Selecting a record never changes a task and selecting a
 /// task in another perspective reveals it even under a previously folded parent.
@@ -48,6 +53,7 @@ class PreviewController extends ChangeNotifier {
   String? _returnRecord;
 
   TreeDisplayNode? get selected => projection[_id];
+  TaskItem? get _focusedTask => data.tasks[selected?.taskId];
   Set<String> get folded => _folded[perspective]!;
   bool get byTime => perspective == TreePerspective.time;
   String get sourceName => synchronized
@@ -115,7 +121,7 @@ class PreviewController extends ChangeNotifier {
     notifyListeners();
     try {
       final target = await write(repository!);
-      final fresh = await repository!.load();
+      final fresh = await _afterWrite();
       if (_disposed) return;
       data = fresh;
       _returnRecord = null;
@@ -135,14 +141,17 @@ class PreviewController extends ChangeNotifier {
     }
   }
 
+  Future<PlanningSnapshot> _afterWrite() => repository!.load();
+
   /// Called during a widget update. Retain the current camera and active
   /// selection when a new snapshot arrives from the other window.
   void refresh(PlanningSnapshot snapshot) {
     if (_disposed || saving) return;
     data = snapshot;
     _build();
-    if (projection[_id] == null) {
-      _id = projection.roots.firstOrNull?.nodeId;
+    if (_id != null && selected == null && _focusedTask == null) {
+      _id = null;
+      _returnRecord = null;
     }
   }
 
@@ -168,15 +177,10 @@ class PreviewController extends ChangeNotifier {
     if (value == perspective) return;
     final old = selected;
     if (!byTime) _lastGoal = _id;
-    final task = data.tasks[old?.taskId];
+    final task = _focusedTask;
     perspective = value;
     if (byTime) {
-      final record = task == null
-          ? null
-          : data
-                .recordsFor(task.id)
-                .where((r) => r.id == _returnRecord)
-                .firstOrNull;
+      final record = task == null ? null : _returnVisit(task.id);
       if (record != null) showHistory = true;
       if (task != null) {
         month = _project.monthFor(
@@ -196,6 +200,9 @@ class PreviewController extends ChangeNotifier {
     _reveal();
     notifyListeners();
   }
+
+  PlanRecord? _returnVisit(String taskId) =>
+      data.recordsFor(taskId).where((r) => r.id == _returnRecord).firstOrNull;
 
   void locate(TaskItem task, {PlanRecord? record}) {
     perspective = TreePerspective.time;

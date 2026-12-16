@@ -29,13 +29,10 @@ import 'core/platform/windows_desktop_note_service.dart';
 import 'core/platform/windows_notification_service.dart';
 import 'core/platform/windows_startup_launch_service.dart';
 import 'data/local/app_database.dart';
-import 'data/repositories/local_settings_repository.dart';
-import 'data/repositories/local_task_repository.dart';
 import 'data/sync/account_session_manager.dart';
 import 'domain/models/app_settings.dart';
 import 'domain/models/app_update_models.dart';
 import 'domain/repositories/settings_repository.dart';
-import 'domain/repositories/task_repository.dart';
 import 'domain/services/day_pane_layout_service.dart';
 import 'presentation/desktop_note/desktop_note_app.dart';
 import 'presentation/mobile/android_reminder_settings.dart';
@@ -43,6 +40,7 @@ import 'presentation/mobile/mobile_workspace.dart';
 import 'presentation/providers/account_sync_providers.dart';
 import 'presentation/providers/app_update_provider.dart';
 import 'presentation/providers/day_view_providers.dart';
+import 'presentation/providers/planning_providers.dart';
 import 'presentation/providers/repository_providers.dart';
 import 'presentation/providers/shell_navigation_provider.dart';
 import 'presentation/providers/workspace_providers.dart';
@@ -62,15 +60,8 @@ Future<void> main(List<String> args) async {
   final AppDatabase database = AppDatabase.defaults(
     name: environment.databaseName,
   );
-  final TaskRepository taskRepository = LocalTaskRepository(database);
-  final SettingsRepository settingsRepository = LocalSettingsRepository(
-    database,
-  );
-  final AccountWorkspace offline = AccountWorkspace(
-    database,
-    taskRepository,
-    settingsRepository,
-  );
+  final offline = await AccountWorkspace.local(database);
+  final settingsRepository = offline.settings;
 
   // Pre-warm Drift's background isolate and SQLite connection concurrently
   // with initial Flutter setup so first-frame data resolves faster.
@@ -125,6 +116,15 @@ Future<void> main(List<String> args) async {
         taskRepositoryProvider.overrideWithValue(workspace.tasks),
         settingsRepositoryProvider.overrideWithValue(workspace.settings),
         accountSyncControllerProvider.overrideWithValue(accounts),
+        planningAccountProvider.overrideWithValue(accounts?.planning),
+        planningRepositoryProvider.overrideWith((ref) {
+          if (workspace.backend != null) {
+            ref.watch(
+              accountSyncStateProvider.select((s) => s.value?.planningActive),
+            );
+          }
+          return workspace.planning;
+        }),
         if (Platform.isAndroid)
           backupFileServiceProvider.overrideWithValue(
             const AndroidBackupFileService(),

@@ -6,11 +6,8 @@ import '../../../core/platform/backup_file_service.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/domain_exception.dart';
 import '../../../domain/models/planning_snapshot.dart';
-import '../../../domain/models/task_item.dart';
 import '../../../domain/repositories/planning_repository.dart';
 import '../../../domain/services/planning_trial.dart';
-import '../../../domain/services/task_lifecycle_service.dart';
-import '../../widgets/period_picker_dialog.dart';
 import 'planning_actions.dart';
 import 'planning_dialog.dart';
 import 'planning_editor.dart';
@@ -22,6 +19,8 @@ import 'preview_inspector.dart';
 import 'preview_node.dart';
 import 'preview_source.dart';
 import 'preview_toolbar.dart';
+import 'workspace_gestures.dart';
+import 'workspace_toolbar.dart';
 
 class PreviewWorkspace extends StatefulWidget {
   const PreviewWorkspace({
@@ -30,21 +29,25 @@ class PreviewWorkspace extends StatefulWidget {
     this.initial,
     this.repository,
     this.synchronized = false,
+    this.createWorkspace,
   });
   final BackupFileService files;
   final PlanningSnapshot? initial;
   final PlanningRepository? repository;
   final bool synchronized;
+  final WorkspaceTreeController Function()? createWorkspace;
   @override
   State<PreviewWorkspace> createState() => _PreviewWorkspaceState();
 }
 
 class _PreviewWorkspaceState extends State<PreviewWorkspace> {
-  late final _controller = PreviewController(
-    widget.initial ?? PlanningTrial.example(),
-    repository: widget.repository,
-    synchronized: widget.synchronized,
-  );
+  late final _controller =
+      widget.createWorkspace?.call() ??
+      PreviewController(
+        widget.initial ?? PlanningTrial.example(),
+        repository: widget.repository,
+        synchronized: widget.synchronized,
+      );
   bool _panel = true;
   bool _busy = false;
 
@@ -57,7 +60,8 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
   @override
   void didUpdateWidget(PreviewWorkspace oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.synchronized && widget.initial != oldWidget.initial) {
+    if ((widget.synchronized || widget.createWorkspace != null) &&
+        widget.initial != oldWidget.initial) {
       _controller.refresh(widget.initial!);
     }
   }
@@ -86,28 +90,6 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
     }
   }
 
-  Future<void> _defer(TaskItem task) async {
-    final c = _controller;
-    final result = await showTargetPeriodPickerDialog(
-      context,
-      granularity: task.granularity,
-      initialPeriodKey: const TaskLifecycleService().suggestedDeferTarget(
-        task,
-        c.data.today,
-      ),
-      today: c.data.today,
-      title: '试用顺延',
-      strictlyAfterPeriodKey: task.periodKey,
-    );
-    if (!mounted || result == null) return;
-    c.defer(task, result);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(elevation: 0, content: Text('已顺延至 $result，原安排保留在时间树中。')),
-      );
-  }
-
   void _create(TreeDisplayNode? parent) => unawaited(
     _controller.data.isLocal
         ? openPlanningEditor(context, _controller, parent: parent)
@@ -118,7 +100,7 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
     controller: _controller,
     sheet: sheet,
     onCreate: _create,
-    onDefer: _defer,
+    onDefer: (task) => deferTrial(context, _controller, task),
     onAction: (node, action) =>
         unawaited(performPlanningAction(context, _controller, node, action)),
     onClose: () {
@@ -148,7 +130,12 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
         clipBehavior: Clip.hardEdge,
         builder: (_) => FractionallySizedBox(
           heightFactor: .82,
-          child: SafeArea(child: _details(sheet: true)),
+          child: SafeArea(
+            child: ListenableBuilder(
+              listenable: _controller,
+              builder: (_, _) => _details(sheet: true),
+            ),
+          ),
         ),
       ),
     );
@@ -174,36 +161,50 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
                 _showDetails(wide);
               }
 
+              void toggleDetails() {
+                if (wide && _panel) {
+                  setState(() => _panel = false);
+                } else {
+                  _showDetails(wide);
+                }
+              }
+
               final current = c.selected;
               return Stack(
                 children: [
                   Column(
                     children: [
-                      PreviewToolbar(
-                        controller: c,
-                        onSource: _source,
-                        onAdd: () => _create(null),
-                        onDetails: () {
-                          if (wide && _panel) {
-                            setState(() => _panel = false);
-                          } else {
-                            _showDetails(wide);
-                          }
-                        },
-                        wide: wide,
-                      ),
+                      if (c is WorkspaceTreeController)
+                        WorkspaceToolbar(
+                          bounds: bounds,
+                          controller: c,
+                          onAdd: () => _create(null),
+                          onDetails: toggleDetails,
+                          wide: wide,
+                        )
+                      else
+                        PreviewToolbar(
+                          controller: c,
+                          onSource: _source,
+                          onAdd: () => _create(null),
+                          onDetails: toggleDetails,
+                          wide: wide,
+                        ),
                       Expanded(
                         child: Row(
                           children: [
                             Expanded(
-                              child: c.projection.roots.isEmpty
-                                  ? PlanningEmpty(
-                                      controller: c,
-                                      onSource: _source,
-                                    )
-                                  : c.graph
-                                  ? PreviewCanvas(controller: c, onOpen: open)
-                                  : PreviewList(controller: c, onOpen: open),
+                              child: WorkspaceCanvasArea(
+                                controller: c,
+                                child: c.projection.roots.isEmpty
+                                    ? PlanningEmpty(
+                                        controller: c,
+                                        onSource: _source,
+                                      )
+                                    : c.graph
+                                    ? PreviewCanvas(controller: c, onOpen: open)
+                                    : PreviewList(controller: c, onOpen: open),
+                              ),
                             ),
                             if (wide && _panel) ...[
                               VerticalDivider(

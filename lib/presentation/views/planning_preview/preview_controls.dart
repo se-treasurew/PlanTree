@@ -58,12 +58,14 @@ class CanvasControls extends StatelessWidget {
     required this.fit,
     required this.focus,
     required this.touch,
+    required this.portrait,
   });
   final PreviewController controller;
   final ValueChanged<double> zoom;
   final VoidCallback fit;
   final VoidCallback focus;
   final bool touch;
+  final bool portrait;
 
   @override
   Widget build(BuildContext context) {
@@ -89,7 +91,7 @@ class CanvasControls extends StatelessWidget {
             _control(
               Icons.rotate_90_degrees_cw_outlined,
               '切换横纵布局',
-              () => controller.toggleOrientation(portrait: touch),
+              () => controller.toggleOrientation(portrait: portrait),
             ),
           ],
         ),

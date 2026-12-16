@@ -128,11 +128,7 @@ class DayView extends ConsumerWidget {
                         task, onOpenTree: () => openTree(task),
                       ),
                       onAttachChild: (TaskItem child, TaskItem parent) => workflow.runAction(
-                        () => actions.reparentTask(
-                          child.id,
-                          parent.id,
-                          expectedParentId: child.parentId,
-                        ),
+                        () => actions.reparentTask(child, parent.id),
                         successMessage: '已关联至「${parent.title}」',
                       ),
                       onOpenTree: openTree,

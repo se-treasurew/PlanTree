@@ -5,6 +5,7 @@ import '../../core/theme/app_tokens.dart';
 import '../../domain/models/task_item.dart';
 import '../../domain/models/task_tree_node.dart';
 import '../providers/day_view_providers.dart';
+import '../providers/planning_providers.dart';
 import '../providers/shell_navigation_provider.dart';
 import '../providers/workspace_providers.dart';
 import 'linear_surface_button.dart';
@@ -70,15 +71,11 @@ class _RelationTreeDrawerState extends ConsumerState<RelationTreeDrawer> {
         task: task,
         allLiveTasks: allLive,
       );
-      if (choice == null || !context.mounted || choice.parentId == task.parentId) {
+      if (choice == null || !context.mounted || !choice.changes(task)) {
         return;
       }
       await workflow.runAction(
-        () => actions.reparentTask(
-          task.id,
-          choice.parentId,
-          expectedParentId: task.parentId,
-        ),
+        () => actions.reparentTask(task, choice.parentId),
         successMessage: choice.parentId == null ? '已设为独立根节点' : '已更新父任务挂载',
       );
     }
@@ -162,6 +159,12 @@ class _RelationTreeDrawerState extends ConsumerState<RelationTreeDrawer> {
                   tooltip: '在目标树总览的树形图中查看',
                   onTap: () {
                     ref.read(relationDrawerTaskIdProvider.notifier).close();
+                    if (ref.read(planningRepositoryProvider) != null) {
+                      ref
+                          .read(planningNavigationProvider.notifier)
+                          .locate(tree.focusTaskId);
+                      return;
+                    }
                     ref
                         .read(treeOverviewModeProvider.notifier)
                         .select(TreeOverviewMode.graph);

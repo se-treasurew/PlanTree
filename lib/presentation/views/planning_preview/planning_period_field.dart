@@ -17,7 +17,11 @@ String initialPeriod(
   Granularity scale,
   TaskItem? parent,
 ) {
-  final today = DateUtils.dateOnly(controller.data.today);
+  final today = DateUtils.dateOnly(
+    controller is WorkspaceTreeController
+        ? controller.anchor
+        : controller.data.today,
+  );
   if (parent != null) {
     final range = parent.granularity.tryParsePeriodRange(parent.periodKey)!;
     return scale.periodKeyForDate(

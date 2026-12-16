@@ -41,6 +41,43 @@ Future<List<PlanEvent>> _events(AppDatabase db, List<TaskItem> tasks) async {
   ];
 }
 
+/// Join through the live task id. A soft delete removes the historical
+/// occurrence from both projections without discarding its backup data.
+Stream<List<PlanRecord>> _watchPeriods(
+  AppDatabase db,
+  Set<String> periods,
+) async* {
+  await requirePlanningScope(db);
+  if (periods.isEmpty) {
+    yield const [];
+    return;
+  }
+  final e = db.planEvents;
+  final t = db.tasks;
+  final query = db.select(e).join([innerJoin(t, t.id.equalsExp(e.taskId))])
+    ..where(
+      e.fromPeriod.isIn(periods) &
+          e.fromPeriod.equalsExp(e.toPeriod).not() &
+          t.deletedAt.isNull(),
+    )
+    ..orderBy([
+      OrderingTerm.asc(e.fromPeriod),
+      OrderingTerm.asc(e.occurredAt),
+      OrderingTerm.asc(e.id),
+    ]);
+  yield* query.watch().map((rows) {
+    final index = PlanPeriodIndex();
+    const history = PlanHistoryService();
+    return List<PlanRecord>.unmodifiable(
+      rows.map((row) {
+        final task = LocalTaskRepository.taskFromRow(row.readTable(t));
+        final event = PlanningJournal.read(row.readTable(e), task, index);
+        return history.occurrence(event, task, index)!;
+      }),
+    );
+  });
+}
+
 Future<bool> _empty(AppDatabase db) async =>
     (await db
         .customSelect(

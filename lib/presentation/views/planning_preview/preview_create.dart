@@ -4,9 +4,36 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/granularity.dart';
 import '../../../domain/models/planning_snapshot.dart';
+import '../../../domain/models/task_item.dart';
+import '../../../domain/services/task_lifecycle_service.dart';
 import '../../widgets/linear_surface_button.dart';
 import '../../widgets/period_picker_dialog.dart';
 import 'preview_controller.dart';
+
+Future<void> deferTrial(
+  BuildContext context,
+  PreviewController c,
+  TaskItem task,
+) async {
+  final result = await showTargetPeriodPickerDialog(
+    context,
+    granularity: task.granularity,
+    initialPeriodKey: const TaskLifecycleService().suggestedDeferTarget(
+      task,
+      c.data.today,
+    ),
+    today: c.data.today,
+    title: '试用顺延',
+    strictlyAfterPeriodKey: task.periodKey,
+  );
+  if (!context.mounted || result == null) return;
+  c.defer(task, result);
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(elevation: 0, content: Text('已顺延至 $result，原安排保留在时间树中。')),
+    );
+}
 
 /// Create a temporary goal or a task in the in-memory example only.
 Future<void> showTrialComposer(

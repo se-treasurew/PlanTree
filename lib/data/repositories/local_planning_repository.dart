@@ -27,7 +27,7 @@ part 'planning_storage.dart';
 
 /// Offline and opted-in accounts use the same mutation boundary. A task uses the
 /// same validators, notification rules and transactional deletes as the calendar.
-class LocalPlanningRepository implements PlanningRepository {
+class LocalPlanningRepository implements PlanningWorkspaceRepository {
   LocalPlanningRepository(this._db, {DateTime Function()? clock})
     : _clock = clock ?? DateTime.now,
       _tasks = LocalTaskRepository(_db, clockUtc: clock);
@@ -50,6 +50,44 @@ class LocalPlanningRepository implements PlanningRepository {
     await requirePlanningScope(_db);
     return _snapshot(withHistory: true);
   });
+
+  @override
+  Future<PlanningSnapshot> loadCurrent() => _db.transaction(() async {
+    await requirePlanningScope(_db);
+    return _snapshot();
+  });
+
+  @override
+  Stream<PlanningSnapshot> watchCurrent() => _db
+      .customSelect('SELECT 1', readsFrom: {_db.tasks, _db.longTermGoals})
+      .watch()
+      .asyncMap((_) => loadCurrent());
+
+  @override
+  Stream<List<PlanRecord>> watchPeriods(Set<String> periods) =>
+      _watchPeriods(_db, periods);
+
+  @override
+  Future<PlanningSnapshot> loadHistory(String taskId) =>
+      _db.transaction(() async {
+        await requirePlanningScope(_db);
+        final task = await _tasks.getById(taskId);
+        final index = PlanPeriodIndex();
+        final events = task == null
+            ? const <PlanEvent>[]
+            : (await (_db.select(
+                _db.planEvents,
+              )..where((row) => row.taskId.equals(taskId))).get()).map(
+                (row) => PlanningJournal.read(row, task, index),
+              );
+        return const PlanHistoryService().snapshot(
+          events: events,
+          goals: const [],
+          tasks: [?task],
+          today: _clock().toLocal(),
+          isLocal: true,
+        );
+      });
 
   Future<PlanningSnapshot> _snapshot({bool withHistory = false}) async {
     final goals =

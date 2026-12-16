@@ -19,6 +19,7 @@ Future<void> openPlanningEditor(
   TreeDisplayNode? parent,
   TreeDisplayNode? editing,
   bool goal = false,
+  Granularity? initialScale,
 }) async {
   if (!controller.data.isLocal || controller.saving) return;
   await showDialog<void>(
@@ -29,6 +30,7 @@ Future<void> openPlanningEditor(
       parent: parent,
       editing: editing,
       initialGoal: goal,
+      initialScale: initialScale,
     ),
   );
 }
@@ -39,11 +41,13 @@ class _PlanningEditor extends StatefulWidget {
     this.parent,
     this.editing,
     required this.initialGoal,
+    required this.initialScale,
   });
   final PreviewController controller;
   final TreeDisplayNode? parent;
   final TreeDisplayNode? editing;
   final bool initialGoal;
+  final Granularity? initialScale;
   @override
   State<_PlanningEditor> createState() => _PlanningEditorState();
 }
@@ -60,14 +64,14 @@ class _PlanningEditorState extends State<_PlanningEditor> {
     parentId: widget.parent?.task?.id,
     goalId: widget.parent?.goal?.id,
   );
-  late Granularity scale = widget.parent == null
-      ? Granularity.day
-      : choices.first;
-  late String period = initialPeriod(
-    widget.controller,
-    scale,
-    widget.parent?.task,
-  );
+  bool get inBucket => widget.parent?.kind == DisplayKind.period;
+  late Granularity scale = inBucket
+      ? widget.parent!.scale!
+      : widget.initialScale ??
+            (widget.parent == null ? Granularity.day : choices.first);
+  late String period = inBucket
+      ? widget.parent!.period!
+      : initialPeriod(widget.controller, scale, widget.parent?.task);
   String? error;
   bool busy = false;
 
@@ -145,7 +149,7 @@ class _PlanningEditorState extends State<_PlanningEditor> {
               Text(
                 edit != null
                     ? (goal ? '编辑长期目标' : '编辑任务')
-                    : widget.parent == null
+                    : widget.parent == null || inBucket
                     ? '新建'
                     : '添加下级任务',
                 style: style.titleMedium,
@@ -221,25 +225,10 @@ class _PlanningEditorState extends State<_PlanningEditor> {
                   style: style.bodySmall?.copyWith(color: t.semanticOverdue),
                 ),
               SizedBox(height: t.space4),
-              Wrap(
-                alignment: WrapAlignment.end,
-                spacing: t.space2,
-                runSpacing: t.space1,
-                children: [
-                  LinearSurfaceButton(
-                    label: '取消',
-                    onTap: () => Navigator.pop(context),
-                  ),
-                  LinearSurfaceButton(
-                    label: busy
-                        ? '保存中'
-                        : edit == null
-                        ? '创建'
-                        : '保存',
-                    isPrimary: true,
-                    onTap: busy || title.text.trim().isEmpty ? null : _save,
-                  ),
-                ],
+              PlanningSaveButtons(
+                busy: busy,
+                editing: edit != null,
+                save: title.text.trim().isEmpty ? null : _save,
               ),
             ],
           ),

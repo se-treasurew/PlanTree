@@ -169,28 +169,12 @@ class PreviewInspector extends StatelessWidget {
                       runSpacing: t.space2,
                       children: [
                         if (task != null)
-                          LinearSurfaceButton(
-                            label: record != null
-                                ? '定位当前安排'
-                                : controller.byTime
-                                ? '查看目标'
-                                : '查看时间',
-                            icon: record != null
-                                ? Icons.my_location
-                                : controller.byTime
-                                ? Icons.account_tree_outlined
-                                : Icons.date_range,
-                            isPrimary: true,
-                            touchTarget: sheet,
-                            onTap: () => go(() {
-                              if (record != null || !controller.byTime) {
-                                controller.locate(task);
-                              } else {
-                                controller.switchPerspective(
-                                  TreePerspective.goal,
-                                );
-                              }
-                            }),
+                          ...taskNavigation(
+                            controller,
+                            task,
+                            record,
+                            sheet,
+                            go,
                           ),
                         if (data.isLocal)
                           for (final action in planningActions(node))
@@ -200,6 +184,14 @@ class PreviewInspector extends StatelessWidget {
                               isDanger: action == PlanningAction.delete,
                               onTap: () => go(() => onAction(node, action)),
                             ),
+                        if (controller is WorkspaceTreeController &&
+                            node.kind == DisplayKind.period)
+                          LinearSurfaceButton(
+                            label: '在此周期新建',
+                            icon: Icons.add,
+                            touchTarget: sheet,
+                            onTap: () => go(() => onCreate(node)),
+                          ),
                         if (data.isTrial && node.task?.isTodo == true)
                           LinearSurfaceButton(
                             label: '试用顺延',
@@ -231,7 +223,12 @@ class PreviewInspector extends StatelessWidget {
                   ),
                   if (task != null) ...[
                     divider,
-                    PreviewHistory(task: task, controller: controller, go: go),
+                    PreviewHistory(
+                      key: ValueKey((task.id, task.planRevisionId)),
+                      task: task,
+                      controller: controller,
+                      go: go,
+                    ),
                   ],
                 ],
                 divider,

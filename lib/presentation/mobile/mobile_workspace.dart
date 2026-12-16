@@ -11,6 +11,8 @@ import '../../domain/models/app_settings.dart';
 import '../providers/day_view_providers.dart';
 import '../providers/repository_providers.dart';
 import '../providers/shell_navigation_provider.dart';
+import '../views/planning_preview/calendar_history.dart';
+import '../views/planning_preview/workspace_tree.dart';
 import '../views/settings/settings_view.dart';
 import 'mobile_bottom_navigation.dart';
 import 'mobile_exit_dialog.dart';
@@ -109,10 +111,16 @@ class _MobileWorkspaceState extends ConsumerState<MobileWorkspace> {
         showDesktopSections: false,
         platformSettings: widget.platformSettings,
       ),
-      AppSection.treeReview => const MobileGoalTree(),
-      _ => MobilePeriodView(
+      AppSection.treeReview => const WorkspaceTree(
+        classic: MobileGoalTree(),
+        mobile: true,
+      ),
+      _ => PlanningCalendar(
         granularity: section.granularity!,
-        keyboardVisible: keyboardVisible,
+        child: MobilePeriodView(
+          granularity: section.granularity!,
+          keyboardVisible: keyboardVisible,
+        ),
       ),
     };
     final Widget bodyContent = section == AppSection.treeReview

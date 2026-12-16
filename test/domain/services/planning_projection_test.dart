@@ -7,6 +7,7 @@ import 'package:plantree/domain/models/planning_snapshot.dart';
 import 'package:plantree/domain/models/task_item.dart';
 import 'package:plantree/domain/services/backup_validator_service.dart';
 import 'package:plantree/domain/services/compact_tree_layout.dart';
+import 'package:plantree/domain/services/planning_filter_service.dart';
 import 'package:plantree/domain/services/planning_projection_service.dart';
 import 'package:plantree/domain/services/planning_trial.dart';
 import 'package:plantree/domain/services/tree_graph_layout_service.dart';
@@ -18,6 +19,95 @@ void main() {
   setUp(() {
     data = PlanningTrial.example();
     review = data.tasks[data.history.first.taskId]!;
+  });
+
+  test('paths and duplicate historical visits do not inflate task totals', () {
+    const filter = PlanningFilterService();
+    final goals = project.goals(data);
+    final deferred = filter.apply(
+      goals,
+      data,
+      PlanningFilter.deferred,
+      date: data.today,
+    );
+    expect(deferred.taskIds, {review.id});
+    expect(deferred.tree.ancestors('task:${review.id}'), hasLength(4));
+    expect(deferred.tree.nodes, hasLength(5));
+    final time = project.time(data, data.today);
+    final all = filter.apply(time, data, PlanningFilter.all, date: data.today);
+    expect(
+      all.taskIds.length,
+      time.nodes.where((node) => node.task != null).length,
+    );
+    final todo = filter.apply(
+      time,
+      data,
+      PlanningFilter.todo,
+      date: data.today,
+    );
+    expect(todo.tree.nodes.where((n) => n.taskId == review.id), hasLength(1));
+    expect(todo.tree.nodes.where((n) => n.record != null), isEmpty);
+    final late = filter.apply(
+      goals,
+      data,
+      PlanningFilter.overdue,
+      date: data.today,
+    );
+    expect(late.taskIds, {review.parentId});
+    final done = filter.apply(
+      goals,
+      data,
+      PlanningFilter.done,
+      date: data.today,
+    );
+    expect(done.taskIds, hasLength(1));
+    expect(done.tree['task:${review.id}'], isNull);
+    final revealed = filter.apply(
+      goals,
+      data,
+      PlanningFilter.done,
+      date: data.today,
+      revealTaskId: review.id,
+    );
+    expect(revealed.taskIds, done.taskIds);
+    expect(revealed.tree.ancestors('task:${review.id}'), hasLength(4));
+    expect(revealed.tree['independent'], isNull);
+    final linked = filter.apply(
+      goals,
+      data,
+      PlanningFilter.linked,
+      date: data.today,
+    );
+    expect(linked.tree['independent'], isNull);
+    expect(linked.taskIds, hasLength(data.tasks.length - 2));
+  });
+
+  test(
+    'calendar history only includes the selected scale and displayed cells',
+    () {
+      final date = DateTime(2027);
+      expect(project.calendarPeriods(Granularity.day, date), {'2027-01-01'});
+      final week = project.calendarPeriods(Granularity.week, date);
+      expect(week, hasLength(8));
+      expect(week, containsAll(['2026-W53', '2026-12-28', '2027-01-03']));
+      final month = project.calendarPeriods(
+        Granularity.month,
+        DateTime(2028, 2),
+      );
+      expect(month, hasLength(30));
+      expect(month, contains('2028-02-29'));
+      expect(project.calendarPeriods(Granularity.year, date), hasLength(13));
+    },
+  );
+
+  test('visible periods use the ISO week-year at a boundary', () {
+    final keys = project.periodsForMonth(DateTime(2027, 1, 17));
+    expect(
+      keys,
+      containsAll(['2027', '2027-01', '2026-W53', '2027-01-01', '2027-01-31']),
+    );
+    expect(keys, isNot(contains('2026-12-31')));
+    expect(keys, isNot(contains('2027-02-01')));
   });
 
   test('portrait connectors and card bounds survive fold, history, and text scaling', () {

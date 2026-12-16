@@ -4,8 +4,46 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/planning_snapshot.dart';
 import '../../../domain/models/task_item.dart';
+import '../../widgets/linear_surface_button.dart';
 import 'planning_event_dialog.dart';
 import 'preview_controller.dart';
+
+List<Widget> taskNavigation(
+  PreviewController controller,
+  TaskItem task,
+  PlanRecord? record,
+  bool sheet,
+  void Function(VoidCallback) go,
+) => [
+  LinearSurfaceButton(
+    label: record != null
+        ? '定位当前安排'
+        : controller.byTime
+        ? '查看目标'
+        : '查看时间',
+    icon: record != null
+        ? Icons.my_location
+        : controller.byTime
+        ? Icons.account_tree_outlined
+        : Icons.date_range,
+    isPrimary: true,
+    touchTarget: sheet,
+    onTap: () => go(() {
+      if (record != null || !controller.byTime) {
+        controller.locate(task);
+      } else {
+        controller.switchPerspective(TreePerspective.goal);
+      }
+    }),
+  ),
+  if (controller is WorkspaceTreeController)
+    LinearSurfaceButton(
+      label: '在日历查看',
+      icon: Icons.calendar_today_outlined,
+      touchTarget: sheet,
+      onTap: () => go(() => controller.openCalendar(task)),
+    ),
+];
 
 class PreviewHistory extends StatefulWidget {
   const PreviewHistory({
@@ -23,8 +61,39 @@ class PreviewHistory extends StatefulWidget {
 
 class _PreviewHistoryState extends State<PreviewHistory> {
   bool expanded = false;
+  late Future<PlanningSnapshot> journey;
+
+  @override
+  void initState() {
+    super.initState();
+    final c = widget.controller;
+    if (c is WorkspaceTreeController) {
+      journey = c.workspace.loadHistory(widget.task.id);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final c = widget.controller;
+    if (c is! WorkspaceTreeController) return _content(context, c.data);
+    return FutureBuilder<PlanningSnapshot>(
+      future: journey,
+      builder: (context, result) {
+        if (result.hasError) {
+          return TextButton(
+            onPressed: () => setState(() {
+              journey = c.workspace.loadHistory(widget.task.id);
+            }),
+            child: const Text('计划历史读取失败，点击重试'),
+          );
+        }
+        if (!result.hasData) return const Text('正在读取计划历史…');
+        return _content(context, result.requireData);
+      },
+    );
+  }
+
+  Widget _content(BuildContext context, PlanningSnapshot data) {
     final controller = widget.controller;
     final task = widget.task;
     final go = widget.go;
@@ -33,7 +102,6 @@ class _PreviewHistoryState extends State<PreviewHistory> {
     final small = AppTheme.tabular(
       style.bodySmall!.copyWith(color: t.textSecondary),
     );
-    final data = controller.data;
     final record = controller.selected?.record;
     final records = data.recordsFor(task.id);
     final events = data.eventsFor(task.id);

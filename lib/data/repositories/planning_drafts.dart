@@ -28,18 +28,12 @@ final class PlanningDrafts {
   final AppDatabase db;
   final LocalTaskRepository tasks;
 
+  static const fields = ['plan_legacy', 'plan_conflict', 'plan_rejected'];
+
   Future<List<PlanningDraft>> list() => db.transaction(() async {
     final rows =
         await (db.select(db.syncConflicts)
-              ..where(
-                (r) =>
-                    r.fieldName.isIn([
-                      'plan_legacy',
-                      'plan_conflict',
-                      'plan_rejected',
-                    ]) &
-                    r.resolvedAt.isNull(),
-              )
+              ..where((r) => r.fieldName.isIn(fields) & r.resolvedAt.isNull())
               ..orderBy([
                 (r) => OrderingTerm.asc(r.createdAt),
                 (r) => OrderingTerm.asc(r.id),

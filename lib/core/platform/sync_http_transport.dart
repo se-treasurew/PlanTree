@@ -34,6 +34,14 @@ class SyncHttpTransport {
     required bool allowInsecureLocal,
     bool allowInsecureHttp = false,
   }) {
+    const preview = bool.fromEnvironment('PLANTREE_WORKSPACE_PREVIEW');
+    if (preview &&
+        (input.scheme != 'http' ||
+            input.host != '127.0.0.1' ||
+            input.port != 18105 ||
+            (input.path.isNotEmpty && input.path != '/'))) {
+      throw const SyncRemoteException('preview_only');
+    }
     final bool isLoopback = isLoopbackHost(input.host);
     final bool httpAllowed =
         input.scheme == 'http' &&

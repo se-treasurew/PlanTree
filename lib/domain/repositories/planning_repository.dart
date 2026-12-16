@@ -10,6 +10,16 @@ import 'task_repository.dart';
 
 enum GoalAction { complete, reopen, archive, unarchive, delete }
 
+/// Live workspace reads. Calendar and tree rendering never need to decode
+/// the entire event log. Full snapshots remain available for backup and labs.
+abstract interface class PlanningWorkspaceRepository
+    implements PlanningRepository {
+  Future<PlanningSnapshot> loadCurrent();
+  Stream<PlanningSnapshot> watchCurrent();
+  Stream<List<PlanRecord>> watchPeriods(Set<String> periods);
+  Future<PlanningSnapshot> loadHistory(String taskId);
+}
+
 /// Writable local workspace for offline or explicitly upgraded accounts.
 abstract interface class PlanningRepository {
   Future<PlanningSnapshot> load();

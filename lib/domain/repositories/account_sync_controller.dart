@@ -17,6 +17,7 @@ class AccountSyncState {
     this.changing = false,
     this.passwordChange,
     this.taskColorsSupported,
+    this.planningActive = false,
   });
 
   final SyncAccount? account;
@@ -24,6 +25,7 @@ class AccountSyncState {
   final bool changing;
   final AccountPasswordChange? passwordChange;
   final bool? taskColorsSupported;
+  final bool planningActive;
 
   bool get taskColorsAvailable =>
       account == null || taskColorsSupported == true;

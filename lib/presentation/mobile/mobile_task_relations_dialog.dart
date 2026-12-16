@@ -9,6 +9,7 @@ import '../../domain/models/domain_exception.dart';
 import '../../domain/models/task_item.dart';
 import '../../domain/models/task_tree_node.dart';
 import '../providers/day_view_providers.dart';
+import '../providers/planning_providers.dart';
 import '../providers/repository_providers.dart';
 import '../providers/shell_navigation_provider.dart';
 import '../providers/workspace_providers.dart';
@@ -78,6 +79,10 @@ class _RelationSheet extends ConsumerWidget {
 
     void openInGoalTree() {
       Navigator.of(context).pop();
+      if (ref.read(planningRepositoryProvider) != null) {
+        ref.read(planningNavigationProvider.notifier).locate(focusId);
+        return;
+      }
       ref
           .read(treeOverviewModeProvider.notifier)
           .select(TreeOverviewMode.graph);

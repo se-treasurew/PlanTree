@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_tokens.dart';
+import '../../../domain/services/planning_filter_service.dart';
 import '../../widgets/linear_surface_button.dart';
 import 'planning_editor.dart';
 import 'preview_controller.dart';
@@ -17,6 +18,17 @@ class PlanningEmpty extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final data = controller.data;
+    final live = controller is WorkspaceTreeController
+        ? controller as WorkspaceTreeController
+        : null;
+    if (live != null && live.filter != PlanningFilter.all) {
+      return Center(
+        child: LinearSurfaceButton(
+          label: '未找到匹配任务 · 清除筛选',
+          onTap: () => live.setFilter(PlanningFilter.all),
+        ),
+      );
+    }
     if (!data.isLocal) return const Center(child: Text('备份中没有存活任务'));
     final t = context.tokens;
     final style = Theme.of(context).textTheme;
@@ -38,7 +50,11 @@ class PlanningEmpty extends StatelessWidget {
               ),
               SizedBox(height: t.space4),
               Text(
-                controller.synchronized ? '同步演练' : '本机规划',
+                live != null
+                    ? '开始规划'
+                    : controller.synchronized
+                    ? '同步演练'
+                    : '本机规划',
                 style: style.titleMedium,
               ),
               SizedBox(height: t.space2),
@@ -69,17 +85,21 @@ class PlanningEmpty extends StatelessWidget {
               ),
               SizedBox(height: t.space3),
               LinearSurfaceButton(
-                label: controller.synchronized
+                label: live != null
+                    ? '在设置中恢复备份'
+                    : controller.synchronized
                     ? '导出备份'
                     : data.canRestore
                     ? '打开备份或样例'
                     : '切换数据',
                 compact: true,
-                onTap: onSource,
+                onTap: live?.openSettings ?? onSource,
               ),
               SizedBox(height: t.space3),
               Text(
-                controller.synchronized
+                live != null
+                    ? '如需导入备份，请在空库中新建任务前恢复。'
+                    : controller.synchronized
                     ? '两端使用独立演练库，联网后交换修改。'
                     : '自动保存在本机，两端各自独立。',
                 style: style.bodySmall?.copyWith(color: t.textMuted),

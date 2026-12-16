@@ -12,6 +12,7 @@ import '../../domain/models/task_item.dart';
 import '../../domain/models/task_tree_node.dart';
 import '../../domain/services/tree_graph_layout_service.dart';
 import 'day_view_providers.dart';
+import 'planning_providers.dart';
 import 'repository_providers.dart';
 
 enum TreeOverviewMode {
@@ -56,8 +57,8 @@ class RelationDrawerTaskIdNotifier extends Notifier<String?> {
 
 final relationDrawerTaskIdProvider =
     NotifierProvider<RelationDrawerTaskIdNotifier, String?>(
-  RelationDrawerTaskIdNotifier.new,
-);
+      RelationDrawerTaskIdNotifier.new,
+    );
 
 class TreeOverviewFilterNotifier extends Notifier<TreeOverviewFilter> {
   @override
@@ -68,8 +69,8 @@ class TreeOverviewFilterNotifier extends Notifier<TreeOverviewFilter> {
 
 final treeOverviewFilterProvider =
     NotifierProvider<TreeOverviewFilterNotifier, TreeOverviewFilter>(
-  TreeOverviewFilterNotifier.new,
-);
+      TreeOverviewFilterNotifier.new,
+    );
 
 /// Switching the period or a time-based filter reveals the matching branches.
 /// Merely editing a task never resets a user's zoom or folds.
@@ -91,8 +92,8 @@ class TreeOverviewModeNotifier extends Notifier<TreeOverviewMode> {
 
 final treeOverviewModeProvider =
     NotifierProvider<TreeOverviewModeNotifier, TreeOverviewMode>(
-  TreeOverviewModeNotifier.new,
-);
+      TreeOverviewModeNotifier.new,
+    );
 
 class TreeGraphOrientationNotifier extends Notifier<TreeGraphOrientation> {
   @override
@@ -109,8 +110,8 @@ class TreeGraphOrientationNotifier extends Notifier<TreeGraphOrientation> {
 
 final treeGraphOrientationProvider =
     NotifierProvider<TreeGraphOrientationNotifier, TreeGraphOrientation>(
-  TreeGraphOrientationNotifier.new,
-);
+      TreeGraphOrientationNotifier.new,
+    );
 
 class CollapsedTreeNodeIdsNotifier extends Notifier<Set<String>> {
   // Filtering should reveal matches without losing the user's normal folds.
@@ -150,8 +151,8 @@ class CollapsedTreeNodeIdsNotifier extends Notifier<Set<String>> {
 
 final collapsedTreeNodeIdsProvider =
     NotifierProvider<CollapsedTreeNodeIdsNotifier, Set<String>>(
-  CollapsedTreeNodeIdsNotifier.new,
-);
+      CollapsedTreeNodeIdsNotifier.new,
+    );
 
 final treeGraphLayoutServiceProvider = Provider<TreeGraphLayoutService>(
   (Ref ref) => const TreeGraphLayoutService(),
@@ -170,10 +171,9 @@ final taskForestProvider = Provider<List<TaskTreeNode>>((Ref ref) {
       ref.watch(allLiveTasksProvider).value ?? const <TaskItem>[];
   final AppSettings settings =
       ref.watch(appSettingsStreamProvider).value ?? AppSettings.defaults;
-  return ref.watch(taskRelationServiceProvider).buildForest(
-        liveTasks: liveTasks,
-        settings: settings,
-      );
+  return ref
+      .watch(taskRelationServiceProvider)
+      .buildForest(liveTasks: liveTasks, settings: settings);
 });
 
 final focusedRelationTreeProvider = Provider<TaskRelationTree?>((Ref ref) {
@@ -186,7 +186,9 @@ final focusedRelationTreeProvider = Provider<TaskRelationTree?>((Ref ref) {
   final AppSettings settings =
       ref.watch(appSettingsStreamProvider).value ?? AppSettings.defaults;
   try {
-    return ref.watch(taskRelationServiceProvider).buildRelationTree(
+    return ref
+        .watch(taskRelationServiceProvider)
+        .buildRelationTree(
           focusTaskId: focusId,
           liveTasks: liveTasks,
           settings: settings,
@@ -210,9 +212,7 @@ class SettingsActionsController {
   }
 
   Future<AppSettings> setDayTimelineEnabled(bool enabled) {
-    return _ref
-        .read(settingsRepositoryProvider)
-        .setDayTimelineEnabled(enabled);
+    return _ref.read(settingsRepositoryProvider).setDayTimelineEnabled(enabled);
   }
 
   Future<AppSettings> setTimelineZoomPanEnabled(bool enabled) {
@@ -234,16 +234,15 @@ class SettingsActionsController {
   }
 
   Future<AppSettings> setDesktopNoteEnabled(bool enabled) {
-    return _ref
-        .read(settingsRepositoryProvider)
-        .setDesktopNoteEnabled(enabled);
+    return _ref.read(settingsRepositoryProvider).setDesktopNoteEnabled(enabled);
   }
 
   /// Registers or removes the OS login autostart entry (`--minimized`) first,
   /// persisting `launch_at_startup_enabled` only when the OS change succeeds.
   Future<AppSettings> setLaunchAtStartupEnabled(bool enabled) async {
-    final StartupLaunchService startupService =
-        _ref.read(startupLaunchServiceProvider);
+    final StartupLaunchService startupService = _ref.read(
+      startupLaunchServiceProvider,
+    );
     await startupService.setEnabled(enabled);
     return _ref
         .read(settingsRepositoryProvider)
@@ -262,10 +261,13 @@ class SettingsActionsController {
       return const BackupOperationResult(cancelled: true, taskCount: 0);
     }
 
+    final planning = _ref.read(planningRepositoryProvider);
     final Map<String, dynamic> payload =
-        await _ref.read(taskRepositoryProvider).exportBackupPayload();
+        await (planning?.exportBackup() ??
+            _ref.read(taskRepositoryProvider).exportBackupPayload());
     final List<dynamic> tasks = payload['tasks'] as List<dynamic>;
-    final String prettyJson = const JsonEncoder.withIndent('  ').convert(payload);
+    final String prettyJson = const JsonEncoder.withIndent('  ')
+        .convert(payload);
     await fileService.writeUtf8File(savePath, prettyJson);
 
     return BackupOperationResult(
@@ -293,8 +295,12 @@ class SettingsActionsController {
       throw const BackupValidationException('备份顶层必须是 JSON 对象。');
     }
 
+    final planning = _ref.read(planningRepositoryProvider);
     final int count =
-        await _ref.read(taskRepositoryProvider).restoreFromBackupPayload(decoded);
+        await (planning?.restore(decoded) ??
+            _ref
+                .read(taskRepositoryProvider)
+                .restoreFromBackupPayload(decoded));
     return BackupOperationResult(
       cancelled: false,
       taskCount: count,

@@ -9,6 +9,7 @@ import '../../domain/models/granularity.dart';
 import '../../domain/models/overdue_day_page.dart';
 import '../../domain/models/schedule_overlap.dart';
 import '../../domain/models/task_item.dart';
+import '../../domain/models/task_parent.dart';
 import '../../domain/models/task_status.dart';
 import '../../domain/repositories/task_repository.dart';
 import '../../domain/services/day_pane_layout_service.dart';
@@ -364,17 +365,22 @@ class TaskActionsController {
     overlapApproval: overlapApproval,
   );
 
+  /// The original parent may be a long-term goal. Retain its complete
+  /// identity for both the optimistic check and the reverse operation.
   Future<TaskItem> reparentTask(
-    String taskId,
+    TaskItem original,
     String? newParentId, {
-    Object? expectedParentId = unsetField,
-  }) => _repo.updateTask(
-    UpdateTaskInput(
-      taskId: taskId,
-      parentId: newParentId,
-      expectedParentId: expectedParentId,
-    ),
-  );
+    bool undo = false,
+  }) {
+    final target = TaskParent.fromIds(parentId: newParentId);
+    return _repo.updateTask(
+      UpdateTaskInput(
+        taskId: original.id,
+        parent: undo ? original.parent : target,
+        expectedParent: undo ? target : original.parent,
+      ),
+    );
+  }
 
   Future<TaskItem> copyTaskToPeriod(
     String sourceTaskId,

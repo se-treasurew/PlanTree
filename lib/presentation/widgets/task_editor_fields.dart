@@ -110,6 +110,7 @@ class TaskParentSelectorField extends StatefulWidget {
   const TaskParentSelectorField({
     super.key,
     required this.selectedEntry,
+    this.linkedToGoal = false,
     required this.recommendedCount,
     required this.totalCandidateCount,
     required this.onPick,
@@ -118,6 +119,7 @@ class TaskParentSelectorField extends StatefulWidget {
   });
 
   final ParentCandidateEntry? selectedEntry;
+  final bool linkedToGoal;
   final int recommendedCount;
   final int totalCandidateCount;
   final VoidCallback onPick;
@@ -138,7 +140,9 @@ class _TaskParentSelectorFieldState extends State<TaskParentSelectorField> {
     final TextTheme textTheme = Theme.of(context).textTheme;
     final ParentCandidateEntry? selected = widget.selectedEntry;
 
-    final String emptyHint = widget.recommendedCount > 0
+    final String emptyHint = widget.linkedToGoal
+        ? '直属长期目标（可在目标树中调整）'
+        : widget.recommendedCount > 0
         ? '无父任务（当前周期 ${widget.recommendedCount} 项可选）'
         : (widget.totalCandidateCount > 0
               ? '无父任务（其他周期 ${widget.totalCandidateCount} 项可选）'

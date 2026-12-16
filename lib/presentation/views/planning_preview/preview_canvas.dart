@@ -75,6 +75,14 @@ class _PreviewCanvasState extends State<PreviewCanvas> {
     final compact = size.width < 600 && controller.compactPhone;
     final changedAxis = controller.orientation != _axis || compact != _compact;
     final resized = _size != size || _scale != scale;
+    final passiveUpdate =
+        controller is WorkspaceTreeController &&
+        _view == controller.perspective &&
+        _request == controller.focusRequest &&
+        _tree != controller.projection &&
+        controller.selected == null &&
+        !changedAxis &&
+        !resized;
     final changed =
         changedAxis ||
         _tree != controller.projection ||
@@ -113,6 +121,9 @@ class _PreviewCanvasState extends State<PreviewCanvas> {
               orientation: _axis!,
             );
     }
+    // A sync or history emission has no authority to undo a manual zoom.
+    // Reframe only when the previous viewport would now be empty.
+    if (passiveUpdate && viewport.hasVisibleNode(_camera.value)) return;
     if (changed || _request != controller.focusRequest) {
       _request = controller.focusRequest;
       _frame(useSaved: true);
@@ -198,7 +209,10 @@ class _PreviewCanvasState extends State<PreviewCanvas> {
                 zoom: _zoom,
                 fit: () => _frame(all: true),
                 focus: () => _frame(),
-                touch: _size.width < 600,
+                portrait: _size.width < 600,
+                touch:
+                    _size.width < 600 ||
+                    Theme.of(context).platform == TargetPlatform.android,
               ),
             ),
           ],

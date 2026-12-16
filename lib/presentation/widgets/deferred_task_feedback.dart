@@ -16,11 +16,12 @@ void showDeferredTaskFeedback(
   required bool touchTarget,
   String? message,
 }) {
-  final linked = task.parentId != null;
+  final linked = !task.parent.isIndependent;
+  final retained = task.goalId == null ? '保留原父任务' : '保留原长期目标';
   final result = message ?? '已顺延至 ${task.periodKey}';
   showTaskActionFeedback(
     host,
-    linked ? '$result，保留原父任务' : result,
+    linked ? '$result，$retained' : result,
     touchTarget: touchTarget,
     actionLabel: linked ? '改挂' : null,
     onAction: linked
@@ -49,16 +50,10 @@ Future<void> chooseDeferredParent(
     if (!context.mounted ||
         !sameScope() ||
         choice == null ||
-        choice.parentId == task.parentId) {
+        !choice.changes(task)) {
       return;
     }
-    await scope
-        .read(taskActionsProvider)
-        .reparentTask(
-          task.id,
-          choice.parentId,
-          expectedParentId: task.parentId,
-        );
+    await scope.read(taskActionsProvider).reparentTask(task, choice.parentId);
     if (!context.mounted || !sameScope()) return;
     if (choice.parentId case final id?) {
       scope.read(collapsedTreeNodeIdsProvider.notifier).expand(id);

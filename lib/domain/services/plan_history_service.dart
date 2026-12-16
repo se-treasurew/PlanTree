@@ -76,6 +76,35 @@ class PlanHistoryService {
     );
   }
 
+  /// A calendar occurrence depends only on this revision's before-image.
+  /// No need to read the entire chain to render one closed period.
+  PlanRecord? occurrence(
+    PlanEvent event,
+    TaskItem task,
+    PlanPeriodIndex periods,
+  ) {
+    if (event.fromPeriod == event.toPeriod) return null;
+    final day = periods.range(Granularity.day, event.localDay);
+    final original = periods.range(task.granularity, event.fromPeriod);
+    if (day == null || original == null) {
+      throw const DomainValidationException('计划历史中的日期或周期无效。');
+    }
+    return PlanRecord(
+      id: event.id,
+      taskId: task.id,
+      title: event.title,
+      origin: event.fromPeriod,
+      destination: event.toPeriod,
+      // Both boundaries are already local calendar midnights.
+      wasOverdue:
+          event.beforeStatus == TaskStatus.todo &&
+          original.end.isBefore(day.start),
+      path: event.parentPath,
+      action: event.action,
+      schedule: event.beforeSchedule,
+    );
+  }
+
   PlanningSnapshot snapshot({
     required Iterable<TaskItem> tasks,
     required Iterable<LongTermGoal> goals,
@@ -103,28 +132,8 @@ class PlanHistoryService {
       }
       for (final event in chain.reversed) {
         ordered.add(event);
-        if (event.fromPeriod == event.toPeriod) continue;
-        final day = periods.range(Granularity.day, event.localDay);
-        final original = periods.range(task.granularity, event.fromPeriod);
-        if (day == null || original == null) {
-          throw const DomainValidationException('计划历史中的日期或周期无效。');
-        }
-        records.add(
-          PlanRecord(
-            id: event.id,
-            taskId: task.id,
-            title: event.title,
-            origin: event.fromPeriod,
-            destination: event.toPeriod,
-            // Both boundaries are already local calendar midnights.
-            wasOverdue:
-                event.beforeStatus == TaskStatus.todo &&
-                original.end.isBefore(day.start),
-            path: event.parentPath,
-            action: event.action,
-            schedule: event.beforeSchedule,
-          ),
-        );
+        final record = occurrence(event, task, periods);
+        if (record != null) records.add(record);
       }
     }
     return PlanningSnapshot(

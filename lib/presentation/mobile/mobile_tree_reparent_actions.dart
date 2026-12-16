@@ -27,22 +27,18 @@ class MobileTreeReparentActions {
 
   Future<void> move(TaskItem task, TaskItem? parent) async {
     final String? parentId = parent?.id;
-    if (parentId == task.parentId) return;
+    if (task.goalId == null && parentId == task.parentId) return;
     final TaskActionsController actions = _workflow.ref.read(
       taskActionsProvider,
     );
 
-    Future<void> writeParent(String? from, String? to) async {
-      final TaskItem saved = await actions.reparentTask(
-        task.id,
-        to,
-        expectedParentId: from,
-      );
+    Future<void> writeParent({bool undo = false}) async {
+      final saved = await actions.reparentTask(task, parentId, undo: undo);
       if (_workflow.context.mounted) onMoved(saved);
     }
 
     await _workflow.runAction(
-      () => writeParent(task.parentId, parentId),
+      () => writeParent(),
       successMessage: parent == null
           ? '已将「${task.title}」设为独立根节点'
           : '已将「${task.title}」挂载至「${parent.title}」',
@@ -51,7 +47,7 @@ class MobileTreeReparentActions {
         if (!_workflow.context.mounted) return;
         unawaited(
           _workflow.runAction(
-            () => writeParent(parentId, task.parentId),
+            () => writeParent(undo: true),
             successMessage: '已撤销挂载调整',
           ),
         );

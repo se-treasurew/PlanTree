@@ -28,6 +28,20 @@ class PreviewViewport {
   Offset get midpoint =>
       Offset(layout.canvasWidth / 2, layout.canvasHeight / 2);
 
+  bool hasVisibleNode(Matrix4 camera) {
+    final inverse = Matrix4.tryInvert(camera);
+    if (inverse == null) return false;
+    final visible = MatrixUtils.transformRect(
+      inverse,
+      Rect.fromLTWH(0, 0, size.width, size.height - 58),
+    );
+    return layout.nodes.any(
+      (node) => visible.overlaps(
+        Rect.fromLTWH(node.x, node.y, node.width, node.height),
+      ),
+    );
+  }
+
   Matrix4 move(Offset target, double zoom) {
     final d = center - target * zoom;
     // InteractiveViewer measures the largest of all three scale axes.

@@ -15,6 +15,7 @@ class CloudSyncEngine implements SyncEngine {
     this._pollInterval = const Duration(seconds: 60),
     this._debounce = const Duration(seconds: 2),
     this.onTaskColorSupport,
+    this.planningSync,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
@@ -30,6 +31,7 @@ class CloudSyncEngine implements SyncEngine {
     },
   );
   final void Function(bool)? onTaskColorSupport;
+  final Future<void> Function()? planningSync;
   final String _deviceId;
   final Duration _pollInterval;
   final Duration _debounce;
@@ -117,38 +119,12 @@ class CloudSyncEngine implements SyncEngine {
       pending = await _local.pendingCount();
       if (_closed) return;
       _report(SyncPhase.syncing, pending);
-      String? epoch = await _pullRunner.pull();
-      for (int round = 0; round < 16 && !_closed && epoch != null; round++) {
-        final SyncJson? request = await _local.preparePush(
-          epoch,
-          _deviceId,
-          taskColorsSupported: _taskColorsSupported,
-        );
-        if (_closed || request == null) break;
-        try {
-          final SyncJson response = await _remote.push(request);
-          if (_closed) return;
-          await _local.acknowledge(request, response);
-        } on SyncRemoteException catch (error) {
-          if (_closed) return;
-          if (error.code == 'sync_reset_required') {
-            epoch = await _pullRunner.recoverBaseline();
-            continue;
-          }
-          if (!_isRejectedBatch(error)) rethrow;
-          if (error.code == 'invalid_sync' && pushRequiresTaskColors(request)) {
-            // A proxy or restore can replace the peer after a successful Pull.
-            // Recheck before the normal rejection path can remove the draft.
-            await _pullRunner.pull();
-            if (_closed) return;
-            if (!_taskColorsSupported) {
-              throw const SyncRemoteException(taskColorsUpgradeRequiredCode);
-            }
-          }
-          await _local.rejectPush(request, error.toString());
-          rejected = true;
-        }
-        epoch = await _pullRunner.pull();
+      if (planningSync case final sync?) {
+        await sync();
+        if (_closed) return;
+        onTaskColorSupport?.call(true);
+      } else {
+        rejected = await _syncLegacy();
       }
       if (_closed) return;
       pending = await _local.pendingCount();
@@ -166,18 +142,57 @@ class CloudSyncEngine implements SyncEngine {
       _report(
         upgradeRequired ||
                 error.code == 'sync_protocol_mismatch' ||
+                error.code == 'planning_unavailable' ||
+                error.code == 'sync_reset_required' ||
+                error.code == 'account_mismatch' ||
                 error.status == 401
             ? SyncPhase.needsAttention
             : SyncPhase.offline,
         pending,
-        error: error.code == 'sync_protocol_mismatch'
-            ? '此账号已启用新版同步，待发修改已保留，请升级客户端后核对。'
-            : error.toString(),
+        error: error.code,
         taskColorsUpgradeRequired: upgradeRequired,
       );
     } on Object catch (error) {
       _report(SyncPhase.needsAttention, pending, error: error.toString());
     }
+  }
+
+  Future<bool> _syncLegacy() async {
+    bool rejected = false;
+    String? epoch = await _pullRunner.pull();
+    for (int round = 0; round < 16 && !_closed && epoch != null; round++) {
+      final SyncJson? request = await _local.preparePush(
+        epoch,
+        _deviceId,
+        taskColorsSupported: _taskColorsSupported,
+      );
+      if (_closed || request == null) break;
+      try {
+        final SyncJson response = await _remote.push(request);
+        if (_closed) return false;
+        await _local.acknowledge(request, response);
+      } on SyncRemoteException catch (error) {
+        if (_closed) return false;
+        if (error.code == 'sync_reset_required') {
+          epoch = await _pullRunner.recoverBaseline();
+          continue;
+        }
+        if (!_isRejectedBatch(error)) rethrow;
+        if (error.code == 'invalid_sync' && pushRequiresTaskColors(request)) {
+          // A proxy or restore can replace the peer after a successful Pull.
+          // Recheck before the normal rejection path can remove the draft.
+          await _pullRunner.pull();
+          if (_closed) return false;
+          if (!_taskColorsSupported) {
+            throw const SyncRemoteException(taskColorsUpgradeRequiredCode);
+          }
+        }
+        await _local.rejectPush(request, error.toString());
+        rejected = true;
+      }
+      epoch = await _pullRunner.pull();
+    }
+    return rejected;
   }
 
   bool _isRejectedBatch(SyncRemoteException error) =>

@@ -15,6 +15,8 @@ import '../providers/shell_navigation_provider.dart';
 import '../providers/workspace_providers.dart';
 import '../views/day/day_view.dart';
 import '../views/month/month_view.dart';
+import '../views/planning_preview/calendar_history.dart';
+import '../views/planning_preview/workspace_tree.dart';
 import '../views/settings/settings_view.dart';
 import '../views/tree_review/tree_review_view.dart';
 import '../views/week/week_view.dart';
@@ -49,20 +51,21 @@ class AppShell extends ConsumerWidget {
 
   static const Map<ShortcutActivator, Intent> _shortcuts =
       <ShortcutActivator, Intent>{
-    SingleActivator(LogicalKeyboardKey.keyN, control: true):
-        QuickAddTaskIntent(),
-    SingleActivator(LogicalKeyboardKey.keyT, control: true):
-        JumpToTodayIntent(),
-    SingleActivator(LogicalKeyboardKey.arrowLeft, alt: true):
-        PreviousPeriodIntent(),
-    SingleActivator(LogicalKeyboardKey.arrowRight, alt: true):
-        NextPeriodIntent(),
-    SingleActivator(LogicalKeyboardKey.escape): DismissOverlayIntent(),
-  };
+        SingleActivator(LogicalKeyboardKey.keyN, control: true):
+            QuickAddTaskIntent(),
+        SingleActivator(LogicalKeyboardKey.keyT, control: true):
+            JumpToTodayIntent(),
+        SingleActivator(LogicalKeyboardKey.arrowLeft, alt: true):
+            PreviousPeriodIntent(),
+        SingleActivator(LogicalKeyboardKey.arrowRight, alt: true):
+            NextPeriodIntent(),
+        SingleActivator(LogicalKeyboardKey.escape): DismissOverlayIntent(),
+      };
 
   void _shiftActivePeriod(WidgetRef ref, AppSection activeSection, int delta) {
-    final SelectedDateNotifier notifier =
-        ref.read(selectedDateProvider.notifier);
+    final SelectedDateNotifier notifier = ref.read(
+      selectedDateProvider.notifier,
+    );
     switch (activeSection.granularity) {
       case Granularity.day:
         notifier.shiftDays(delta);
@@ -78,14 +81,17 @@ class AppShell extends ConsumerWidget {
   }
 
   Widget _buildWorkspace(AppSection section) {
-    return switch (section) {
+    final view = switch (section) {
       AppSection.day => const DayView(),
       AppSection.week => const WeekView(),
       AppSection.month => const MonthView(),
       AppSection.year => const YearView(),
-      AppSection.treeReview => const TreeReviewView(),
+      AppSection.treeReview => const WorkspaceTree(classic: TreeReviewView()),
       AppSection.settings => const SettingsView(),
     };
+    return section.granularity == null
+        ? view
+        : PlanningCalendar(granularity: section.granularity!, child: view);
   }
 
   @override
@@ -93,8 +99,9 @@ class AppShell extends ConsumerWidget {
     final AppTokens tokens = context.tokens;
     final AppSettings settings =
         ref.watch(appSettingsStreamProvider).value ?? AppSettings.defaults;
-    final bool desktopSupported =
-        ref.watch(desktopLifecycleServiceProvider).isDesktopSupported;
+    final bool desktopSupported = ref
+        .watch(desktopLifecycleServiceProvider)
+        .isDesktopSupported;
     final bool hasAvailableUpdate = ref.watch(
       appUpdateProvider.select((AppUpdateState s) => s.hasUnignoredUpdate),
     );
@@ -108,24 +115,28 @@ class AppShell extends ConsumerWidget {
         ? 0
         : ref.watch(accountSyncConflictsProvider).value?.length ?? 0;
     final AppSection rawSection = ref.watch(shellNavigationProvider);
-    final AppSection activeSection =
-        AppSection.resolveForSettings(rawSection, settings);
-
-    ref.listen<AsyncValue<AppSettings>>(
-      appSettingsStreamProvider,
-      (_, AsyncValue<AppSettings> next) {
-        final AppSettings? loaded = next.value;
-        if (loaded == null) {
-          return;
-        }
-        final AppSection current = ref.read(shellNavigationProvider);
-        final AppSection resolved =
-            AppSection.resolveForSettings(current, loaded);
-        if (resolved != current) {
-          ref.read(shellNavigationProvider.notifier).select(resolved);
-        }
-      },
+    final AppSection activeSection = AppSection.resolveForSettings(
+      rawSection,
+      settings,
     );
+
+    ref.listen<AsyncValue<AppSettings>>(appSettingsStreamProvider, (
+      _,
+      AsyncValue<AppSettings> next,
+    ) {
+      final AppSettings? loaded = next.value;
+      if (loaded == null) {
+        return;
+      }
+      final AppSection current = ref.read(shellNavigationProvider);
+      final AppSection resolved = AppSection.resolveForSettings(
+        current,
+        loaded,
+      );
+      if (resolved != current) {
+        ref.read(shellNavigationProvider.notifier).select(resolved);
+      }
+    });
 
     return Shortcuts(
       shortcuts: _shortcuts,

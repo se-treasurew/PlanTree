@@ -95,6 +95,7 @@ String accountSyncErrorText(Object error) {
   }
   if (error is! SyncRemoteException) return '操作未完成，请稍后重试。';
   return switch (error.code) {
+    'preview_only' => '独立验收包仅可使用本机测试服务 http://127.0.0.1:18105。',
     'unauthorized' ||
     'sign_in_required' ||
     'reauthentication_required' => '登录已失效或凭据有误，请检查账号和密码。',
@@ -117,6 +118,13 @@ String accountSyncErrorText(Object error) {
     'rate_limited' => '请求过于频繁，请稍后重试。',
     'account_mismatch' => '该账号与本机缓存的账号身份不一致。',
     'task_colors_unsupported' => '服务器暂不支持任务色标，请升级服务端后再合并离线任务。',
+    'planning_import_unsupported' => '旧版合并无法保留完整的规划记录。请选择只使用账号数据，离线库将保留在本机。',
+    'planning_unavailable' => '当前服务器不支持双树同步。请先更新服务器，现有数据不会改变。',
+    'legacy_pending' => '本机还有旧版待发修改，请先点「立即同步」，同步完成后重新核对。',
+    'sync_cursor_changed' => '备份与服务器进度已不同。请先点「立即同步」，再重新核对。',
+    'sync_protocol_mismatch' => '账号与本机的同步版本不同，请核对账号。待发修改已保留。',
+    'sync_reset_required' => '服务器数据已恢复，请先核对并备份本机修改。',
+    'confirmation_required' => '请先导出备份，并确认其他设备已同步。',
     _ => '同步操作未完成，请稍后重试。',
   };
 }
@@ -145,6 +153,18 @@ String? accountSyncStatusDescription(AccountSyncState state) {
       '服务器版本不支持当前工作区的任务色标。已保留本地数据，升级服务端后可继续同步。'
     else if (state.taskColorsSupported == false)
       '升级同步服务后可编辑任务色标。',
+    if (state.sync.phase == SyncPhase.needsAttention &&
+        !state.sync.taskColorsUpgradeRequired &&
+        state.passwordChange == null &&
+        state.sync.error != null)
+      switch (state.sync.error) {
+        'sync_protocol_mismatch' => '同步版本不同，请在「双树与计划历史」核对。待发修改已保留。',
+        'sync_reset_required' => '服务器数据已恢复，请在「双树与计划历史」核对并备份本机修改。',
+        'planning_unavailable' => '当前服务不支持新版同步，待发修改已保留。',
+        'account_mismatch' => '本机与服务器账号身份不一致，请重新登录。',
+        'unauthorized' || 'sign_in_required' => '登录已失效，请重新登录。',
+        _ => '部分修改需要处理，请检查同步状态后重试。',
+      },
     if (state.sync.pending > 0) '待上传 ${state.sync.pending} 条',
   ];
   return details.isEmpty ? null : details.join('\n');

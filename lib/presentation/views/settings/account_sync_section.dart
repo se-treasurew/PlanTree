@@ -51,27 +51,28 @@ class _AccountSyncSectionState extends ConsumerState<AccountSyncSection> {
     AccountSyncController controller, {
     SyncAccount? account,
   }) async {
-    int offlineCount = 0;
-    if (account == null) {
-      try {
-        offlineCount = await controller.offlineTaskCount();
-      } catch (_) {
-        if (mounted) {
-          setState(() => _error = '无法读取本机离线任务，请重启应用后重试。');
-        }
-        return;
-      }
+    try {
+      final plans = ref.read(planningAccountProvider);
+      final protect =
+          account == null &&
+          (await plans?.hasOfflinePlanningContent() ?? false);
+      final count = account != null || protect
+          ? 0
+          : await controller.offlineTaskCount();
+      if (!mounted) return;
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (_) => AccountSignInDialog(
+          controller: controller,
+          account: account,
+          offlineTaskCount: count,
+          protectPlanning: protect,
+        ),
+      );
+      if (ok == true && mounted) setState(() => _notice = null);
+    } catch (_) {
+      if (mounted) setState(() => _error = '无法读取本机离线任务，请重启应用后重试。');
     }
-    if (!mounted) return;
-    final bool? ok = await showDialog<bool>(
-      context: context,
-      builder: (_) => AccountSignInDialog(
-        controller: controller,
-        account: account,
-        offlineTaskCount: offlineCount,
-      ),
-    );
-    if (ok == true && mounted) setState(() => _notice = null);
   }
 
   Future<void> _changePassword(AccountSyncController controller) async {
@@ -81,6 +82,7 @@ class _AccountSyncSectionState extends ConsumerState<AccountSyncSection> {
       builder: (_) => AccountChangePasswordDialog(controller: controller),
     );
   }
+
   Future<void> _bindEmail(AccountSyncController controller) async {
     final bool? ok = await showDialog<bool>(
       context: context,

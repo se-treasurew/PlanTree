@@ -85,7 +85,7 @@ class _MobileGoalTreeState extends ConsumerState<MobileGoalTree> {
     final TaskItem? moved = _movedTaskToFocus;
     if (moved == null) return;
     final TaskItem? live = ref.read(liveTasksByIdProvider)[moved.id];
-    if (live == null || live.parentId != moved.parentId) return;
+    if (live == null || live.parent != moved.parent) return;
     _focusTask(moved.id, forest: forest, retainZoom: true);
   }
 

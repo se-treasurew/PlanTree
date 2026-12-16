@@ -73,13 +73,18 @@ final class PlanningSync {
   Future<bool> get active => isPlanningAccount(_db);
   Future<SyncPosition> position() => _legacy.position();
 
-  Future<void> synchronize({bool confirmRestore = false}) =>
-      _running ??= _run(confirmRestore).whenComplete(() {
-        _running = null;
-      });
+  Future<void> synchronize({
+    bool confirmRestore = false,
+    String? confirmedEpoch,
+  }) => _running ??= _run(confirmRestore, confirmedEpoch).whenComplete(() {
+    _running = null;
+  });
 
-  Future<void> _run(bool confirmRestore) async {
+  Future<void> _run(bool confirmRestore, String? confirmedEpoch) async {
     final s = await inspect();
+    if (confirmedEpoch != null && s.epoch != confirmedEpoch) {
+      throw const SyncRemoteException('sync_reset_required');
+    }
     if (!s.enabled || !await active) {
       throw const SyncRemoteException('sync_protocol_mismatch');
     }

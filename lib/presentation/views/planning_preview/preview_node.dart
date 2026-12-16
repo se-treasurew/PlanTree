@@ -2,9 +2,33 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../domain/models/app_settings.dart';
 import '../../../domain/models/planning_snapshot.dart';
 import 'preview_controller.dart';
 import 'preview_label.dart';
+import 'workspace_gestures.dart';
+
+part 'preview_list.dart';
+
+/// Calendar visibility is a per-workspace preference, never a filter on the tree.
+class PlanningCalendarViews extends InheritedWidget {
+  const PlanningCalendarViews({
+    super.key,
+    required this.settings,
+    required super.child,
+  });
+  final AppSettings settings;
+
+  static AppSettings of(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<PlanningCalendarViews>()
+          ?.settings ??
+      AppSettings.defaults;
+
+  @override
+  bool updateShouldNotify(PlanningCalendarViews oldWidget) =>
+      oldWidget.settings != settings;
+}
 
 class PreviewNode extends StatelessWidget {
   const PreviewNode({
@@ -24,6 +48,12 @@ class PreviewNode extends StatelessWidget {
     final t = context.tokens;
     final info = PreviewLabel.forNode(node, controller.data.today, t);
     final selected = controller.selected?.nodeId == node.nodeId;
+    final task = controller.data.tasks[node.taskId];
+    final hidden =
+        task != null &&
+        !PlanningCalendarViews.of(context)
+            .isGranularityVisible(task.granularity);
+    final caption = hidden ? '视图已隐藏 · ${info.caption}' : info.caption;
     final historical = node.record != null;
     final container =
         node.kind == DisplayKind.period ||
@@ -37,7 +67,7 @@ class PreviewNode extends StatelessWidget {
         : t.bgSurface;
     final heading = node.kind == DisplayKind.goal;
     final style = Theme.of(context).textTheme.bodySmall!;
-    return DecoratedBox(
+    final card = DecoratedBox(
       decoration: BoxDecoration(
         color: background,
         border: row && !selected
@@ -75,7 +105,11 @@ class PreviewNode extends StatelessWidget {
                     ),
                     child: Row(
                       children: [
-                        Icon(info.icon, size: 17, color: info.color),
+                        Icon(
+                          info.icon,
+                          size: 17,
+                          color: hidden ? t.textMuted : info.color,
+                        ),
                         SizedBox(width: t.space2),
                         Expanded(
                           child: Column(
@@ -91,7 +125,7 @@ class PreviewNode extends StatelessWidget {
                                     fontSize: 14,
                                     color: selected
                                         ? t.accentPrimary
-                                        : historical
+                                        : historical || hidden
                                         ? t.textSecondary
                                         : t.textPrimary,
                                     fontWeight: heading || selected
@@ -102,13 +136,15 @@ class PreviewNode extends StatelessWidget {
                               ),
                               SizedBox(height: t.space1),
                               Text(
-                                info.caption,
+                                caption,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: AppTheme.tabular(
                                   style.copyWith(
                                     fontSize: 11,
-                                    color: info.color,
+                                    color: hidden
+                                        ? t.textSecondary
+                                        : info.color,
                                   ),
                                 ),
                               ),
@@ -134,117 +170,14 @@ class PreviewNode extends StatelessWidget {
         ],
       ),
     );
-  }
-}
-
-class PreviewList extends StatefulWidget {
-  const PreviewList({
-    super.key,
-    required this.controller,
-    required this.onOpen,
-  });
-  final PreviewController controller;
-  final ValueChanged<TreeDisplayNode> onOpen;
-  @override
-  State<PreviewList> createState() => _PreviewListState();
-}
-
-class _PreviewListState extends State<PreviewList> {
-  final _scroll = ScrollController();
-  int _request = -1;
-  @override
-  void dispose() {
-    _scroll.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final controller = widget.controller;
-    final entries = controller.projection.rows(controller.folded);
-    final extent = 64.0 * MediaQuery.textScalerOf(context).scale(1).clamp(1, 2);
-    if (_request != controller.focusRequest) {
-      _request = controller.focusRequest;
-      final index = entries.indexWhere(
-        (row) => row.node.nodeId == controller.selected?.nodeId,
-      );
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || !_scroll.hasClients) return;
-        final pos = _scroll.position;
-        final start = index * extent;
-        if (index < 0 ||
-            start < pos.pixels ||
-            start + extent > pos.pixels + pos.viewportDimension) {
-          _scroll.jumpTo(
-            (start - pos.viewportDimension / 2 + extent / 2)
-                .clamp(0, pos.maxScrollExtent)
-                .toDouble(),
-          );
-        }
-      });
-    }
-    return ColoredBox(
-      color: context.tokens.bgSurface,
-      child: ListView.builder(
-        controller: _scroll,
-        itemCount: entries.length,
-        itemExtent: extent,
-        itemBuilder: (context, index) {
-          final row = entries[index];
-          final step = MediaQuery.sizeOf(context).width < 520 ? 16.0 : 28.0;
-          return Padding(
-            padding: EdgeInsets.only(left: row.depth * step),
-            child: PreviewNode(
-              node: row.node,
-              controller: controller,
-              row: true,
-              onOpen: () => widget.onOpen(row.node),
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
-class PreviewSelectionBar extends StatelessWidget {
-  const PreviewSelectionBar({
-    super.key,
-    required this.current,
-    required this.onOpen,
-  });
-  final TreeDisplayNode current;
-  final VoidCallback onOpen;
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return Material(
-      color: t.bgSurface,
-      child: ListTile(
-        key: const ValueKey('selected-node'),
-        leading: Icon(
-          current.record == null ? Icons.tune : Icons.history,
-          color: t.accentPrimary,
-        ),
-        title: Text(
-          current.title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.titleSmall,
-        ),
-        subtitle: Text(
-          current.record != null
-              ? '历史安排 · ${current.period}'
-              : current.task != null && current.task!.deferCount > 0
-              ? '${current.period} · 顺延 ${current.task!.deferCount} 次'
-              : current.period ?? '查看详情',
-          style: AppTheme.tabular(Theme.of(context).textTheme.bodySmall!),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        trailing: const Icon(Icons.expand_less),
-        onTap: onOpen,
-      ),
-    );
+    final active = controller;
+    return active is WorkspaceTreeController
+        ? WorkspaceGestures(
+            controller: active,
+            node: node,
+            onOpen: onOpen,
+            child: card,
+          )
+        : card;
   }
 }

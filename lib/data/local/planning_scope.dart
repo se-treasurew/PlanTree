@@ -10,6 +10,28 @@ Future<bool> isPlanningAccount(AppDatabase db) async =>
         .getSingleOrNull() !=
     null;
 
+/// Reopening an opted-in account must not reinitialize the V2 triggers.
+Future<bool> reopenPlanningAccount(AppDatabase db, String userId) async {
+  if (!await isPlanningAccount(db)) return false;
+  final owner = await (db.select(
+    db.syncMeta,
+  )..where((row) => row.key.equals('account_id'))).getSingle();
+  if (owner.value != userId || userId.isEmpty) {
+    throw const DomainValidationException('本机规划库与登录账号不一致。');
+  }
+  return true;
+}
+
+Future<bool> hasPlanningContent(AppDatabase db) async =>
+    await db
+        .customSelect(
+          'SELECT 1 FROM long_term_goals UNION ALL SELECT 1 FROM plan_events '
+          'UNION ALL SELECT 1 FROM tasks WHERE goal_id IS NOT NULL OR '
+          'archived_at IS NOT NULL OR plan_revision_id IS NOT NULL LIMIT 1',
+        )
+        .getSingleOrNull() !=
+    null;
+
 Future<void> requirePlanningScope(AppDatabase db) async {
   if (!await isPlanningAccount(db)) await requireOfflinePlanning(db);
 }

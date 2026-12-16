@@ -77,17 +77,11 @@ class PlanningProjectionService {
     return weight != 0 ? weight : a.id.compareTo(b.id);
   }
 
-  /// A month is a viewing window. An ISO week can occur in two adjacent
-  /// months. A day never leaks outside the month, even under a shared week.
-  TreeProjection time(
-    PlanningSnapshot data,
-    DateTime selected, {
-    bool showHistory = true,
-  }) {
+  /// The repository and the tree must agree on ISO weeks that straddle
+  /// a month or year boundary.
+  Map<String, List<String>> weeksForMonth(DateTime selected) {
     final month = DateTime(selected.year, selected.month);
     final end = DateTime(selected.year, selected.month + 1, 0);
-    final yearKey = PeriodKeyUtils.formatYearKey(month);
-    final monthKey = PeriodKeyUtils.formatMonthKey(month);
     final weeks = <String, List<String>>{};
     for (int i = 1; i <= end.day; i++) {
       final date = DateTime(month.year, month.month, i);
@@ -95,7 +89,51 @@ class PlanningProjectionService {
         PeriodKeyUtils.formatDayKey(date),
       );
     }
+    return weeks;
+  }
 
+  /// Match the calendar's primary scale and the rows it actually displays.
+  Set<String> calendarPeriods(Granularity scale, DateTime date) {
+    final key = scale.periodKeyForDate(date);
+    final span = scale.tryParsePeriodRange(key)!;
+    return {
+      key,
+      if (scale == Granularity.year)
+        for (int m = 1; m <= 12; m++)
+          Granularity.month.periodKeyForDate(DateTime(date.year, m))
+      else if (scale != Granularity.day)
+        for (
+          int day = 0;
+          day < (scale == Granularity.week ? 7 : span.end.day);
+          day++
+        )
+          PeriodKeyUtils.formatDayKey(
+            DateTime(span.start.year, span.start.month, span.start.day + day),
+          ),
+    };
+  }
+
+  Set<String> periodsForMonth(DateTime selected) {
+    final weeks = weeksForMonth(selected);
+    return {
+      PeriodKeyUtils.formatYearKey(selected),
+      PeriodKeyUtils.formatMonthKey(selected),
+      ...weeks.keys,
+      ...weeks.values.expand((v) => v),
+    };
+  }
+
+  /// A month is a viewing window. An ISO week can occur in two adjacent
+  /// months. A day never leaks outside the month, even under a shared week.
+  TreeProjection time(
+    PlanningSnapshot data,
+    DateTime selected, {
+    bool showHistory = true,
+    Iterable<PlanRecord>? records,
+  }) {
+    final yearKey = PeriodKeyUtils.formatYearKey(selected);
+    final monthKey = PeriodKeyUtils.formatMonthKey(selected);
+    final weeks = weeksForMonth(selected);
     final keys = {
       yearKey,
       monthKey,
@@ -110,7 +148,7 @@ class PlanningProjectionService {
       }
     }
     if (showHistory) {
-      for (final event in data.history) {
+      for (final event in records ?? data.history) {
         if (!keys.contains(event.origin)) continue;
         final task = data.tasks[event.taskId];
         if (task == null) continue;

@@ -56,6 +56,7 @@ class DriftSyncBackend implements LocalSyncBackend {
           readsFrom: <ResultSetImplementation<Table, Object?>>{
             _db.syncOutbox,
             _db.tasks,
+            _db.longTermGoals,
             _db.appSettingsEntries,
           },
         )

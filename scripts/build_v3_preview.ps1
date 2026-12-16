@@ -4,7 +4,8 @@ param(
   [switch]$Offline,
   [switch]$Local,
   [switch]$History,
-  [switch]$Sync
+  [switch]$Sync,
+  [switch]$Workspace
 )
 
 $ErrorActionPreference = 'Stop'
@@ -16,7 +17,7 @@ $win = $Platform -ne 'Android'
 $apk = $Platform -ne 'Windows'
 $utf8 = [Text.UTF8Encoding]::new($false)
 $oldPreview = $env:PLANTREE_ANDROID_PREVIEW_SIGNING
-if (($Local -and $History) -or ($Sync -and ($Local -or $History))) { throw 'Choose only one preview' }
+if (@($Local,$History,$Sync,$Workspace | Where-Object { $_.IsPresent }).Count -gt 1) { throw 'Choose only one preview' }
 if ($Sync -and $Platform -ne 'Windows') { throw 'Use -Sync -Platform Windows for the two-device lab' }
 $entrypoint = if ($Local -or $History) { 'lib/main_v3_local.dart' } else { 'lib/main_v3_preview.dart' }
 $appSuffix = if ($History) { '.preview.v3.history' } elseif ($Local) { '.preview.v3.local' } else { '.preview.v3' }
@@ -27,6 +28,14 @@ $apkName = if ($History) { 'PlanTree-v3-p3-preview.apk' } elseif ($Local) { 'Pla
 if ($Sync) {
   $entrypoint = 'lib/main_v3_sync.dart'
   $linkName = 'PlanTree-P4-Sync.lnk'
+}
+
+if ($Workspace) {
+  $entrypoint = 'lib/main.dart'
+  $appSuffix = '.preview.v3.workspace'
+  $label = 'PlanTree V3 Workspace'
+  $linkName = 'PlanTree-P5-Workspace.lnk'
+  $apkName = 'PlanTree-v3-p5-preview.apk'
 }
 
 # Use separate native build folders so an open V2 preview keeps its own DLLs,
@@ -54,16 +63,17 @@ if ($apk) {
   $config = [IO.File]::ReadAllText($gradle)
   if (!$config.Contains('applicationIdSuffix = ".preview"')) { throw 'Preview variant missing' }
   [IO.File]::WriteAllText($gradle,$config.Replace('applicationIdSuffix = ".preview"', ('applicationIdSuffix = "' + $appSuffix + '"')),$utf8)
-  # Only the Android system picker is needed. Do not carry the production
-  # app's network, scheduled reminder, startup or APK installer capabilities.
+  # Earlier prototypes need just the picker. The workspace exercises local
+  # sync and scheduled reminders, but never installs release updates.
   $doc = [Xml.XmlDocument]::new()
   $doc.PreserveWhitespace = $true
   $doc.Load($manifest)
   $androidNs = 'http://schemas.android.com/apk/res/android'
   $app = $doc.SelectSingleNode('/manifest/application')
   [void]$app.SetAttribute('label',$androidNs,$label)
-  [void]$app.SetAttribute('usesCleartextTraffic',$androidNs,'false')
+  if (!$Workspace) { [void]$app.SetAttribute('usesCleartextTraffic',$androidNs,'false') }
   foreach ($node in @($doc.SelectNodes('/manifest/uses-permission | /manifest/application/receiver | /manifest/application/provider'))) {
+    if ($Workspace -and $node.Name -ne 'provider' -and $node.GetAttribute('name',$androidNs) -ne 'android.permission.REQUEST_INSTALL_PACKAGES') { continue }
     [void]$node.ParentNode.RemoveChild($node)
   }
   $doc.Save($manifest)
@@ -80,6 +90,9 @@ try {
   & flutter @pub
   if ($LASTEXITCODE) { throw 'Unable to resolve locked dependencies' }
   $flags = @('--release','--no-pub',"--target=$entrypoint",'--dart-define=PLANTREE_ENV=dev')
+  if ($Workspace) {
+    $flags += @('--dart-define=PLANTREE_SERVER_URL=http://127.0.0.1:18105','--dart-define=PLANTREE_WORKSPACE_PREVIEW=true')
+  }
   if ($win) {
     & flutter build windows @flags
     if ($LASTEXITCODE) { throw 'Windows preview failed' }
@@ -91,6 +104,22 @@ try {
     $link.Arguments = if ($History) { '--dev-instance=v3-history' } elseif ($Local) { '--dev-instance=v3-local' } else { '--dev-instance=v3-planning' }
     $link.WorkingDirectory = Split-Path -Parent $exe
     $link.Description = if ($History) { 'PlanTree V3 - isolated planning history' } elseif ($Local) { 'PlanTree V3 - isolated local workspace' } else { 'PlanTree V3 - dual tree preview (memory only)' }
+    if ($Workspace) {
+      $link.Arguments = '--dev-instance=v3-workspace'
+      $link.Description = 'PlanTree P5 - isolated workspace'
+      $second = $shell.CreateShortcut((Join-Path $root 'PlanTree-P5-Workspace-B.lnk'))
+      $second.TargetPath = $exe
+      $second.WorkingDirectory = $link.WorkingDirectory
+      $second.Arguments = '--dev-instance=v3-workspace-b'
+      $second.Description = 'PlanTree P5 - second isolated workspace'
+      $second.Save()
+      $oldCgo = $env:CGO_ENABLED
+      try {
+        $env:CGO_ENABLED = '0'
+        & go -C (Join-Path $root 'server') build -trimpath -o (Join-Path $snapshot 'plantree-workspace-server.exe') ./cmd/plantree-server
+        if ($LASTEXITCODE) { throw 'Workspace service build failed' }
+      } finally { $env:CGO_ENABLED = $oldCgo }
+    }
     if ($Sync) {
       $folder = Split-Path -Parent $exe
       $launcher = Join-Path $folder 'start_planning_preview.ps1'
@@ -147,6 +176,12 @@ try {
       throw 'Unexpected application identifier'
     }
     $forbidden = 'android\.permission\.(INTERNET|POST_NOTIFICATIONS|RECEIVE_BOOT_COMPLETED|SCHEDULE_EXACT_ALARM|REQUEST_INSTALL_PACKAGES)'
+    if ($Workspace) {
+      $forbidden = 'android\.permission\.REQUEST_INSTALL_PACKAGES'
+      foreach ($permission in @('INTERNET','POST_NOTIFICATIONS','RECEIVE_BOOT_COMPLETED','SCHEDULE_EXACT_ALARM')) {
+        if (!($badging -match "android\.permission\.$permission'")) { throw "Missing workspace permission: $permission" }
+      }
+    }
     if ($badging -match $forbidden) { throw 'Unexpected production permission in prototype' }
     Write-Output $badging[0]
     $out = Join-Path $root 'build\acceptance-apk'

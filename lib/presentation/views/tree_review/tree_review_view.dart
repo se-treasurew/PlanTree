@@ -74,31 +74,22 @@ class _TreeReviewViewState extends ConsumerState<TreeReviewView> {
       final ReparentChoice? choice = await showReparentTaskDialog(
         context, task: task, allLiveTasks: allLive,
       );
-      if (choice == null || !context.mounted || choice.parentId == task.parentId) return;
+      if (choice == null || !context.mounted || !choice.changes(task)) return;
       await workflow.runAction(
-        () => actions.reparentTask(
-          task.id,
-          choice.parentId,
-          expectedParentId: task.parentId,
-        ),
+        () => actions.reparentTask(task, choice.parentId),
         successMessage: choice.parentId == null ? '已设为独立根节点' : '已更新父任务挂载',
       );
     }
 
     Future<void> handleDragReparent(TaskItem child, TaskItem? newParent) async {
-      if (child.parentId == newParent?.id) return;
-      final String? previousParentId = child.parentId;
+      if (child.goalId == null && child.parentId == newParent?.id) return;
       final String? newParentId = newParent?.id;
       final String message = newParent == null
           ? '已将「${child.title}」设为独立根节点'
           : '已将「${child.title}」挂载至「${newParent.title}」';
       await workflow.runAction(
         () async {
-          await actions.reparentTask(
-            child.id,
-            newParentId,
-            expectedParentId: previousParentId,
-          );
+          await actions.reparentTask(child, newParentId);
           if (context.mounted && newParentId != null) {
             ref.read(collapsedTreeNodeIdsProvider.notifier).expand(newParentId);
           }
@@ -108,11 +99,7 @@ class _TreeReviewViewState extends ConsumerState<TreeReviewView> {
         onAction: () {
           if (!context.mounted) return;
           unawaited(workflow.runAction(
-            () => actions.reparentTask(
-              child.id,
-              previousParentId,
-              expectedParentId: newParentId,
-            ),
+            () => actions.reparentTask(child, newParentId, undo: true),
             successMessage: '已撤销挂载调整',
           ));
         },

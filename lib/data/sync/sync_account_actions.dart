@@ -11,6 +11,7 @@ import '../../domain/repositories/task_repository.dart';
 import '../../domain/services/backup_validator_service.dart';
 import '../local/app_database.dart';
 import '../repositories/local_task_repository.dart';
+import '../repositories/planning_drafts.dart';
 import 'sync_record.dart';
 
 /// Explicit data choices for the currently opened account database.
@@ -80,7 +81,11 @@ class SyncAccountActions {
   Future<List<SyncConflictItem>> conflicts() async {
     final List<SyncConflictRow> rows =
         await (_db.select(_db.syncConflicts)
-              ..where(($SyncConflictsTable t) => t.resolvedAt.isNull())
+              ..where(
+                ($SyncConflictsTable t) =>
+                    t.resolvedAt.isNull() &
+                    t.fieldName.isIn(PlanningDrafts.fields).not(),
+              )
               ..orderBy(<OrderingTerm Function($SyncConflictsTable)>[
                 ($SyncConflictsTable t) => OrderingTerm.desc(t.createdAt),
                 ($SyncConflictsTable t) => OrderingTerm.asc(t.id),
@@ -107,7 +112,9 @@ class SyncAccountActions {
         final SyncConflictRow? conflict =
             await (_db.select(_db.syncConflicts)..where(
                   ($SyncConflictsTable t) =>
-                      t.id.equals(id) & t.resolvedAt.isNull(),
+                      t.id.equals(id) &
+                      t.resolvedAt.isNull() &
+                      t.fieldName.isIn(PlanningDrafts.fields).not(),
                 ))
                 .getSingleOrNull();
         if (conflict == null) return;

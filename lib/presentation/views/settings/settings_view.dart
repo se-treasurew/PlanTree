@@ -6,12 +6,14 @@ import '../../../core/platform/startup_launch_service.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/app_settings.dart';
 import '../../providers/account_sync_providers.dart';
+import '../../providers/planning_providers.dart';
 import '../../providers/repository_providers.dart';
 import '../../providers/shell_navigation_provider.dart';
 import '../../providers/workspace_providers.dart';
 import '../../widgets/desktop_status_panel.dart';
 import '../../widgets/linear_surface_button.dart';
 import '../../widgets/task_action_dialogs.dart';
+import 'account_planning_section.dart';
 import 'account_sync_section.dart';
 import 'settings_calendar_section.dart';
 import 'settings_section_card.dart';
@@ -135,6 +137,12 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
                           exportBackup: () async =>
                               !(await controller.exportJsonBackup()).cancelled,
                         ),
+                        if (ref.watch(planningAccountProvider) != null)
+                          AccountPlanningSection(
+                            exportBackup: () async =>
+                                !(await controller.exportJsonBackup())
+                                    .cancelled,
+                          ),
                         SizedBox(height: tokens.space6),
                       ],
                       SettingsCalendarSection(
@@ -191,12 +199,16 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
     AppTokens tokens,
     SettingsActionsController controller,
   ) {
+    final planning = ref.watch(planningRepositoryProvider) != null;
+    final online = ref.watch(accountSyncStateProvider).value?.account != null;
     return SettingsGroup(
       title: '本地备份与恢复',
       children: <Widget>[
         SettingsActionRow(
           label: 'JSON 任务备份',
-          description: '导出全部任务与软删除记录（v1），恢复仅限空任务库并支持异常回滚',
+          description: planning
+              ? '导出任务、长期目标、计划历史与软删除记录。仅可在空白离线库恢复新版或旧版 JSON。'
+              : '导出全部任务与软删除记录（v1），恢复仅限空任务库并支持异常回滚',
           trailing: Wrap(
             spacing: tokens.space2,
             runSpacing: tokens.space2,
@@ -219,7 +231,7 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
                 icon: Icons.download_outlined,
                 label: '从 JSON 恢复',
                 touchTarget: !widget.showDesktopSections,
-                onTap: _backupBusy
+                onTap: _backupBusy || online
                     ? null
                     : () => _runBackupOp(
                         controller.restoreJsonBackup,

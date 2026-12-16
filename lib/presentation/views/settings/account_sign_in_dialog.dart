@@ -22,11 +22,13 @@ class AccountSignInDialog extends StatefulWidget {
     required this.controller,
     this.account,
     this.offlineTaskCount = 0,
+    this.protectPlanning = false,
   });
 
   final AccountSyncController controller;
   final SyncAccount? account;
   final int offlineTaskCount;
+  final bool protectPlanning;
 
   @override
   State<AccountSignInDialog> createState() => _AccountSignInDialogState();
@@ -123,6 +125,8 @@ class _AccountSignInDialogState extends _SignInState {
             onSubmit: () => unawaited(_submit()),
             onForgotPassword: () => unawaited(_openForgotPassword()),
           ),
+          if (widget.protectPlanning)
+            const Text('离线库包含规划记录，将完整保留在本机。登录后只同步账号数据，切回离线可继续使用原库。'),
           if (showImport)
             AccountImportSelector(
               offlineTaskCount: widget.offlineTaskCount,

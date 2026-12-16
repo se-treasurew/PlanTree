@@ -82,5 +82,38 @@ void planningMessage(BuildContext context, String message) {
     ..showSnackBar(SnackBar(elevation: 0, content: Text(message)));
 }
 
+class PlanningSaveButtons extends StatelessWidget {
+  const PlanningSaveButtons({
+    super.key,
+    required this.busy,
+    required this.editing,
+    required this.save,
+  });
+  final bool busy;
+  final bool editing;
+  final VoidCallback? save;
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Wrap(
+      alignment: WrapAlignment.end,
+      spacing: t.space2,
+      runSpacing: t.space1,
+      children: [
+        LinearSurfaceButton(label: '取消', onTap: () => Navigator.pop(context)),
+        LinearSurfaceButton(
+          label: busy
+              ? '保存中'
+              : !editing
+              ? '创建'
+              : '保存',
+          isPrimary: true,
+          onTap: busy ? null : save,
+        ),
+      ],
+    );
+  }
+}
+
 String planningError(Object e) =>
     e is DomainException ? e.message : '操作未完成，请检查本机存储和文件权限。';

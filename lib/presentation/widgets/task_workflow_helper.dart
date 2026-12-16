@@ -291,7 +291,7 @@ class TaskWorkflowHelper {
       clearSchedule: result.clearedSchedule,
       color: colorChanged ? result.color : unsetField,
       expectedSchedule: guardSchedule ? task : null,
-      expectedParentId: parentChanged ? task.parentId : unsetField,
+      expectedParent: parentChanged ? task.parent : null,
     );
     return await _commitScheduleAction(
           (approval) => _actions.updateTask(input, overlapApproval: approval),
