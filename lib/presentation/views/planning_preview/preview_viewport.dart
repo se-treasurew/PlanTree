@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/planning_snapshot.dart';
 import '../../../domain/services/tree_graph_layout_service.dart';
+import '../tree_review/tree_graph_edge_painter.dart';
 import 'preview_controller.dart';
 
 /// Keep the context around a focused card on screen. Clamping avoids a large
@@ -61,10 +62,10 @@ class PreviewViewport {
     if (!auto &&
         selection is WorkspaceTreeController &&
         selection.editor.multi) {
-      final ids = selection.editor.ids;
+      final ids = selection.editor.nodeIds;
       Rect? bounds;
       for (final n in layout.nodes) {
-        if (!ids.contains(n.node.task?.id)) continue;
+        if (!ids.contains(n.node.nodeId)) continue;
         final r = Rect.fromLTWH(n.x, n.y, n.width, n.height);
         bounds = bounds?.expandToInclude(r) ?? r;
       }
@@ -126,11 +127,7 @@ class CompactEdges extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final path = Path();
     for (final edge in edges) {
-      path
-        ..moveTo(edge.fromX, edge.fromY)
-        ..lineTo(edge.fromX, edge.toY - 5)
-        ..quadraticBezierTo(edge.fromX, edge.toY, edge.fromX + 5, edge.toY)
-        ..lineTo(edge.toX, edge.toY);
+      traceTreeElbow(path, edge);
     }
     canvas.drawPath(
       path,

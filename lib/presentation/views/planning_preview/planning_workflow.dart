@@ -103,7 +103,7 @@ Future<void> _undo(
 ) async {
   if (c.saving || !c.data.isLocal) return;
   if (c is WorkspaceTreeController) {
-    if (identical(c.editor.receipt, change)) await reverseWorkspace(context, c);
+    if (identical(c.editor.receipt, change)) await _reverseTasks(context, c);
     return;
   }
   try {
@@ -124,8 +124,20 @@ Future<void> reverseWorkspace(
   BuildContext context,
   WorkspaceTreeController c,
 ) async {
+  if (!c.editor.canReverse || c.layout.motion.value != null || c.saving) return;
+  if (c.layout.canReverse) {
+    await c.layout.reverse();
+  } else {
+    await _reverseTasks(context, c);
+  }
+}
+
+Future<void> _reverseTasks(
+  BuildContext context,
+  WorkspaceTreeController c,
+) async {
   final previous = c.editor.receipt;
-  if (previous == null || c.saving) return;
+  if (previous == null || !c.editor.canReverse || c.saving) return;
   final label = c.editor.redo ? '重做' : '撤销';
   ScaffoldMessenger.of(context).removeCurrentSnackBar();
   try {

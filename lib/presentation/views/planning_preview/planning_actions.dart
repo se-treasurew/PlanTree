@@ -86,7 +86,7 @@ Future<void> performPlanningAction(
       case PlanningAction.sibling:
         await openPlanningEditor(context, c, sibling: task, goal: goal != null);
       case PlanningAction.select:
-        if (c is WorkspaceTreeController) c.editor.toggle(initial: task!.id);
+        if (c is WorkspaceTreeController) c.editor.toggle(initial: node);
       case PlanningAction.order:
         if (c is WorkspaceTreeController) {
           await runWorkspaceEdit(context, c, EditKind.order, only: task!.id);

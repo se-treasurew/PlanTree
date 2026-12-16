@@ -95,12 +95,16 @@ class WorkspaceToolbar extends StatelessWidget {
     final touch = small || mobile;
     final filtered = c.filter != PlanningFilter.all;
     final label = c.graph ? '列表' : '树形图';
+    final moveHint = c.layout.active && !filtered;
+    final stacked = mobile && moveHint && bounds.maxWidth < 480;
     final summary = [
+      if (moveHint && !mobile) '自由布局 · 拖动仅调整本机位置',
       if (filtered) c.filter.label,
       if (c.filter == PlanningFilter.deferred)
         Granularity.day.periodKeyForDate(c.anchor),
       '${c.matches.length} 项任务',
-    ].join(' · ');
+      if (moveHint && mobile) '长按移动',
+    ].join(stacked ? '\n' : ' · ');
     Widget button(
       IconData icon,
       String tip,
@@ -125,15 +129,22 @@ class WorkspaceToolbar extends StatelessWidget {
       ),
       child: Row(spacing: t.space1, children: children),
     );
-    final count = Text(
+    Widget count = Text(
       summary,
-      maxLines: 1,
+      maxLines: stacked ? 2 : 1,
       overflow: TextOverflow.ellipsis,
       style: AppTheme.tabular(
         Theme.of(context).textTheme.bodySmall!
             .copyWith(color: filtered ? t.accentPrimary : t.textSecondary),
       ),
     );
+    if (stacked) {
+      count = FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: count,
+      );
+    }
     final editing = c.editor.multi;
     final tools = WorkspaceTools(controller: c, wide: wide, touch: touch);
     if (singleRow && editing) return WorkspaceMultiBar(controller: c);

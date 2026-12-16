@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
 import 'tables/app_settings_table.dart';
+import 'tables/canvas_tables.dart';
 import 'tables/long_term_goals_table.dart';
 import 'tables/plan_events_table.dart';
 import 'tables/sync_capture.dart';
@@ -21,6 +22,8 @@ part 'app_database.g.dart';
     SyncOutbox,
     SyncConflicts,
     SyncShadows,
+    CanvasBoards,
+    CanvasPositions,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -30,7 +33,7 @@ class AppDatabase extends _$AppDatabase {
     : super(driftDatabase(name: name, native: native));
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -98,6 +101,15 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 5) await _migratePlanning(migrator);
       if (from < 6) await _migrateHistory(migrator);
+      if (from < 7) {
+        final tables = await _schemaObjects('table');
+        if (!tables.contains('canvas_boards')) {
+          await migrator.createTable(canvasBoards);
+        }
+        if (!tables.contains('canvas_positions')) {
+          await migrator.createTable(canvasPositions);
+        }
+      }
       await installSyncCapture(this);
       if ((await customSelect('PRAGMA foreign_key_check').get()).isNotEmpty) {
         throw StateError('迁移后发现无效的关联，已回滚。');

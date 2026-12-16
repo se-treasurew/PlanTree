@@ -58,14 +58,14 @@ class CanvasControls extends StatelessWidget {
     required this.fit,
     required this.focus,
     required this.touch,
-    required this.portrait,
+    required this.portraitWidth,
   });
   final PreviewController controller;
   final ValueChanged<double> zoom;
   final VoidCallback fit;
   final VoidCallback focus;
   final bool touch;
-  final bool portrait;
+  final double? portraitWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -74,6 +74,50 @@ class CanvasControls extends StatelessWidget {
     final canFocus = c is WorkspaceTreeController && c.editor.multi
         ? c.editor.count > 0
         : c.selected != null;
+    final layout = c is WorkspaceTreeController ? c.layout : null;
+    if (layout != null && layout.error != null) {
+      return Center(
+        child: LinearSurfaceButton(
+          key: const ValueKey('layout-retry'),
+          icon: Icons.refresh,
+          label: '${layout.error} · 重新载入',
+          touchTarget: touch,
+          onTap: layout.retry,
+        ),
+      );
+    }
+    final free = layout?.active == true;
+    final narrow =
+        touch &&
+        (MediaQuery.sizeOf(context).width < 384 ||
+            MediaQuery.textScalerOf(context).scale(12) > 16);
+    Widget mode(bool manual) {
+      final label = manual ? '自由布局' : '自动布局';
+      final selected = free == manual;
+      return Semantics(
+        selected: selected,
+        child: LinearSurfaceButton(
+          key: ValueKey(manual ? 'layout-free' : 'layout-auto'),
+          label: touch ? label.substring(0, 2) : label,
+          tooltip: narrow ? '切换到$label' : label,
+          icon: touch
+              ? null
+              : manual
+              ? Icons.open_with
+              : Icons.auto_awesome_motion_outlined,
+          compact: true,
+          isActive: selected,
+          touchTarget: touch,
+          onTap: layout!.ready
+              ? () => layout.setFree(
+                  manual,
+                  compactWidth: c.compactPhone ? portraitWidth : null,
+                )
+              : null,
+        ),
+      );
+    }
+
     return Center(
       child: FittedBox(
         fit: BoxFit.scaleDown,
@@ -92,11 +136,26 @@ class CanvasControls extends StatelessWidget {
               canFocus ? focus : null,
             ),
             SizedBox(width: t.space1),
-            _control(
-              Icons.rotate_90_degrees_cw_outlined,
-              '切换横纵布局',
-              () => controller.toggleOrientation(portrait: portrait),
-            ),
+            if (!free)
+              _control(
+                Icons.rotate_90_degrees_cw_outlined,
+                '切换横纵布局',
+                () => controller.toggleOrientation(
+                  portrait: portraitWidth != null,
+                ),
+              )
+            else
+              CanvasLockButton(layout: layout!, touch: touch),
+            if (layout != null) ...[
+              SizedBox(width: t.space2),
+              if (narrow)
+                mode(!free)
+              else ...[
+                mode(false),
+                SizedBox(width: t.space1),
+                mode(true),
+              ],
+            ],
           ],
         ),
       ),
@@ -111,4 +170,37 @@ class CanvasControls extends StatelessWidget {
         touchTarget: touch,
         compact: true,
       );
+}
+
+class CanvasLockButton extends StatelessWidget {
+  const CanvasLockButton({
+    super.key,
+    required this.layout,
+    required this.touch,
+    this.onClose,
+  });
+  final WorkspaceLayout layout;
+  final bool touch;
+  final VoidCallback? onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final ids = layout.selection;
+    final unlock = ids.isNotEmpty && ids.every(layout.locked);
+    final label = unlock ? '解锁位置' : '锁定位置';
+    return LinearSurfaceButton(
+      key: ValueKey(onClose == null ? 'layout-lock' : 'inspector-lock'),
+      icon: unlock ? Icons.lock_open : Icons.lock_outline,
+      tooltip: label,
+      label: touch && onClose == null ? null : label,
+      compact: onClose == null,
+      touchTarget: touch,
+      onTap: !layout.ready || ids.isEmpty
+          ? null
+          : () async {
+              onClose?.call();
+              await layout.setLocked(ids, !unlock);
+            },
+    );
+  }
 }

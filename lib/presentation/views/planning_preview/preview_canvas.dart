@@ -1,13 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_tokens.dart';
+import '../../../domain/models/canvas_board.dart';
 import '../../../domain/models/planning_snapshot.dart';
-import '../../../domain/services/compact_tree_layout.dart';
+import '../../../domain/services/canvas_layout_service.dart';
 import '../../../domain/services/tree_graph_layout_service.dart';
-import '../tree_review/tree_graph_edge_painter.dart';
 import 'preview_controller.dart';
 import 'preview_controls.dart';
-import 'preview_node.dart';
+import 'preview_scene.dart';
 import 'preview_viewport.dart';
 import 'workspace_canvas_input.dart';
 
@@ -30,6 +30,8 @@ class _PreviewCanvasState extends State<PreviewCanvas> {
   TreeProjection? _tree;
   TreePerspective? _view;
   TreeGraphOrientation? _axis;
+  CanvasBoard? _board;
+  CanvasFrame? _frameLayout;
   double _scale = 0;
   int _request = -1;
   Size _size = Size.zero;
@@ -73,15 +75,24 @@ class _PreviewCanvasState extends State<PreviewCanvas> {
   }
 
   void _prepare(Size size, double scale) {
-    final compact = size.width < 600 && controller.compactPhone;
+    final active = controller;
+    final free = active is WorkspaceTreeController && active.layout.active
+        ? active.layout
+        : null;
+    final board = active is WorkspaceTreeController
+        ? active.layout.board
+        : null;
+    final useRows = size.width < 600 && controller.compactPhone;
+    final compact = free == null && useRows;
     final changedAxis = controller.orientation != _axis || compact != _compact;
     // A taller toolbar or selection panel must not reset the user's zoom.
     final resized = _size.width != size.width || _scale != scale;
     final shorter = size.height < _size.height;
+    if (resized) free?.cancel();
     _size = size;
     final switching =
         controller is WorkspaceTreeController &&
-        _view != controller.perspective;
+        (_view != controller.perspective || _board?.key != board?.key);
     final passiveUpdate =
         controller is WorkspaceTreeController &&
         _view == controller.perspective &&
@@ -92,6 +103,7 @@ class _PreviewCanvasState extends State<PreviewCanvas> {
         !resized;
     final changed =
         changedAxis ||
+        _board != board ||
         _tree != controller.projection ||
         resized ||
         _folded.length != controller.folded.length ||
@@ -106,26 +118,34 @@ class _PreviewCanvasState extends State<PreviewCanvas> {
       if (resized && !switching && _request >= 0) {
         controller.cameras.clear();
       }
-      _layout = compact
-          ? layoutCompactTree(
-              _tree!,
-              folded: _folded,
-              availableWidth: size.width,
-              scale: scale,
-            )
-          : ForestLayoutService<TreeDisplayNode>(
-              nodeWidth: 192 * scale,
-              nodeHeight: 60 * scale,
-              horizontalLevelGap: 28,
-              horizontalSiblingGap: 8,
-              verticalLevelGap: 40,
-              verticalSiblingGap: 16,
-              canvasPadding: 16,
-            ).layoutForest(
-              forest: _tree!.roots,
-              collapsedNodeIds: _folded,
-              orientation: _axis!,
-            );
+      final base = const CanvasLayoutService().automatic(
+        _tree!,
+        _folded,
+        _axis!,
+        scale: free == null ? scale : 1,
+        compactWidth: useRows ? size.width : null,
+      );
+      final previous = _frameLayout;
+      final current = _frameLayout = free?.frame(base, scale);
+      _layout = current?.layout ?? base;
+      final sameBoard = board != null && _board?.key == board.key;
+      _board = board;
+      if (sameBoard &&
+          previous != null &&
+          current != null &&
+          !resized &&
+          _request == controller.focusRequest) {
+        // The left-most card can cross the world origin. Hold every other
+        // card at its original screen position, including at fractional zoom.
+        _camera.value = _camera.value.clone()
+          ..translateByDouble(
+            previous.originX - current.originX,
+            previous.originY - current.originY,
+            0,
+            1,
+          );
+        if (viewport.hasVisibleNode(_camera.value)) return;
+      }
     }
     if (passiveUpdate && viewport.hasVisibleNode(_camera.value)) return;
     if (changed ||
@@ -146,13 +166,16 @@ class _PreviewCanvasState extends State<PreviewCanvas> {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final active = controller;
+    if (active is WorkspaceTreeController && active.layout.loading) {
+      return const Center(child: CircularProgressIndicator());
+    }
     return LayoutBuilder(
       builder: (context, bounds) {
         _prepare(
           bounds.biggest,
           MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.7),
         );
-        final active = controller;
         final editor = active is WorkspaceTreeController ? active.editor : null;
         final mobile = Theme.of(context).platform == TargetPlatform.android;
         return Stack(
@@ -177,50 +200,14 @@ class _PreviewCanvasState extends State<PreviewCanvas> {
                       viewport.point2.x,
                       viewport.point2.y,
                     ).inflate(60);
-                    return IgnorePointer(
-                      ignoring: editor?.panning == true,
-                      child: SizedBox(
-                        width: _layout.canvasWidth,
-                        height: _layout.canvasHeight,
-                        child: CustomPaint(
-                          painter: _compact
-                              ? CompactEdges(
-                                  _layout.edges,
-                                  t.borderStrong,
-                                  t.borderWidth,
-                                )
-                              : TreeGraphEdgePainter(
-                                  edges: _layout.edges,
-                                  orientation: _layout.orientation,
-                                  tokens: t,
-                                ),
-                          child: Stack(
-                            children: [
-                              for (final item in _layout.nodes)
-                                if (window.overlaps(
-                                  Rect.fromLTWH(
-                                    item.x,
-                                    item.y,
-                                    item.width,
-                                    item.height,
-                                  ),
-                                ))
-                                  Positioned(
-                                    key: ValueKey(item.node.nodeId),
-                                    left: item.x,
-                                    top: item.y,
-                                    width: item.width,
-                                    height: item.height,
-                                    child: PreviewNode(
-                                      node: item.node,
-                                      controller: controller,
-                                      onOpen: () => widget.onOpen(item.node),
-                                    ),
-                                  ),
-                            ],
-                          ),
-                        ),
-                      ),
+                    return PreviewScene(
+                      controller: controller,
+                      layout: _layout,
+                      camera: _camera,
+                      window: window,
+                      scale: _scale,
+                      compact: _compact,
+                      onOpen: widget.onOpen,
                     );
                   },
                 ),
@@ -235,7 +222,7 @@ class _PreviewCanvasState extends State<PreviewCanvas> {
                 zoom: _zoom,
                 fit: () => _frame(all: true),
                 focus: () => _frame(),
-                portrait: _size.width < 600,
+                portraitWidth: _size.width < 600 ? _size.width : null,
                 touch:
                     _size.width < 600 ||
                     Theme.of(context).platform == TargetPlatform.android,

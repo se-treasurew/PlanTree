@@ -11,9 +11,7 @@ import '../../../domain/models/task_item.dart';
 import '../../../domain/services/planning_drop_service.dart';
 import '../../../domain/services/planning_parent_service.dart';
 import '../../widgets/threshold_draggable.dart';
-import '../tree_review/tree_graph_canvas.dart';
 import 'planning_dialog.dart';
-import 'planning_editor.dart';
 import 'preview_controller.dart';
 import 'workspace_commands.dart';
 import 'workspace_reschedule.dart';
@@ -26,9 +24,10 @@ void openWorkspaceNode(
 ) {
   final keys = HardwareKeyboard.instance;
   final editor = c.editor;
+  if (editor.suppressCardTap) return;
   if (editor.multi || keys.isControlPressed || keys.isShiftPressed) {
-    if (node.task case final task?) {
-      editor.pick(task.id, range: keys.isShiftPressed);
+    if (editor.accepts(node)) {
+      editor.pick(node, range: keys.isShiftPressed);
     } else {
       planningMessage(context, '多选只适用于当前任务。');
     }
@@ -41,33 +40,6 @@ void openWorkspaceNode(
     return;
   }
   open();
-}
-
-class WorkspaceCanvasArea extends StatelessWidget {
-  const WorkspaceCanvasArea({
-    super.key,
-    required this.controller,
-    required this.child,
-  });
-  final PreviewController controller;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = controller;
-    if (c is! WorkspaceTreeController || !c.graph) return child;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onSecondaryTapUp: (details) async {
-        if (c.editor.multi) return;
-        final scale = await showTreeCreateMenu(context, details.globalPosition);
-        if (scale != null && context.mounted) {
-          await openPlanningEditor(context, c, initialScale: scale);
-        }
-      },
-      child: child,
-    );
-  }
 }
 
 /// Drag in screen coordinates so targets and feedback work at any zoom.
@@ -202,11 +174,18 @@ class WorkspaceGestures extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onSecondaryTapUp: (details) =>
           nodeMenu(context, controller, node, details.globalPosition, onOpen),
-      onLongPress: controller.byTime && node.record != null ? onOpen : null,
+      onLongPress:
+          !controller.layout.active && controller.byTime && node.record != null
+          ? onOpen
+          : null,
       child: child,
     );
     if (controller.editor.multi) return child;
-    if (node.kind == DisplayKind.archive) return card;
+    if (node.kind == DisplayKind.archive ||
+        controller.layout.active ||
+        (controller.graph && !controller.layout.ready)) {
+      return card;
+    }
     final active = source != null && (!controller.byTime || source.isTodo)
         ? _drag(context, source, card)
         : card;

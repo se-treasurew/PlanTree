@@ -22,6 +22,8 @@ enum _Command {
   link('更换上级', 'L'),
   defer('顺延', 'D'),
   select('多选', 'V'),
+  lock('锁定位置', ''),
+  unlock('解锁位置', ''),
   details('节点详情', '');
 
   const _Command(this.title, this.hint);
@@ -70,7 +72,10 @@ void _run(
         );
       }
     case _Command.select:
-      c.editor.toggle(initial: task?.id);
+      c.editor.toggle(initial: node);
+    case _Command.lock:
+    case _Command.unlock:
+      unawaited(c.layout.setLocked({node.nodeId}, command == _Command.lock));
     case _Command.details:
       break;
   }
@@ -84,7 +89,8 @@ Future<void> nodeMenu(
   VoidCallback details,
 ) async {
   if (c.editor.multi || c.saving) return;
-  if (node.task == null && node.goal == null) {
+  final editable = node.task != null || node.goal != null;
+  if (!editable && !c.layout.active) {
     details();
     return;
   }
@@ -105,12 +111,14 @@ Future<void> nodeMenu(
     ),
     items: [
       for (final action in [
-        _Command.rename,
+        if (c.layout.active)
+          c.layout.locked(node.nodeId) ? _Command.unlock : _Command.lock,
+        if (editable) _Command.rename,
         if (_canAdd(node)) _Command.child,
-        if (node.archivedBy == null) _Command.sibling,
+        if (editable && node.archivedBy == null) _Command.sibling,
         if (node.task != null) _Command.link,
         if (node.task?.isTodo == true) _Command.defer,
-        if (node.task != null) _Command.select,
+        if (c.editor.accepts(node)) _Command.select,
         _Command.details,
       ])
         PopupMenuItem<_Command>(
@@ -173,7 +181,7 @@ KeyEventResult canvasKey(
       unawaited(searchWorkspace(context, c));
     } else if (key == LogicalKeyboardKey.keyZ ||
         key == LogicalKeyboardKey.keyY) {
-      if (editor.redo == (key == LogicalKeyboardKey.keyY)) {
+      if (editor.willRedo == (key == LogicalKeyboardKey.keyY)) {
         unawaited(reverseWorkspace(context, c));
       }
     } else {

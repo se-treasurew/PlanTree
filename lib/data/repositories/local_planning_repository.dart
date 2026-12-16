@@ -20,6 +20,7 @@ import '../../domain/services/planning_edit_service.dart';
 import '../../domain/services/task_lifecycle_service.dart';
 import '../local/app_database.dart';
 import '../local/planning_scope.dart';
+import 'local_canvas_layout_repository.dart';
 import 'local_task_repository.dart';
 import 'planning_journal.dart';
 import 'planning_transaction.dart';
@@ -36,6 +37,8 @@ class LocalPlanningRepository implements PlanningWorkspaceRepository {
       _tasks = LocalTaskRepository(_db, clockUtc: clock);
 
   final AppDatabase _db;
+  @override
+  late final layouts = LocalCanvasLayoutRepository(_db);
   final LocalTaskRepository _tasks;
   final DateTime Function() _clock;
   static const _lifecycle = TaskLifecycleService();

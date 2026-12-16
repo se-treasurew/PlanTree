@@ -10,6 +10,7 @@ import '../../widgets/linear_surface_button.dart';
 import 'planning_actions.dart';
 import 'planning_event_dialog.dart';
 import 'preview_controller.dart';
+import 'preview_controls.dart';
 import 'preview_history.dart';
 import 'preview_label.dart';
 
@@ -58,6 +59,13 @@ class PreviewInspector extends StatelessWidget {
       if (sheet) onClose();
       action();
     }
+
+    final navigation = [
+      if (controller case final WorkspaceTreeController c
+          when c.layout.active && sheet)
+        CanvasLockButton(layout: c.layout, touch: sheet, onClose: onClose),
+      if (task != null) ...taskNavigation(controller, task, record, sheet, go),
+    ];
 
     return ColoredBox(
       color: t.bgSurface,
@@ -168,14 +176,7 @@ class PreviewInspector extends StatelessWidget {
                       spacing: t.space2,
                       runSpacing: t.space2,
                       children: [
-                        if (task != null)
-                          ...taskNavigation(
-                            controller,
-                            task,
-                            record,
-                            sheet,
-                            go,
-                          ),
+                        ...navigation,
                         if (data.isLocal)
                           for (final action in planningActions(
                             node,

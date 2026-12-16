@@ -25,6 +25,7 @@ class WorkspaceTreeController extends PreviewController {
   }
 
   late final editor = WorkspaceEditor(this);
+  late final layout = WorkspaceLayout(this);
   void _updateEditor() {
     if (!_disposed) notifyListeners();
   }
@@ -86,8 +87,11 @@ class WorkspaceTreeController extends PreviewController {
   }
 
   @override
-  String get sourceHint =>
-      byTime ? '拖动待办到另一个周期或顶部改期栏。改期保留上级，历史安排只读。' : '拖动任务可更换上级，任务和下级的时间保持不变。';
+  String get sourceHint => layout.active
+      ? '自由布局 · 拖动只调整本机位置，改挂和改期请用任务菜单。'
+      : byTime
+      ? '拖动待办到另一个周期或顶部改期栏。改期保留上级，历史安排只读。'
+      : '拖动任务可更换上级，任务和下级的时间保持不变。';
 
   @override
   Set<String> get folded =>
@@ -184,6 +188,7 @@ class WorkspaceTreeController extends PreviewController {
       revealTaskId: _temporary,
     );
     projection = result.tree;
+    layout.attach();
     editor.reconcile();
     matches = result.taskIds;
     if (_temporary != null &&
@@ -195,7 +200,15 @@ class WorkspaceTreeController extends PreviewController {
 
   void pauseHistory() {
     editor.resetTools();
+    layout.cancel();
     _subscribe(null);
+  }
+
+  @override
+  void toggleMode() {
+    layout.cancel();
+    if (editor.layoutOnly) editor.resetTools();
+    super.toggleMode();
   }
 
   void retryHistory() {
@@ -240,6 +253,7 @@ class WorkspaceTreeController extends PreviewController {
   @override
   void dispose() {
     unawaited(_visits?.cancel());
+    layout.dispose();
     editor.dispose();
     draggingTime.dispose();
     super.dispose();

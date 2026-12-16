@@ -59,15 +59,16 @@ class PreviewNode extends StatelessWidget {
         title: active.editor.editing!.title,
       );
     }
-    final picking = editor?.multi == true && node.task != null;
+    final picking = editor != null && editor.multi && editor.accepts(node);
     final task = controller.data.tasks[node.taskId];
     final hidden =
         task != null &&
         !PlanningCalendarViews.of(context)
             .isGranularityVisible(task.granularity);
     final caption = hidden ? '视图已隐藏 · ${info.caption}' : info.caption;
-    final timeNode = controller is WorkspaceTreeController && controller.byTime;
-    final canMove = timeNode && node.task?.isTodo == true;
+    final timeNode = active is WorkspaceTreeController && active.byTime;
+    final canMove =
+        timeNode && node.task?.isTodo == true && !active.layout.active;
     final historical = node.record != null;
     final container =
         node.kind == DisplayKind.period ||
@@ -194,7 +195,10 @@ class PreviewNode extends StatelessWidget {
               tooltip: folded ? '展开分支' : '折叠分支',
               iconSize: 18,
               color: t.textSecondary,
-              onPressed: () => controller.toggleFold(node),
+              onPressed: () {
+                if (editor?.suppressCardTap == true) return;
+                controller.toggleFold(node);
+              },
               icon: Icon(folded ? Icons.chevron_right : Icons.expand_more),
             ),
         ],

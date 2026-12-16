@@ -2,11 +2,13 @@
 param(
   [ValidateSet('Windows','Android','Both')][string]$Platform = 'Both',
   [switch]$Offline,
+  [switch]$Fresh,
   [switch]$Local,
   [switch]$History,
   [switch]$Sync,
   [switch]$Workspace,
-  [switch]$Editor
+  [switch]$Editor,
+  [switch]$Canvas
 )
 
 $ErrorActionPreference = 'Stop'
@@ -18,9 +20,9 @@ $win = $Platform -ne 'Android'
 $apk = $Platform -ne 'Windows'
 $utf8 = [Text.UTF8Encoding]::new($false)
 $oldPreview = $env:PLANTREE_ANDROID_PREVIEW_SIGNING
-if (@($Local,$History,$Sync,$Workspace,$Editor | Where-Object { $_.IsPresent }).Count -gt 1) { throw 'Choose only one preview' }
+if (@($Local,$History,$Sync,$Workspace,$Editor,$Canvas | Where-Object { $_.IsPresent }).Count -gt 1) { throw 'Choose only one preview' }
 # Same test profiles and Android package as P5, separate build and shortcuts.
-if ($Editor) { $Workspace = $true }
+if ($Editor -or $Canvas) { $Workspace = $true }
 if ($Sync -and $Platform -ne 'Windows') { throw 'Use -Sync -Platform Windows for the two-device lab' }
 $entrypoint = if ($Local -or $History) { 'lib/main_v3_local.dart' } else { 'lib/main_v3_preview.dart' }
 $appSuffix = if ($History) { '.preview.v3.history' } elseif ($Local) { '.preview.v3.local' } else { '.preview.v3' }
@@ -40,20 +42,67 @@ if ($Workspace) {
   $label = if ($Editor) { 'PlanTree V3 Editor' } else { 'PlanTree V3 Workspace' }
   $linkName = if ($Editor) { 'PlanTree-P6-Editor.lnk' } else { 'PlanTree-P5-Workspace.lnk' }
   $apkName = if ($Editor) { 'PlanTree-v3-p6-preview.apk' } else { 'PlanTree-v3-p5-preview.apk' }
+  if ($Canvas) {
+    $phase = 'P7.1'
+    $label = 'PlanTree V3 Canvas'
+    $linkName = 'PlanTree-P7.1-Canvas.lnk'
+    $apkName = 'PlanTree-v3-p7.1-preview.apk'
+  }
 }
 
-# Use separate native build folders so an open V2 preview keeps its own DLLs,
-# startup profile and application assets. Only copy project source.
+# Reuse Flutter/Gradle/CMake outputs only when the SDK, native project,
+# dependencies and assets match. Dart edits (including adds/deletes) are
+# incremental. The source snapshot and runnable artifacts stay per-run.
+function Sync-WorkspaceCache {
+  $inputs = Get-ChildItem -LiteralPath $snapshot -File -Force -Recurse
+  $flutterBin = Split-Path -Parent (Get-Command flutter -CommandType Application | Select-Object -First 1).Source
+  $sdkVersion = Join-Path $flutterBin 'cache\flutter.version.json'
+  $identity = @($flutterBin)
+  if (Test-Path -LiteralPath $sdkVersion) { $identity += (Get-FileHash -LiteralPath $sdkVersion).Hash }
+  $hashes = @{}
+  foreach ($file in ($inputs | Sort-Object FullName)) {
+    $path = $file.FullName.Substring($snapshot.Length + 1)
+    $hashes[$path] = (Get-FileHash -LiteralPath $file.FullName).Hash
+    if (!$path.StartsWith('lib\')) { $identity += "$path=$($hashes[$path])" }
+  }
+  $sha = [Security.Cryptography.SHA256]::Create()
+  try {
+    $digest = $sha.ComputeHash($utf8.GetBytes(($identity -join "`n")))
+    $key = [BitConverter]::ToString($digest).Replace('-','').Substring(0,16)
+  } finally { $sha.Dispose() }
+  $cache = Join-Path $root ".ccs-temp\v3-cache\$key"
+  $library = Join-Path $cache 'lib'
+  if (Test-Path -LiteralPath (Join-Path $cache 'android\key.properties')) { throw 'Unexpected private build input in cache' }
+  if (Test-Path -LiteralPath $library) {
+    # Only remove stale, generated source copies in this cache's lib directory.
+    foreach ($file in Get-ChildItem -LiteralPath $library -Recurse -File -Force) {
+      $path = $file.FullName.Substring($cache.Length + 1)
+      if (!$hashes.ContainsKey($path)) { Remove-Item -LiteralPath $file.FullName }
+    }
+  }
+  foreach ($path in $hashes.Keys) {
+    $dst = Join-Path $cache $path
+    if ((Test-Path -LiteralPath $dst -PathType Leaf) -and (Get-FileHash -LiteralPath $dst).Hash -eq $hashes[$path]) { continue }
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dst) | Out-Null
+    Copy-Item -LiteralPath (Join-Path $snapshot $path) -Destination $dst
+    # A reverted source may predate the last successful incremental build.
+    [IO.File]::SetLastWriteTimeUtc($dst,[DateTime]::UtcNow)
+  }
+  return $cache
+}
+
+# Stamp only the isolated snapshot, never the checkout or an open preview.
 foreach ($entry in @('.metadata','analysis_options.yaml','pubspec.yaml','pubspec.lock','assets','lib')) {
   Copy-Item -LiteralPath (Join-Path $root $entry) -Destination $snapshot -Recurse
 }
 $native = @()
 if ($win) { $native += 'windows' }
 if ($apk) { $native += 'android' }
-$files = git -C $root -c core.quotepath=false ls-files -- @native
+$files = git -C $root -c core.quotepath=false ls-files --cached --others --exclude-standard -- @native
 if ($LASTEXITCODE) { throw 'Could not list native sources' }
 foreach ($path in $files) {
-  if ($path -match '(?i)(key\.properties|\.keystore|\.jks|local\.properties)$') { throw 'Unexpected private build input' }
+  if ($path -match '(?i)(key\.properties|\.keystore|\.jks|local\.properties|\.env(?:\..*)?)$') { throw 'Unexpected private build input' }
+  if (!(Test-Path -LiteralPath (Join-Path $root $path) -PathType Leaf)) { continue }
   $dst = Join-Path $snapshot $path
   New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dst) | Out-Null
   Copy-Item -LiteralPath (Join-Path $root $path) -Destination $dst
@@ -88,8 +137,17 @@ if ($apk) {
   }
 }
 
+$buildLock = $null
 Push-Location -LiteralPath $snapshot
 try {
+  $project = $snapshot
+  if ($Workspace) {
+    $lockPath = Join-Path $root '.ccs-temp\v3-previews\workspace.lock'
+    $buildLock = [IO.File]::Open($lockPath,'OpenOrCreate','ReadWrite','None')
+    if (!$Fresh) { $project = Sync-WorkspaceCache }
+    Set-Location -LiteralPath $project
+  }
+  Write-Output "Build directory: $project"
   $pub = @('pub','get','--enforce-lockfile')
   if ($Offline) { $pub += '--offline' }
   & flutter @pub
@@ -101,7 +159,13 @@ try {
   if ($win) {
     & flutter build windows @flags
     if ($LASTEXITCODE) { throw 'Windows preview failed' }
-    $exe = Join-Path $snapshot 'build\windows\x64\runner\Release\plantree.exe'
+    $release = 'build\windows\x64\runner\Release'
+    if ($project -ne $snapshot) {
+      $runner = Join-Path $snapshot 'build\windows\x64\runner'
+      New-Item -ItemType Directory -Path $runner -Force | Out-Null
+      Copy-Item -LiteralPath (Join-Path $project $release) -Destination $runner -Recurse
+    }
+    $exe = Join-Path $snapshot "$release\plantree.exe"
     if (!(Test-Path -LiteralPath $exe)) { throw 'Missing preview executable' }
     $shell = New-Object -ComObject WScript.Shell
     $link = $shell.CreateShortcut((Join-Path $root $linkName))
@@ -117,7 +181,6 @@ try {
       $second.WorkingDirectory = $link.WorkingDirectory
       $second.Arguments = '--dev-instance=v3-workspace-b'
       $second.Description = "PlanTree $phase - second isolated workspace"
-      $second.Save()
       $oldCgo = $env:CGO_ENABLED
       try {
         $env:CGO_ENABLED = '0'
@@ -143,20 +206,12 @@ try {
       $link.Description = 'PlanTree P4 - two isolated devices and a local test service'
       $link.IconLocation = $exe + ',0'
     }
-    $link.Save()
-    if ($Sync) {
-      $saved = $shell.CreateShortcut((Join-Path $root $linkName))
-      if ($saved.WorkingDirectory -ne $folder -or !$saved.Arguments.Contains($launcher)) {
-        throw 'P4 shortcut does not refer to the built preview'
-      }
-    }
-    Write-Output $exe
   }
   if ($apk) {
     $env:PLANTREE_ANDROID_PREVIEW_SIGNING = 'true'
     & flutter build apk @flags
     if ($LASTEXITCODE) { throw 'Android preview failed' }
-    $apkPath = Join-Path $snapshot 'build\app\outputs\flutter-apk\app-release.apk'
+    $apkPath = Join-Path $project 'build\app\outputs\flutter-apk\app-release.apk'
     $sdk = $env:ANDROID_HOME
     if (!$sdk) { $sdk = $env:ANDROID_SDK_ROOT }
     if (!$sdk) { $sdk = Join-Path $env:LOCALAPPDATA 'Android\Sdk' }
@@ -195,7 +250,20 @@ try {
     Copy-Item -LiteralPath $apkPath -Destination $target
     Get-FileHash -LiteralPath $target -Algorithm SHA256
   }
+  # Change the shortcuts only after every requested build has passed.
+  if ($win) {
+    if ($Workspace) { $second.Save() }
+    $link.Save()
+    if ($Sync) {
+      $saved = $shell.CreateShortcut((Join-Path $root $linkName))
+      if ($saved.WorkingDirectory -ne $folder -or !$saved.Arguments.Contains($launcher)) {
+        throw 'P4 shortcut does not refer to the built preview'
+      }
+    }
+    Write-Output $exe
+  }
 } finally {
+  if ($buildLock) { $buildLock.Dispose() }
   $env:PLANTREE_ANDROID_PREVIEW_SIGNING = $oldPreview
   Pop-Location
 }

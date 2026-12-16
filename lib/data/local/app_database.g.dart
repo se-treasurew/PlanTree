@@ -5144,6 +5144,627 @@ class SyncShadowsCompanion extends UpdateCompanion<SyncShadowRow> {
   }
 }
 
+class $CanvasBoardsTable extends CanvasBoards
+    with TableInfo<$CanvasBoardsTable, CanvasBoardRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CanvasBoardsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _boardKeyMeta = const VerificationMeta(
+    'boardKey',
+  );
+  @override
+  late final GeneratedColumn<String> boardKey = GeneratedColumn<String>(
+    'board_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _freeMeta = const VerificationMeta('free');
+  @override
+  late final GeneratedColumn<bool> free = GeneratedColumn<bool>(
+    'free',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("free" IN (0, 1))',
+    ),
+  );
+  static const VerificationMeta _revisionMeta = const VerificationMeta(
+    'revision',
+  );
+  @override
+  late final GeneratedColumn<int> revision = GeneratedColumn<int>(
+    'revision',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [boardKey, free, revision];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'canvas_boards';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CanvasBoardRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('board_key')) {
+      context.handle(
+        _boardKeyMeta,
+        boardKey.isAcceptableOrUnknown(data['board_key']!, _boardKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_boardKeyMeta);
+    }
+    if (data.containsKey('free')) {
+      context.handle(
+        _freeMeta,
+        free.isAcceptableOrUnknown(data['free']!, _freeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_freeMeta);
+    }
+    if (data.containsKey('revision')) {
+      context.handle(
+        _revisionMeta,
+        revision.isAcceptableOrUnknown(data['revision']!, _revisionMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_revisionMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {boardKey};
+  @override
+  CanvasBoardRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CanvasBoardRow(
+      boardKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}board_key'],
+      )!,
+      free: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}free'],
+      )!,
+      revision: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}revision'],
+      )!,
+    );
+  }
+
+  @override
+  $CanvasBoardsTable createAlias(String alias) {
+    return $CanvasBoardsTable(attachedDatabase, alias);
+  }
+}
+
+class CanvasBoardRow extends DataClass implements Insertable<CanvasBoardRow> {
+  final String boardKey;
+  final bool free;
+  final int revision;
+  const CanvasBoardRow({
+    required this.boardKey,
+    required this.free,
+    required this.revision,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['board_key'] = Variable<String>(boardKey);
+    map['free'] = Variable<bool>(free);
+    map['revision'] = Variable<int>(revision);
+    return map;
+  }
+
+  CanvasBoardsCompanion toCompanion(bool nullToAbsent) {
+    return CanvasBoardsCompanion(
+      boardKey: Value(boardKey),
+      free: Value(free),
+      revision: Value(revision),
+    );
+  }
+
+  factory CanvasBoardRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CanvasBoardRow(
+      boardKey: serializer.fromJson<String>(json['boardKey']),
+      free: serializer.fromJson<bool>(json['free']),
+      revision: serializer.fromJson<int>(json['revision']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'boardKey': serializer.toJson<String>(boardKey),
+      'free': serializer.toJson<bool>(free),
+      'revision': serializer.toJson<int>(revision),
+    };
+  }
+
+  CanvasBoardRow copyWith({String? boardKey, bool? free, int? revision}) =>
+      CanvasBoardRow(
+        boardKey: boardKey ?? this.boardKey,
+        free: free ?? this.free,
+        revision: revision ?? this.revision,
+      );
+  CanvasBoardRow copyWithCompanion(CanvasBoardsCompanion data) {
+    return CanvasBoardRow(
+      boardKey: data.boardKey.present ? data.boardKey.value : this.boardKey,
+      free: data.free.present ? data.free.value : this.free,
+      revision: data.revision.present ? data.revision.value : this.revision,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CanvasBoardRow(')
+          ..write('boardKey: $boardKey, ')
+          ..write('free: $free, ')
+          ..write('revision: $revision')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(boardKey, free, revision);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CanvasBoardRow &&
+          other.boardKey == this.boardKey &&
+          other.free == this.free &&
+          other.revision == this.revision);
+}
+
+class CanvasBoardsCompanion extends UpdateCompanion<CanvasBoardRow> {
+  final Value<String> boardKey;
+  final Value<bool> free;
+  final Value<int> revision;
+  final Value<int> rowid;
+  const CanvasBoardsCompanion({
+    this.boardKey = const Value.absent(),
+    this.free = const Value.absent(),
+    this.revision = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CanvasBoardsCompanion.insert({
+    required String boardKey,
+    required bool free,
+    required int revision,
+    this.rowid = const Value.absent(),
+  }) : boardKey = Value(boardKey),
+       free = Value(free),
+       revision = Value(revision);
+  static Insertable<CanvasBoardRow> custom({
+    Expression<String>? boardKey,
+    Expression<bool>? free,
+    Expression<int>? revision,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (boardKey != null) 'board_key': boardKey,
+      if (free != null) 'free': free,
+      if (revision != null) 'revision': revision,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CanvasBoardsCompanion copyWith({
+    Value<String>? boardKey,
+    Value<bool>? free,
+    Value<int>? revision,
+    Value<int>? rowid,
+  }) {
+    return CanvasBoardsCompanion(
+      boardKey: boardKey ?? this.boardKey,
+      free: free ?? this.free,
+      revision: revision ?? this.revision,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (boardKey.present) {
+      map['board_key'] = Variable<String>(boardKey.value);
+    }
+    if (free.present) {
+      map['free'] = Variable<bool>(free.value);
+    }
+    if (revision.present) {
+      map['revision'] = Variable<int>(revision.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CanvasBoardsCompanion(')
+          ..write('boardKey: $boardKey, ')
+          ..write('free: $free, ')
+          ..write('revision: $revision, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $CanvasPositionsTable extends CanvasPositions
+    with TableInfo<$CanvasPositionsTable, CanvasPositionRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CanvasPositionsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _boardKeyMeta = const VerificationMeta(
+    'boardKey',
+  );
+  @override
+  late final GeneratedColumn<String> boardKey = GeneratedColumn<String>(
+    'board_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES canvas_boards (board_key)',
+    ),
+  );
+  static const VerificationMeta _nodeIdMeta = const VerificationMeta('nodeId');
+  @override
+  late final GeneratedColumn<String> nodeId = GeneratedColumn<String>(
+    'node_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _xMeta = const VerificationMeta('x');
+  @override
+  late final GeneratedColumn<double> x = GeneratedColumn<double>(
+    'x',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _yMeta = const VerificationMeta('y');
+  @override
+  late final GeneratedColumn<double> y = GeneratedColumn<double>(
+    'y',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _lockedMeta = const VerificationMeta('locked');
+  @override
+  late final GeneratedColumn<bool> locked = GeneratedColumn<bool>(
+    'locked',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("locked" IN (0, 1))',
+    ),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [boardKey, nodeId, x, y, locked];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'canvas_positions';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CanvasPositionRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('board_key')) {
+      context.handle(
+        _boardKeyMeta,
+        boardKey.isAcceptableOrUnknown(data['board_key']!, _boardKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_boardKeyMeta);
+    }
+    if (data.containsKey('node_id')) {
+      context.handle(
+        _nodeIdMeta,
+        nodeId.isAcceptableOrUnknown(data['node_id']!, _nodeIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nodeIdMeta);
+    }
+    if (data.containsKey('x')) {
+      context.handle(_xMeta, x.isAcceptableOrUnknown(data['x']!, _xMeta));
+    } else if (isInserting) {
+      context.missing(_xMeta);
+    }
+    if (data.containsKey('y')) {
+      context.handle(_yMeta, y.isAcceptableOrUnknown(data['y']!, _yMeta));
+    } else if (isInserting) {
+      context.missing(_yMeta);
+    }
+    if (data.containsKey('locked')) {
+      context.handle(
+        _lockedMeta,
+        locked.isAcceptableOrUnknown(data['locked']!, _lockedMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_lockedMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {boardKey, nodeId};
+  @override
+  CanvasPositionRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CanvasPositionRow(
+      boardKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}board_key'],
+      )!,
+      nodeId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}node_id'],
+      )!,
+      x: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}x'],
+      )!,
+      y: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}y'],
+      )!,
+      locked: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}locked'],
+      )!,
+    );
+  }
+
+  @override
+  $CanvasPositionsTable createAlias(String alias) {
+    return $CanvasPositionsTable(attachedDatabase, alias);
+  }
+}
+
+class CanvasPositionRow extends DataClass
+    implements Insertable<CanvasPositionRow> {
+  final String boardKey;
+  final String nodeId;
+  final double x;
+  final double y;
+  final bool locked;
+  const CanvasPositionRow({
+    required this.boardKey,
+    required this.nodeId,
+    required this.x,
+    required this.y,
+    required this.locked,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['board_key'] = Variable<String>(boardKey);
+    map['node_id'] = Variable<String>(nodeId);
+    map['x'] = Variable<double>(x);
+    map['y'] = Variable<double>(y);
+    map['locked'] = Variable<bool>(locked);
+    return map;
+  }
+
+  CanvasPositionsCompanion toCompanion(bool nullToAbsent) {
+    return CanvasPositionsCompanion(
+      boardKey: Value(boardKey),
+      nodeId: Value(nodeId),
+      x: Value(x),
+      y: Value(y),
+      locked: Value(locked),
+    );
+  }
+
+  factory CanvasPositionRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CanvasPositionRow(
+      boardKey: serializer.fromJson<String>(json['boardKey']),
+      nodeId: serializer.fromJson<String>(json['nodeId']),
+      x: serializer.fromJson<double>(json['x']),
+      y: serializer.fromJson<double>(json['y']),
+      locked: serializer.fromJson<bool>(json['locked']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'boardKey': serializer.toJson<String>(boardKey),
+      'nodeId': serializer.toJson<String>(nodeId),
+      'x': serializer.toJson<double>(x),
+      'y': serializer.toJson<double>(y),
+      'locked': serializer.toJson<bool>(locked),
+    };
+  }
+
+  CanvasPositionRow copyWith({
+    String? boardKey,
+    String? nodeId,
+    double? x,
+    double? y,
+    bool? locked,
+  }) => CanvasPositionRow(
+    boardKey: boardKey ?? this.boardKey,
+    nodeId: nodeId ?? this.nodeId,
+    x: x ?? this.x,
+    y: y ?? this.y,
+    locked: locked ?? this.locked,
+  );
+  CanvasPositionRow copyWithCompanion(CanvasPositionsCompanion data) {
+    return CanvasPositionRow(
+      boardKey: data.boardKey.present ? data.boardKey.value : this.boardKey,
+      nodeId: data.nodeId.present ? data.nodeId.value : this.nodeId,
+      x: data.x.present ? data.x.value : this.x,
+      y: data.y.present ? data.y.value : this.y,
+      locked: data.locked.present ? data.locked.value : this.locked,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CanvasPositionRow(')
+          ..write('boardKey: $boardKey, ')
+          ..write('nodeId: $nodeId, ')
+          ..write('x: $x, ')
+          ..write('y: $y, ')
+          ..write('locked: $locked')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(boardKey, nodeId, x, y, locked);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CanvasPositionRow &&
+          other.boardKey == this.boardKey &&
+          other.nodeId == this.nodeId &&
+          other.x == this.x &&
+          other.y == this.y &&
+          other.locked == this.locked);
+}
+
+class CanvasPositionsCompanion extends UpdateCompanion<CanvasPositionRow> {
+  final Value<String> boardKey;
+  final Value<String> nodeId;
+  final Value<double> x;
+  final Value<double> y;
+  final Value<bool> locked;
+  final Value<int> rowid;
+  const CanvasPositionsCompanion({
+    this.boardKey = const Value.absent(),
+    this.nodeId = const Value.absent(),
+    this.x = const Value.absent(),
+    this.y = const Value.absent(),
+    this.locked = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CanvasPositionsCompanion.insert({
+    required String boardKey,
+    required String nodeId,
+    required double x,
+    required double y,
+    required bool locked,
+    this.rowid = const Value.absent(),
+  }) : boardKey = Value(boardKey),
+       nodeId = Value(nodeId),
+       x = Value(x),
+       y = Value(y),
+       locked = Value(locked);
+  static Insertable<CanvasPositionRow> custom({
+    Expression<String>? boardKey,
+    Expression<String>? nodeId,
+    Expression<double>? x,
+    Expression<double>? y,
+    Expression<bool>? locked,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (boardKey != null) 'board_key': boardKey,
+      if (nodeId != null) 'node_id': nodeId,
+      if (x != null) 'x': x,
+      if (y != null) 'y': y,
+      if (locked != null) 'locked': locked,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CanvasPositionsCompanion copyWith({
+    Value<String>? boardKey,
+    Value<String>? nodeId,
+    Value<double>? x,
+    Value<double>? y,
+    Value<bool>? locked,
+    Value<int>? rowid,
+  }) {
+    return CanvasPositionsCompanion(
+      boardKey: boardKey ?? this.boardKey,
+      nodeId: nodeId ?? this.nodeId,
+      x: x ?? this.x,
+      y: y ?? this.y,
+      locked: locked ?? this.locked,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (boardKey.present) {
+      map['board_key'] = Variable<String>(boardKey.value);
+    }
+    if (nodeId.present) {
+      map['node_id'] = Variable<String>(nodeId.value);
+    }
+    if (x.present) {
+      map['x'] = Variable<double>(x.value);
+    }
+    if (y.present) {
+      map['y'] = Variable<double>(y.value);
+    }
+    if (locked.present) {
+      map['locked'] = Variable<bool>(locked.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CanvasPositionsCompanion(')
+          ..write('boardKey: $boardKey, ')
+          ..write('nodeId: $nodeId, ')
+          ..write('x: $x, ')
+          ..write('y: $y, ')
+          ..write('locked: $locked, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -5159,6 +5780,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $SyncOutboxTable syncOutbox = $SyncOutboxTable(this);
   late final $SyncConflictsTable syncConflicts = $SyncConflictsTable(this);
   late final $SyncShadowsTable syncShadows = $SyncShadowsTable(this);
+  late final $CanvasBoardsTable canvasBoards = $CanvasBoardsTable(this);
+  late final $CanvasPositionsTable canvasPositions = $CanvasPositionsTable(
+    this,
+  );
   late final Index idxTasksGranularityPeriod = Index(
     'idx_tasks_granularity_period',
     'CREATE INDEX idx_tasks_granularity_period ON tasks (deleted_at, granularity, period_key, sort_order)',
@@ -5205,6 +5830,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     syncOutbox,
     syncConflicts,
     syncShadows,
+    canvasBoards,
+    canvasPositions,
     idxTasksGranularityPeriod,
     idxTasksParentId,
     idxTasksGoalId,
@@ -8513,6 +9140,601 @@ typedef $$SyncShadowsTableProcessedTableManager =
       SyncShadowRow,
       PrefetchHooks Function()
     >;
+typedef $$CanvasBoardsTableCreateCompanionBuilder =
+    CanvasBoardsCompanion Function({
+      required String boardKey,
+      required bool free,
+      required int revision,
+      Value<int> rowid,
+    });
+typedef $$CanvasBoardsTableUpdateCompanionBuilder =
+    CanvasBoardsCompanion Function({
+      Value<String> boardKey,
+      Value<bool> free,
+      Value<int> revision,
+      Value<int> rowid,
+    });
+
+final class $$CanvasBoardsTableReferences
+    extends BaseReferences<_$AppDatabase, $CanvasBoardsTable, CanvasBoardRow> {
+  $$CanvasBoardsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static MultiTypedResultKey<$CanvasPositionsTable, List<CanvasPositionRow>>
+  _canvasPositionsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.canvasPositions,
+    aliasName: 'canvas_boards__board_key__canvas_positions__board_key',
+  );
+
+  $$CanvasPositionsTableProcessedTableManager get canvasPositionsRefs {
+    final manager =
+        $$CanvasPositionsTableTableManager($_db, $_db.canvasPositions).filter(
+          (f) =>
+              f.boardKey.boardKey.sqlEquals($_itemColumn<String>('board_key')!),
+        );
+
+    final cache = $_typedResult.readTableOrNull(
+      _canvasPositionsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$CanvasBoardsTableFilterComposer
+    extends Composer<_$AppDatabase, $CanvasBoardsTable> {
+  $$CanvasBoardsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get boardKey => $composableBuilder(
+    column: $table.boardKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get free => $composableBuilder(
+    column: $table.free,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get revision => $composableBuilder(
+    column: $table.revision,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  Expression<bool> canvasPositionsRefs(
+    Expression<bool> Function($$CanvasPositionsTableFilterComposer f) f,
+  ) {
+    final $$CanvasPositionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.boardKey,
+      referencedTable: $db.canvasPositions,
+      getReferencedColumn: (t) => t.boardKey,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CanvasPositionsTableFilterComposer(
+            $db: $db,
+            $table: $db.canvasPositions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$CanvasBoardsTableOrderingComposer
+    extends Composer<_$AppDatabase, $CanvasBoardsTable> {
+  $$CanvasBoardsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get boardKey => $composableBuilder(
+    column: $table.boardKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get free => $composableBuilder(
+    column: $table.free,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get revision => $composableBuilder(
+    column: $table.revision,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$CanvasBoardsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CanvasBoardsTable> {
+  $$CanvasBoardsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get boardKey =>
+      $composableBuilder(column: $table.boardKey, builder: (column) => column);
+
+  GeneratedColumn<bool> get free =>
+      $composableBuilder(column: $table.free, builder: (column) => column);
+
+  GeneratedColumn<int> get revision =>
+      $composableBuilder(column: $table.revision, builder: (column) => column);
+
+  Expression<T> canvasPositionsRefs<T extends Object>(
+    Expression<T> Function($$CanvasPositionsTableAnnotationComposer a) f,
+  ) {
+    final $$CanvasPositionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.boardKey,
+      referencedTable: $db.canvasPositions,
+      getReferencedColumn: (t) => t.boardKey,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CanvasPositionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.canvasPositions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$CanvasBoardsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CanvasBoardsTable,
+          CanvasBoardRow,
+          $$CanvasBoardsTableFilterComposer,
+          $$CanvasBoardsTableOrderingComposer,
+          $$CanvasBoardsTableAnnotationComposer,
+          $$CanvasBoardsTableCreateCompanionBuilder,
+          $$CanvasBoardsTableUpdateCompanionBuilder,
+          (CanvasBoardRow, $$CanvasBoardsTableReferences),
+          CanvasBoardRow,
+          PrefetchHooks Function({bool canvasPositionsRefs})
+        > {
+  $$CanvasBoardsTableTableManager(_$AppDatabase db, $CanvasBoardsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CanvasBoardsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CanvasBoardsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CanvasBoardsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> boardKey = const Value.absent(),
+                Value<bool> free = const Value.absent(),
+                Value<int> revision = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CanvasBoardsCompanion(
+                boardKey: boardKey,
+                free: free,
+                revision: revision,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String boardKey,
+                required bool free,
+                required int revision,
+                Value<int> rowid = const Value.absent(),
+              }) => CanvasBoardsCompanion.insert(
+                boardKey: boardKey,
+                free: free,
+                revision: revision,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CanvasBoardsTable, CanvasBoardRow>(table),
+                  $$CanvasBoardsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({canvasPositionsRefs = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [
+                if (canvasPositionsRefs) db.canvasPositions,
+              ],
+              addJoins: null,
+              getPrefetchedDataCallback: (items) async {
+                return [
+                  if (canvasPositionsRefs)
+                    await $_getPrefetchedDataByColumns<
+                      CanvasBoardRow,
+                      $CanvasBoardsTable,
+                      CanvasPositionRow,
+                      $CanvasPositionsTable
+                    >(
+                      currentTable: table,
+                      referencedTable: $$CanvasBoardsTableReferences
+                          ._canvasPositionsRefsTable(db),
+                      managerFromTypedResult: (p0) =>
+                          $$CanvasBoardsTableReferences(
+                            db,
+                            table,
+                            p0,
+                          ).canvasPositionsRefs,
+                      currentColumn: 'board_key',
+                      referencedColumn: 'board_key',
+                      typedResults: items,
+                    ),
+                ];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$CanvasBoardsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CanvasBoardsTable,
+      CanvasBoardRow,
+      $$CanvasBoardsTableFilterComposer,
+      $$CanvasBoardsTableOrderingComposer,
+      $$CanvasBoardsTableAnnotationComposer,
+      $$CanvasBoardsTableCreateCompanionBuilder,
+      $$CanvasBoardsTableUpdateCompanionBuilder,
+      (CanvasBoardRow, $$CanvasBoardsTableReferences),
+      CanvasBoardRow,
+      PrefetchHooks Function({bool canvasPositionsRefs})
+    >;
+typedef $$CanvasPositionsTableCreateCompanionBuilder =
+    CanvasPositionsCompanion Function({
+      required String boardKey,
+      required String nodeId,
+      required double x,
+      required double y,
+      required bool locked,
+      Value<int> rowid,
+    });
+typedef $$CanvasPositionsTableUpdateCompanionBuilder =
+    CanvasPositionsCompanion Function({
+      Value<String> boardKey,
+      Value<String> nodeId,
+      Value<double> x,
+      Value<double> y,
+      Value<bool> locked,
+      Value<int> rowid,
+    });
+
+final class $$CanvasPositionsTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $CanvasPositionsTable,
+          CanvasPositionRow
+        > {
+  $$CanvasPositionsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $CanvasBoardsTable _boardKeyTable(_$AppDatabase db) => db.canvasBoards
+      .createAlias('canvas_positions__board_key__canvas_boards__board_key');
+
+  $$CanvasBoardsTableProcessedTableManager get boardKey {
+    final $_column = $_itemColumn<String>('board_key')!;
+
+    final manager = $$CanvasBoardsTableTableManager(
+      $_db,
+      $_db.canvasBoards,
+    ).filter((f) => f.boardKey.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_boardKeyTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$CanvasPositionsTableFilterComposer
+    extends Composer<_$AppDatabase, $CanvasPositionsTable> {
+  $$CanvasPositionsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get nodeId => $composableBuilder(
+    column: $table.nodeId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get x => $composableBuilder(
+    column: $table.x,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get y => $composableBuilder(
+    column: $table.y,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get locked => $composableBuilder(
+    column: $table.locked,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$CanvasBoardsTableFilterComposer get boardKey {
+    final $$CanvasBoardsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.boardKey,
+      referencedTable: $db.canvasBoards,
+      getReferencedColumn: (t) => t.boardKey,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CanvasBoardsTableFilterComposer(
+            $db: $db,
+            $table: $db.canvasBoards,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CanvasPositionsTableOrderingComposer
+    extends Composer<_$AppDatabase, $CanvasPositionsTable> {
+  $$CanvasPositionsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get nodeId => $composableBuilder(
+    column: $table.nodeId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get x => $composableBuilder(
+    column: $table.x,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get y => $composableBuilder(
+    column: $table.y,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get locked => $composableBuilder(
+    column: $table.locked,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$CanvasBoardsTableOrderingComposer get boardKey {
+    final $$CanvasBoardsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.boardKey,
+      referencedTable: $db.canvasBoards,
+      getReferencedColumn: (t) => t.boardKey,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CanvasBoardsTableOrderingComposer(
+            $db: $db,
+            $table: $db.canvasBoards,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CanvasPositionsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CanvasPositionsTable> {
+  $$CanvasPositionsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get nodeId =>
+      $composableBuilder(column: $table.nodeId, builder: (column) => column);
+
+  GeneratedColumn<double> get x =>
+      $composableBuilder(column: $table.x, builder: (column) => column);
+
+  GeneratedColumn<double> get y =>
+      $composableBuilder(column: $table.y, builder: (column) => column);
+
+  GeneratedColumn<bool> get locked =>
+      $composableBuilder(column: $table.locked, builder: (column) => column);
+
+  $$CanvasBoardsTableAnnotationComposer get boardKey {
+    final $$CanvasBoardsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.boardKey,
+      referencedTable: $db.canvasBoards,
+      getReferencedColumn: (t) => t.boardKey,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CanvasBoardsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.canvasBoards,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CanvasPositionsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CanvasPositionsTable,
+          CanvasPositionRow,
+          $$CanvasPositionsTableFilterComposer,
+          $$CanvasPositionsTableOrderingComposer,
+          $$CanvasPositionsTableAnnotationComposer,
+          $$CanvasPositionsTableCreateCompanionBuilder,
+          $$CanvasPositionsTableUpdateCompanionBuilder,
+          (CanvasPositionRow, $$CanvasPositionsTableReferences),
+          CanvasPositionRow,
+          PrefetchHooks Function({bool boardKey})
+        > {
+  $$CanvasPositionsTableTableManager(
+    _$AppDatabase db,
+    $CanvasPositionsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CanvasPositionsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CanvasPositionsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CanvasPositionsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> boardKey = const Value.absent(),
+                Value<String> nodeId = const Value.absent(),
+                Value<double> x = const Value.absent(),
+                Value<double> y = const Value.absent(),
+                Value<bool> locked = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CanvasPositionsCompanion(
+                boardKey: boardKey,
+                nodeId: nodeId,
+                x: x,
+                y: y,
+                locked: locked,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String boardKey,
+                required String nodeId,
+                required double x,
+                required double y,
+                required bool locked,
+                Value<int> rowid = const Value.absent(),
+              }) => CanvasPositionsCompanion.insert(
+                boardKey: boardKey,
+                nodeId: nodeId,
+                x: x,
+                y: y,
+                locked: locked,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CanvasPositionsTable, CanvasPositionRow>(table),
+                  $$CanvasPositionsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({boardKey = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (boardKey) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.boardKey,
+                        referencedTable: $$CanvasPositionsTableReferences
+                            ._boardKeyTable(db),
+                        referencedColumn: $$CanvasPositionsTableReferences
+                            ._boardKeyTable(db)
+                            .boardKey,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$CanvasPositionsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CanvasPositionsTable,
+      CanvasPositionRow,
+      $$CanvasPositionsTableFilterComposer,
+      $$CanvasPositionsTableOrderingComposer,
+      $$CanvasPositionsTableAnnotationComposer,
+      $$CanvasPositionsTableCreateCompanionBuilder,
+      $$CanvasPositionsTableUpdateCompanionBuilder,
+      (CanvasPositionRow, $$CanvasPositionsTableReferences),
+      CanvasPositionRow,
+      PrefetchHooks Function({bool boardKey})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -8535,4 +9757,8 @@ class $AppDatabaseManager {
       $$SyncConflictsTableTableManager(_db, _db.syncConflicts);
   $$SyncShadowsTableTableManager get syncShadows =>
       $$SyncShadowsTableTableManager(_db, _db.syncShadows);
+  $$CanvasBoardsTableTableManager get canvasBoards =>
+      $$CanvasBoardsTableTableManager(_db, _db.canvasBoards);
+  $$CanvasPositionsTableTableManager get canvasPositions =>
+      $$CanvasPositionsTableTableManager(_db, _db.canvasPositions);
 }

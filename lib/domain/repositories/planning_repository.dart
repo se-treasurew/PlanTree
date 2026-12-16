@@ -7,6 +7,7 @@ import '../models/task_color.dart';
 import '../models/task_item.dart';
 import '../models/task_parent.dart';
 import '../models/task_status.dart';
+import 'canvas_layout_repository.dart';
 import 'task_repository.dart';
 
 enum GoalAction { complete, reopen, archive, unarchive, delete }
@@ -15,6 +16,7 @@ enum GoalAction { complete, reopen, archive, unarchive, delete }
 /// the entire event log. Full snapshots remain available for backup and labs.
 abstract interface class PlanningWorkspaceRepository
     implements PlanningRepository {
+  CanvasLayoutRepository get layouts;
   Future<PlanningSnapshot> loadCurrent();
   Stream<PlanningSnapshot> watchCurrent();
   Stream<List<PlanRecord>> watchPeriods(Set<String> periods);

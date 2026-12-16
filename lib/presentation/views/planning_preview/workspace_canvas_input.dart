@@ -11,8 +11,37 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/planning_snapshot.dart';
 import '../../../domain/services/tree_graph_layout_service.dart';
+import '../tree_review/tree_graph_canvas.dart';
+import 'planning_editor.dart';
 import 'preview_controller.dart';
 import 'workspace_commands.dart';
+
+class WorkspaceCanvasArea extends StatelessWidget {
+  const WorkspaceCanvasArea({
+    super.key,
+    required this.controller,
+    required this.child,
+  });
+  final PreviewController controller;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = controller;
+    if (c is! WorkspaceTreeController || !c.graph) return child;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onSecondaryTapUp: (details) async {
+        if (c.editor.multi) return;
+        final scale = await showTreeCreateMenu(context, details.globalPosition);
+        if (scale != null && context.mounted) {
+          await openPlanningEditor(context, c, initialScale: scale);
+        }
+      },
+      child: child,
+    );
+  }
+}
 
 /// Pointer coordinates stay in the viewport until release. Hit tests use the
 /// inverse camera transform, including small zoom factors and negative pans.
@@ -42,6 +71,7 @@ class _WorkspaceCanvasInputState extends State<WorkspaceCanvasInput> {
   bool _panning = false;
   bool _extend = false;
   bool _toggle = false;
+  final _pointers = <int>{};
 
   @override
   void didUpdateWidget(WorkspaceCanvasInput oldWidget) {
@@ -64,11 +94,16 @@ class _WorkspaceCanvasInputState extends State<WorkspaceCanvasInput> {
   }
 
   void _down(PointerDownEvent event, WorkspaceTreeController c) {
+    _pointers.add(event.pointer);
     if (c.editor.editing != null) return;
     c.editor.focus.requestFocus();
+    c.editor.dragCancelled = _pointers.length > 1;
+    if (c.editor.dragCancelled) {
+      c.layout.cancel();
+      return;
+    }
     if (event.kind != PointerDeviceKind.mouse || _pointer != null) return;
     _activeMouse = event.pointer;
-    c.editor.dragCancelled = false;
     final secondary =
         event.buttons == kSecondaryMouseButton ||
         event.buttons == kMiddleMouseButton;
@@ -103,6 +138,8 @@ class _WorkspaceCanvasInputState extends State<WorkspaceCanvasInput> {
   }
 
   void _up(PointerUpEvent event, WorkspaceTreeController c) {
+    _pointers.remove(event.pointer);
+    if (_pointers.isEmpty) c.editor.endCanvasGesture();
     if (event.pointer == _activeMouse) _activeMouse = null;
     if (event.pointer != _pointer) return;
     final area = _box;
@@ -114,9 +151,9 @@ class _WorkspaceCanvasInputState extends State<WorkspaceCanvasInput> {
       c.editor.box(
         [
           for (final n in widget.layout.nodes)
-            if (n.node.task != null &&
+            if (c.editor.accepts(n.node) &&
                 rect.overlaps(Rect.fromLTWH(n.x, n.y, n.width, n.height)))
-              n.node.task!.id,
+              n.node.nodeId,
         ],
         toggle: _toggle,
         extend: _extend,
@@ -140,6 +177,7 @@ class _WorkspaceCanvasInputState extends State<WorkspaceCanvasInput> {
         onFocusChange: (focused) {
           if (!focused && mounted) {
             _clear();
+            c.layout.cancel();
             editor.setPan(false);
           }
         },
@@ -150,6 +188,7 @@ class _WorkspaceCanvasInputState extends State<WorkspaceCanvasInput> {
               event is KeyDownEvent &&
               event.logicalKey == LogicalKeyboardKey.escape) {
             editor.dragCancelled = true;
+            c.layout.cancel();
             GestureBinding.instance.cancelPointer(pointer);
             _clear();
             return KeyEventResult.handled;
@@ -175,6 +214,9 @@ class _WorkspaceCanvasInputState extends State<WorkspaceCanvasInput> {
             onPointerMove: _move,
             onPointerUp: (e) => _up(e, c),
             onPointerCancel: (e) {
+              _pointers.remove(e.pointer);
+              if (_pointers.isEmpty) c.editor.endCanvasGesture();
+              c.layout.cancel();
               if (e.pointer == _pointer || e.pointer == _activeMouse) _clear();
             },
             child: Stack(

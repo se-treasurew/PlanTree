@@ -1,30 +1,47 @@
 part of 'preview_controller.dart';
 
-/// Transient, workspace-local state. Selection contains task IDs, never the
-/// IDs of a month, a goal header, or a historical occurrence.
+/// Display IDs let a free-layout selection include goals or a calendar header.
+/// Only a selection composed entirely of current tasks can edit task data.
 class WorkspaceEditor {
   WorkspaceEditor(this._c);
 
   final WorkspaceTreeController _c;
   final focus = FocusNode(debugLabel: 'Planning canvas');
   final _ids = <String>{};
-  Set<String> get ids => Set.unmodifiable(_ids);
+  Set<String> get nodeIds => Set.unmodifiable(_ids);
+  bool accepts(TreeDisplayNode node) => node.task != null || _c.layout.active;
+  bool get layoutOnly => _ids.any((id) => _c.projection[id]?.task == null);
+  Set<String> get taskIds => layoutOnly
+      ? const {}
+      : {for (final id in _ids) _c.projection[id]!.task!.id};
   int get count => _ids.length;
   String? _anchor;
   bool multi = false;
   bool panning = false;
   bool dragCancelled = false;
+  bool get suppressCardTap => _c.layout.active && dragCancelled;
+
+  void endCanvasGesture() {
+    // Tap recognizers can resolve after the last pointer-up reaches the
+    // canvas. A second finger must not open, fold or select another card.
+    if (suppressCardTap) scheduleMicrotask(() => dragCancelled = false);
+  }
+
   bool get desktopSelecting => multi && !panning;
   bool selected(TreeDisplayNode node) =>
-      multi ? _ids.contains(node.task?.id) : _c.selected?.nodeId == node.nodeId;
+      multi ? _ids.contains(node.nodeId) : _c.selected?.nodeId == node.nodeId;
 
   TreeDisplayNode? editing;
   PlanReceipt? receipt;
   bool redo = false;
+  bool get canReverse =>
+      !_c.layout._saving && (_c.layout.canReverse || receipt != null);
+  bool get willRedo => _c.layout.canReverse ? _c.layout.redo : redo;
 
   void _update() => _c._updateEditor();
 
   void resetTools() {
+    _c.layout.cancel();
     multi = false;
     _lastTap = null;
     panning = false;
@@ -33,13 +50,13 @@ class WorkspaceEditor {
     _ids.clear();
   }
 
-  void toggle({String? initial}) {
+  void toggle({TreeDisplayNode? initial}) {
     final enable = !multi;
     resetTools();
     multi = enable;
-    if (multi && initial != null) {
-      _ids.add(initial);
-      _anchor = initial;
+    if (multi && initial != null && accepts(initial)) {
+      _ids.add(initial.nodeId);
+      _anchor = initial.nodeId;
     }
     if (_c.graph) focus.requestFocus();
     _update();
@@ -47,6 +64,7 @@ class WorkspaceEditor {
 
   void setPan(bool value) {
     if (panning == value) return;
+    if (value) _c.layout.cancel();
     panning = value;
     _update();
   }
@@ -55,26 +73,32 @@ class WorkspaceEditor {
     bool visible(String id) =>
         _c.projection[id] != null &&
         !_c.projection.ancestors(id).any(_c.folded.contains);
-    _ids.removeWhere((id) => !visible('task:$id'));
+    _ids.removeWhere((id) => !visible(id));
+    if (!_c.layout.active && layoutOnly) _ids.clear();
+    if (_c.layout.motion.value?.ids.any((id) => !visible(id)) == true) {
+      _c.layout.cancel();
+    }
     if (!_ids.contains(_anchor)) _anchor = null;
     if (editing case final edit?) {
       if (!visible(edit.nodeId)) editing = null;
     }
   }
 
-  void pick(String id, {bool range = false}) {
+  void pick(TreeDisplayNode node, {bool range = false}) {
+    if (!accepts(node)) return;
+    final id = node.nodeId;
     if (!multi) {
       multi = true;
-      if (_c.selected?.task case final t?) {
-        _anchor = t.id;
-        _ids.add(t.id);
+      if (_c.selected case final selected? when accepts(selected)) {
+        _anchor = selected.nodeId;
+        _ids.add(selected.nodeId);
       }
     }
     final start = _anchor;
     if (range && start != null) {
       final rows = [
         for (final row in _c.projection.rows(_c.folded))
-          if (row.node.task case final t?) t.id,
+          if (accepts(row.node)) row.node.nodeId,
       ];
       final a = rows.indexOf(start);
       final b = rows.indexOf(id);
@@ -158,9 +182,14 @@ class WorkspaceEditor {
   /// A successful write invalidates the previous undo/redo capability.
   /// Cancelling or failing a preview leaves it and the selection intact.
   void afterWrite() {
+    _c.layout.forgetUndo();
+    forgetTaskUndo();
+    resetTools();
+  }
+
+  void forgetTaskUndo() {
     receipt = null;
     redo = false;
-    resetTools();
   }
 
   void remember(PlanReceipt? value, {bool replay = false}) {

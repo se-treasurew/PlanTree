@@ -202,10 +202,10 @@ lib/
 | Slice 6 | 开机静默自启（`--minimized` 端到端）、30 秒后台提醒轮询（跨午夜/补发/去重/改期重置）、Windows 打包与安装验收 |
 
 - **先计划再编码：** 修改超过 2 个文件或设计复杂交互前，先列出拟变更文件与核心数据结构，获确认后再编码。单个 Flutter Widget 文件原则上不超过 250 行。
-- **强制验证门禁：** 每批代码改动后必须执行并确保通过：
-  - Drift 表变更后：`dart run build_runner build --delete-conflicting-outputs`
-  - 静态分析：`dart analyze`（零 Error，尽量零 Warning）
-  - 测试回归：`flutter test`（改动 `domain/services/` 或 `core/utils/` 必须同步补充或更新单元测试）
+- **分级验证（2026-12-17 用户确认）：**
+  - 日常修改先运行 `dart analyze --fatal-infos` 与受影响的 `flutter test --no-pub <测试文件>`，失败后先复测相关用例。改动 `domain/services/` 或 `core/utils/` 必须补充或更新单测。Drift 改表先运行 `dart run build_runner build --delete-conflicting-outputs`。Go 日常修改运行相关包的测试。仅改文档或工具时检查对应内容、脚本及受影响流程。
+  - 每片交给用户验收前，对最终代码集中执行一次第 9 节的阶段门禁。中间迭代复用增量缓存，验收反馈引起代码变化后重新验证新候选。模拟器、手工跨端恢复及性能抽查按触控、迁移、备份、同步和渲染等实际风险安排。
+  - 保留完整本地日志，默认只回传结果、耗时和失败摘要。接手时按需读当前切片及差异，复用同一份代码、配置和工具链已有的验证记录。
 - **数据库迁移纪律：** 保存初始 Schema 快照；变更已发布 Schema 时递增 `schemaVersion`、编写迁移并测试旧库升级后数据与关联完整性。
 - **关键回归覆盖：** 跨年 ISO 周、排期起止成对校验、四视图至少保留一个开启校验、删除父任务事务解绑、3 天渐进逾期窗口、复制与顺延、`notified_at` 不污染 `updated_at`、空库恢复按粒度降序写入以及无效备份整批回滚。
 - **Windows 验收：** 新增或升级 Windows 插件、修改 runner 或准备发布时执行 `flutter build windows --release`；发布前实测托盘恢复与退出、单实例防多开、自启开关、`--minimized` 无闪窗、跨午夜提醒、改期二次提醒、重启去重与休眠恢复。
@@ -224,7 +224,8 @@ lib/
 以下规则适用于当前 `main` / `v2`（已推进至 `v2.0.7`），所有后续接手模型必须严格遵守：
 
 - **UI 组件包约定：** 业务代码统一导入 `package:material_ui/material_ui.dart`（而非 `package:flutter/material.dart`），并继续遵守单 Widget 文件 `≤ 250` 行、零硬编码 `Colors.*`/`Color(0x...)`、零 Material 阴影/水波纹红线。
-- **先本地验收，后打包发版（强约定）：** 任何功能改动或 Bug 修复完成后，必须先执行静态分析、全量测试与本地 `flutter build windows --release`，由用户在本地实测验收确认后，再执行升版本号、更新文档、打包、提交与打标签推送；未经确认不得提前提交或发版。
+- **阶段门禁：** 功能或修复交付验收前，校验锁文件，执行 `dart analyze --fatal-infos`、`flutter test --no-pub` 全量回归和本地 `flutter build windows --release`。涉及 Android 或双端共享行为时同时构建并核验 Android 预览包。涉及 `server/` 时执行 `go vet ./...` 和 `go test -race ./...`。V3 按[本地验证入口](V3.0开发计划.md#本地分级验证)使用隔离服务及预览包。
+- **先本地验收，后打包发版（强约定）：** 用户确认验收后才可提交该片。经明确授权发版后再升版本、更新发布文档、打包、打标签和推送。正式发版须执行以下全部检查。
 - **发版必检清单：**
   1. 同步更新四处版本号与文档：`pubspec.yaml`（`version: x.y.z+N`）、`lib/core/config/app_version.dart`（`defaultVersion`）、`installer/plantree.iss`（`MyAppVersion`，**必须保留 UTF-8 BOM `EF BB BF`**，否则 Inno Setup 中文向导乱码）以及 **`README.md`（中英文下载文件名、SHA-256 命令与版本历史）**；如涉及面向用户的新功能同步更新 `对外使用文档.md`。
   2. 门禁：`dart analyze --fatal-infos`（0 issues）+ `flutter test --no-pub`（全通过，且不得在测试期弹出桌面控制台窗口）；若改动 `server/`，同步通过 `go vet ./...` 与 `go test -race ./...`。

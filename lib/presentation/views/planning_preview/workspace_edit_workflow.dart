@@ -61,7 +61,11 @@ Future<void> runWorkspaceEdit(
   String? only,
 }) async {
   if (c.saving) return;
-  final ids = only == null ? c.editor.ids : {only};
+  if (only == null && c.editor.layoutOnly) {
+    planningMessage(context, '这组选取只能调整布局。批量编辑请只选当前任务。');
+    return;
+  }
+  final ids = only == null ? c.editor.taskIds : {only};
   if (ids.isEmpty) return;
   try {
     final edit = await _request(context, c.data, ids, kind);

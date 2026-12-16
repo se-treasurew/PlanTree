@@ -50,6 +50,8 @@ class TreeGraphEdgeLayout {
     required this.fromY,
     required this.toX,
     required this.toY,
+    this.orientation,
+    this.elbow = false,
   });
 
   final String fromTaskId;
@@ -58,6 +60,12 @@ class TreeGraphEdgeLayout {
   final double fromY;
   final double toX;
   final double toY;
+
+  /// A manually positioned branch may turn independently of the forest.
+  final TreeGraphOrientation? orientation;
+
+  /// Connect an upper card's bottom edge to the side of an indented child.
+  final bool elbow;
 }
 
 /// Complete computed coordinates and canvas extents for a forest of trees.

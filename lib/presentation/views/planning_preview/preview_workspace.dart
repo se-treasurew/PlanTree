@@ -19,9 +19,9 @@ import 'preview_inspector.dart';
 import 'preview_node.dart';
 import 'preview_source.dart';
 import 'preview_toolbar.dart';
-import 'workspace_gestures.dart';
+import 'workspace_canvas_input.dart';
+import 'workspace_selection_panel.dart';
 import 'workspace_toolbar.dart';
-import 'workspace_tools.dart';
 
 class PreviewWorkspace extends StatefulWidget {
   const PreviewWorkspace({
