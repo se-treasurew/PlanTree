@@ -177,7 +177,10 @@ class PreviewInspector extends StatelessWidget {
                             go,
                           ),
                         if (data.isLocal)
-                          for (final action in planningActions(node))
+                          for (final action in planningActions(
+                            node,
+                            workspace: controller is WorkspaceTreeController,
+                          ))
                             LinearSurfaceButton(
                               label: action.label,
                               touchTarget: sheet,

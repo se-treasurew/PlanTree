@@ -3,15 +3,21 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/utils/period_key_utils.dart';
+import '../../../domain/models/domain_exception.dart';
 import '../../../domain/models/granularity.dart';
+import '../../../domain/models/plan_batch.dart';
+import '../../../domain/models/planning_edit.dart';
 import '../../../domain/models/planning_snapshot.dart';
+import '../../../domain/models/schedule_overlap.dart';
 import '../../../domain/models/task_item.dart';
 import '../../../domain/repositories/planning_repository.dart';
+import '../../../domain/services/planning_branch_service.dart';
 import '../../../domain/services/planning_filter_service.dart';
 import '../../../domain/services/planning_projection_service.dart';
 import '../../../domain/services/planning_trial.dart';
 import '../../../domain/services/tree_graph_layout_service.dart';
 
+part 'workspace_editor.dart';
 part 'workspace_tree_controller.dart';
 
 /// Local view state. Selecting a record never changes a task and selecting a

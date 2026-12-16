@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../domain/models/granularity.dart';
 import '../../../domain/models/plan_batch.dart';
 import '../../../domain/models/plan_event.dart';
+import '../../../domain/models/planning_edit.dart';
 import '../../../domain/models/planning_snapshot.dart';
 import '../../../domain/models/task_parent.dart';
 import '../../../domain/repositories/planning_repository.dart';
@@ -14,10 +15,14 @@ import 'planning_parent_dialog.dart';
 import 'planning_schedule_dialog.dart';
 import 'planning_workflow.dart';
 import 'preview_controller.dart';
+import 'workspace_edit_workflow.dart';
 
 enum PlanningAction {
   move('更换上级'),
   edit('编辑'),
+  sibling('添加同级'),
+  select('多选此项'),
+  order('同周期排序'),
   complete('标记完成'),
   cancel('取消任务'),
   reopen('恢复待办'),
@@ -33,7 +38,10 @@ enum PlanningAction {
   final String label;
 }
 
-Iterable<PlanningAction> planningActions(TreeDisplayNode node) sync* {
+Iterable<PlanningAction> planningActions(
+  TreeDisplayNode node, {
+  bool workspace = false,
+}) sync* {
   final goal = node.goal;
   final task = node.task;
   if (task == null && goal == null) return;
@@ -46,7 +54,12 @@ Iterable<PlanningAction> planningActions(TreeDisplayNode node) sync* {
     if (task.granularity == Granularity.day) yield PlanningAction.schedule;
   }
   yield PlanningAction.edit;
+  if (workspace && node.archivedBy == null) yield PlanningAction.sibling;
   if (task != null) {
+    if (workspace) {
+      yield PlanningAction.select;
+      yield PlanningAction.order;
+    }
     yield PlanningAction.move;
     yield PlanningAction.copy;
     if (task.isTodo) yield PlanningAction.cancel;
@@ -70,7 +83,19 @@ Future<void> performPlanningAction(
     switch (action) {
       case PlanningAction.edit:
         await openPlanningEditor(context, c, editing: node);
+      case PlanningAction.sibling:
+        await openPlanningEditor(context, c, sibling: task, goal: goal != null);
+      case PlanningAction.select:
+        if (c is WorkspaceTreeController) c.editor.toggle(initial: task!.id);
+      case PlanningAction.order:
+        if (c is WorkspaceTreeController) {
+          await runWorkspaceEdit(context, c, EditKind.order, only: task!.id);
+        }
       case PlanningAction.move:
+        if (c is WorkspaceTreeController) {
+          await runWorkspaceEdit(context, c, EditKind.reparent, only: task!.id);
+          return;
+        }
         final next = await choosePlanningParent(
           context,
           c.data,

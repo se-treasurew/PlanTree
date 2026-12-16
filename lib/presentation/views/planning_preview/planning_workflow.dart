@@ -68,6 +68,7 @@ Future<void> runPlanningBranch(
   );
   final change = receipt;
   if (!context.mounted || !saved || change == null) return;
+  if (c is WorkspaceTreeController) c.editor.remember(change);
   final message = switch (action) {
     PlanAction.archive => '已归档，可在目标树的「已归档」中查看',
     PlanAction.unarchive => '已取消归档',
@@ -101,6 +102,10 @@ Future<void> _undo(
   PlanReceipt change,
 ) async {
   if (c.saving || !c.data.isLocal) return;
+  if (c is WorkspaceTreeController) {
+    if (identical(c.editor.receipt, change)) await reverseWorkspace(context, c);
+    return;
+  }
   try {
     final saved = await withPlanningConflicts(
       context,
@@ -112,5 +117,24 @@ Future<void> _undo(
     if (saved && context.mounted) planningMessage(context, '已撤销本次操作');
   } catch (e) {
     if (context.mounted) planningMessage(context, planningError(e));
+  }
+}
+
+Future<void> reverseWorkspace(
+  BuildContext context,
+  WorkspaceTreeController c,
+) async {
+  final previous = c.editor.receipt;
+  if (previous == null || c.saving) return;
+  final label = c.editor.redo ? '重做' : '撤销';
+  ScaffoldMessenger.of(context).removeCurrentSnackBar();
+  try {
+    final saved = await withPlanningConflicts(
+      context,
+      (a) => c.editor.reverse(previous, a),
+    );
+    if (saved && context.mounted) planningMessage(context, '已$label本次操作');
+  } catch (error) {
+    if (context.mounted) planningMessage(context, planningError(error));
   }
 }

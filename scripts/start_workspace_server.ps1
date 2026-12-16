@@ -1,10 +1,11 @@
-# Optional P5 test server. Run in a terminal, Ctrl+C to close. Never read .env.
+# Optional workspace test server. Run in a terminal, Ctrl+C to close. Never read .env.
 [CmdletBinding()]
-param()
+param([switch]$Editor)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
-$link = Join-Path $root 'PlanTree-P5-Workspace.lnk'
-if (!(Test-Path -LiteralPath $link)) { throw 'Build the Windows -Workspace preview first.' }
+$preview = if ($Editor) { 'PlanTree-P6-Editor.lnk' } else { 'PlanTree-P5-Workspace.lnk' }
+$link = Join-Path $root $preview
+if (!(Test-Path -LiteralPath $link)) { throw "Build the Windows preview for $preview first." }
 $exe = (New-Object -ComObject WScript.Shell).CreateShortcut($link).TargetPath
 $dir = (Get-Item -LiteralPath $exe).Directory
 $parent = Join-Path $root '.ccs-temp\v3-previews'
@@ -13,7 +14,7 @@ if (!$dir -or !$dir.Parent -or $dir.Parent.FullName -ne $parent -or $dir.Name -n
   throw 'The shortcut must point to a local preview build.'
 }
 $server = Join-Path $dir.FullName 'plantree-workspace-server.exe'
-if (!(Test-Path -LiteralPath $server)) { throw 'Missing P5 service executable.' }
+if (!(Test-Path -LiteralPath $server)) { throw 'Missing workspace service executable.' }
 $work = Join-Path $root '.ccs-temp\v3-workspace-server'
 New-Item -ItemType Directory -Path $work -Force | Out-Null
 $keys = @('ADMIN_USERNAME','ADMIN_PASSWORD','JWT_SECRET','SMTP_HOST','SMTP_PORT','SMTP_FROM','SMTP_FROM_NAME','SMTP_USERNAME','SMTP_PASSWORD','SMTP_TLS_MODE','TLS_CERT_FILE','TLS_KEY_FILE','TRUSTED_PROXY_CIDRS','PLANTREE_INSECURE_HTTP','PORT','DATA_DIR','BIND_HOST','ALLOW_REGISTRATION','REQUIRE_EMAIL_VERIFICATION')
@@ -27,9 +28,10 @@ try {
   $env:ALLOW_REGISTRATION = 'true'
   $env:REQUIRE_EMAIL_VERIFICATION = 'false'
   $env:DATA_DIR = $work
-  Write-Host 'PlanTree P5 local test server at http://127.0.0.1:18105 (Ctrl+C to stop)'
+  $phase = if ($Editor) { 'P6' } else { 'P5' }
+  Write-Host "PlanTree $phase local test server at http://127.0.0.1:18105 (Ctrl+C to stop)"
   & $server
-  if ($LASTEXITCODE) { throw "P5 server exited with code $LASTEXITCODE" }
+  if ($LASTEXITCODE) { throw "$phase server exited with code $LASTEXITCODE" }
 } finally {
   foreach ($key in $keys) { [Environment]::SetEnvironmentVariable($key,$old[$key]) }
   Pop-Location

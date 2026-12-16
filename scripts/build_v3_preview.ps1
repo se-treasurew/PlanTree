@@ -5,7 +5,8 @@ param(
   [switch]$Local,
   [switch]$History,
   [switch]$Sync,
-  [switch]$Workspace
+  [switch]$Workspace,
+  [switch]$Editor
 )
 
 $ErrorActionPreference = 'Stop'
@@ -17,7 +18,9 @@ $win = $Platform -ne 'Android'
 $apk = $Platform -ne 'Windows'
 $utf8 = [Text.UTF8Encoding]::new($false)
 $oldPreview = $env:PLANTREE_ANDROID_PREVIEW_SIGNING
-if (@($Local,$History,$Sync,$Workspace | Where-Object { $_.IsPresent }).Count -gt 1) { throw 'Choose only one preview' }
+if (@($Local,$History,$Sync,$Workspace,$Editor | Where-Object { $_.IsPresent }).Count -gt 1) { throw 'Choose only one preview' }
+# Same test profiles and Android package as P5, separate build and shortcuts.
+if ($Editor) { $Workspace = $true }
 if ($Sync -and $Platform -ne 'Windows') { throw 'Use -Sync -Platform Windows for the two-device lab' }
 $entrypoint = if ($Local -or $History) { 'lib/main_v3_local.dart' } else { 'lib/main_v3_preview.dart' }
 $appSuffix = if ($History) { '.preview.v3.history' } elseif ($Local) { '.preview.v3.local' } else { '.preview.v3' }
@@ -33,9 +36,10 @@ if ($Sync) {
 if ($Workspace) {
   $entrypoint = 'lib/main.dart'
   $appSuffix = '.preview.v3.workspace'
-  $label = 'PlanTree V3 Workspace'
-  $linkName = 'PlanTree-P5-Workspace.lnk'
-  $apkName = 'PlanTree-v3-p5-preview.apk'
+  $phase = if ($Editor) { 'P6' } else { 'P5' }
+  $label = if ($Editor) { 'PlanTree V3 Editor' } else { 'PlanTree V3 Workspace' }
+  $linkName = if ($Editor) { 'PlanTree-P6-Editor.lnk' } else { 'PlanTree-P5-Workspace.lnk' }
+  $apkName = if ($Editor) { 'PlanTree-v3-p6-preview.apk' } else { 'PlanTree-v3-p5-preview.apk' }
 }
 
 # Use separate native build folders so an open V2 preview keeps its own DLLs,
@@ -73,7 +77,8 @@ if ($apk) {
   [void]$app.SetAttribute('label',$androidNs,$label)
   if (!$Workspace) { [void]$app.SetAttribute('usesCleartextTraffic',$androidNs,'false') }
   foreach ($node in @($doc.SelectNodes('/manifest/uses-permission | /manifest/application/receiver | /manifest/application/provider'))) {
-    if ($Workspace -and $node.Name -ne 'provider' -and $node.GetAttribute('name',$androidNs) -ne 'android.permission.REQUEST_INSTALL_PACKAGES') { continue }
+    # PowerShell's XML adapter resolves .Name to the android:name attribute.
+    if ($Workspace -and $node.LocalName -ne 'provider' -and $node.GetAttribute('name',$androidNs) -ne 'android.permission.REQUEST_INSTALL_PACKAGES') { continue }
     [void]$node.ParentNode.RemoveChild($node)
   }
   $doc.Save($manifest)
@@ -106,12 +111,12 @@ try {
     $link.Description = if ($History) { 'PlanTree V3 - isolated planning history' } elseif ($Local) { 'PlanTree V3 - isolated local workspace' } else { 'PlanTree V3 - dual tree preview (memory only)' }
     if ($Workspace) {
       $link.Arguments = '--dev-instance=v3-workspace'
-      $link.Description = 'PlanTree P5 - isolated workspace'
-      $second = $shell.CreateShortcut((Join-Path $root 'PlanTree-P5-Workspace-B.lnk'))
+      $link.Description = "PlanTree $phase - isolated workspace"
+      $second = $shell.CreateShortcut((Join-Path $root ($linkName.Replace('.lnk','-B.lnk'))))
       $second.TargetPath = $exe
       $second.WorkingDirectory = $link.WorkingDirectory
       $second.Arguments = '--dev-instance=v3-workspace-b'
-      $second.Description = 'PlanTree P5 - second isolated workspace'
+      $second.Description = "PlanTree $phase - second isolated workspace"
       $second.Save()
       $oldCgo = $env:CGO_ENABLED
       try {

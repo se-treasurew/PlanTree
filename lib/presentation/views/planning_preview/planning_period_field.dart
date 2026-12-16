@@ -12,6 +12,11 @@ import '../../widgets/period_picker_dialog.dart';
 import 'planning_parent_dialog.dart';
 import 'preview_controller.dart';
 
+List<Granularity> planningScales(TaskItem? parent) => [
+  for (final g in Granularity.values.reversed)
+    if (parent?.granularity.canBeParentOf(g) ?? true) g,
+];
+
 String initialPeriod(
   PreviewController controller,
   Granularity scale,

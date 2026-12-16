@@ -70,6 +70,10 @@ class CanvasControls extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final c = controller;
+    final canFocus = c is WorkspaceTreeController && c.editor.multi
+        ? c.editor.count > 0
+        : c.selected != null;
     return Center(
       child: FittedBox(
         fit: BoxFit.scaleDown,
@@ -85,7 +89,7 @@ class CanvasControls extends StatelessWidget {
             _control(
               Icons.center_focus_strong,
               '定位选中节点',
-              controller.selected == null ? null : focus,
+              canFocus ? focus : null,
             ),
             SizedBox(width: t.space1),
             _control(

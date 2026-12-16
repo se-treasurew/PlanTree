@@ -21,6 +21,7 @@ import 'preview_source.dart';
 import 'preview_toolbar.dart';
 import 'workspace_gestures.dart';
 import 'workspace_toolbar.dart';
+import 'workspace_tools.dart';
 
 class PreviewWorkspace extends StatefulWidget {
   const PreviewWorkspace({
@@ -116,27 +117,8 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
       setState(() => _panel = true);
       return;
     }
-    final t = context.tokens;
     unawaited(
-      showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        backgroundColor: t.bgSurface,
-        elevation: 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(t.radiusLg)),
-        ),
-        clipBehavior: Clip.hardEdge,
-        builder: (_) => FractionallySizedBox(
-          heightFactor: .82,
-          child: SafeArea(
-            child: ListenableBuilder(
-              listenable: _controller,
-              builder: (_, _) => _details(sheet: true),
-            ),
-          ),
-        ),
-      ),
+      showPlanningSheet(context, _controller, () => _details(sheet: true)),
     );
   }
 
@@ -213,13 +195,20 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
                               ),
                               SizedBox(
                                 width: 288,
-                                child: _details(sheet: false),
+                                child:
+                                    c is WorkspaceTreeController &&
+                                        c.editor.multi
+                                    ? WorkspaceSelectionPanel(controller: c)
+                                    : _details(sheet: false),
                               ),
                             ],
                           ],
                         ),
                       ),
-                      if (!wide && bounds.maxHeight >= 460 && current != null)
+                      if (!wide &&
+                          bounds.maxHeight >= 460 &&
+                          current != null &&
+                          !(c is WorkspaceTreeController && c.editor.multi))
                         PreviewSelectionBar(
                           current: current,
                           onOpen: () => _showDetails(false),

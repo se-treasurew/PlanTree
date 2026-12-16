@@ -24,6 +24,11 @@ class WorkspaceTreeController extends PreviewController {
     }
   }
 
+  late final editor = WorkspaceEditor(this);
+  void _updateEditor() {
+    if (!_disposed) notifyListeners();
+  }
+
   final PlanningWorkspaceRepository workspace;
   final ValueChanged<TaskItem> openCalendar;
   final VoidCallback openClassic;
@@ -89,7 +94,16 @@ class WorkspaceTreeController extends PreviewController {
       filter == PlanningFilter.all ? super.folded : _filteredFolds;
 
   @override
-  Future<PlanningSnapshot> _afterWrite() => workspace.loadCurrent();
+  Future<PlanningSnapshot> _afterWrite() {
+    editor.afterWrite();
+    return workspace.loadCurrent();
+  }
+
+  @override
+  void toggleFold(TreeDisplayNode node) {
+    super.toggleFold(node);
+    editor.reconcile();
+  }
 
   void setFilter(PlanningFilter next, {DateTime? date}) {
     if (date != null) {
@@ -170,6 +184,7 @@ class WorkspaceTreeController extends PreviewController {
       revealTaskId: _temporary,
     );
     projection = result.tree;
+    editor.reconcile();
     matches = result.taskIds;
     if (_temporary != null &&
         (matches.contains(_temporary) ||
@@ -178,7 +193,10 @@ class WorkspaceTreeController extends PreviewController {
     }
   }
 
-  void pauseHistory() => _subscribe(null);
+  void pauseHistory() {
+    editor.resetTools();
+    _subscribe(null);
+  }
 
   void retryHistory() {
     _subscribedMonth = null;
@@ -222,6 +240,7 @@ class WorkspaceTreeController extends PreviewController {
   @override
   void dispose() {
     unawaited(_visits?.cancel());
+    editor.dispose();
     draggingTime.dispose();
     super.dispose();
   }

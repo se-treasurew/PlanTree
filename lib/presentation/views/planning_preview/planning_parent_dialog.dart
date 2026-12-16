@@ -34,7 +34,7 @@ Future<TaskParent?> choosePlanningParent(
   PlanningSnapshot data, {
   required Granularity scale,
   required String period,
-  required TaskParent current,
+  required TaskParent? current,
   String? childId,
   Set<TaskParent> excluded = const {},
 }) {

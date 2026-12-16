@@ -9,6 +9,7 @@ import 'preview_controller.dart';
 import 'preview_controls.dart';
 import 'preview_node.dart';
 import 'preview_viewport.dart';
+import 'workspace_canvas_input.dart';
 
 class PreviewCanvas extends StatefulWidget {
   const PreviewCanvas({
@@ -64,7 +65,7 @@ class _PreviewCanvasState extends State<PreviewCanvas> {
 
   void _frame({bool all = false, bool useSaved = false}) {
     _camera.value = viewport.frame(
-      nodeId: all ? null : controller.selected?.nodeId,
+      selection: all ? null : controller,
       saved: useSaved ? controller.cameras[_view] : null,
       compact: _compact,
       auto: useSaved,
@@ -74,7 +75,10 @@ class _PreviewCanvasState extends State<PreviewCanvas> {
   void _prepare(Size size, double scale) {
     final compact = size.width < 600 && controller.compactPhone;
     final changedAxis = controller.orientation != _axis || compact != _compact;
-    final resized = _size != size || _scale != scale;
+    // A taller toolbar or selection panel must not reset the user's zoom.
+    final resized = _size.width != size.width || _scale != scale;
+    final shorter = size.height < _size.height;
+    _size = size;
     final switching =
         controller is WorkspaceTreeController &&
         _view != controller.perspective;
@@ -98,10 +102,7 @@ class _PreviewCanvasState extends State<PreviewCanvas> {
       _tree = controller.projection;
       _view = controller.perspective;
       _folded = Set.of(controller.folded);
-      _size = size;
       _compact = compact;
-      // The calendar toolbar changes the available height between tabs.
-      // Only an actual resize within a tab invalidates previously saved views.
       if (resized && !switching && _request >= 0) {
         controller.cameras.clear();
       }
@@ -126,10 +127,10 @@ class _PreviewCanvasState extends State<PreviewCanvas> {
               orientation: _axis!,
             );
     }
-    // A sync or history emission has no authority to undo a manual zoom.
-    // Reframe only when the previous viewport would now be empty.
     if (passiveUpdate && viewport.hasVisibleNode(_camera.value)) return;
-    if (changed || _request != controller.focusRequest) {
+    if (changed ||
+        _request != controller.focusRequest ||
+        (shorter && !viewport.hasVisibleNode(_camera.value))) {
       _request = controller.focusRequest;
       final saved = switching && controller.selected == null
           ? controller.cameras[_view]
@@ -151,65 +152,78 @@ class _PreviewCanvasState extends State<PreviewCanvas> {
           bounds.biggest,
           MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.7),
         );
+        final active = controller;
+        final editor = active is WorkspaceTreeController ? active.editor : null;
+        final mobile = Theme.of(context).platform == TargetPlatform.android;
         return Stack(
           children: [
             Positioned.fill(
               bottom: 58,
-              child: InteractiveViewer.builder(
-                transformationController: _camera,
-                minScale: PreviewViewport.minZoom,
-                maxScale: PreviewViewport.maxZoom,
-                boundaryMargin: const EdgeInsets.all(double.infinity),
-                builder: (context, viewport) {
-                  final window = Rect.fromLTRB(
-                    viewport.point0.x,
-                    viewport.point0.y,
-                    viewport.point2.x,
-                    viewport.point2.y,
-                  ).inflate(60);
-                  return SizedBox(
-                    width: _layout.canvasWidth,
-                    height: _layout.canvasHeight,
-                    child: CustomPaint(
-                      painter: _compact
-                          ? CompactEdges(
-                              _layout.edges,
-                              t.borderStrong,
-                              t.borderWidth,
-                            )
-                          : TreeGraphEdgePainter(
-                              edges: _layout.edges,
-                              orientation: _layout.orientation,
-                              tokens: t,
-                            ),
-                      child: Stack(
-                        children: [
-                          for (final item in _layout.nodes)
-                            if (window.overlaps(
-                              Rect.fromLTWH(
-                                item.x,
-                                item.y,
-                                item.width,
-                                item.height,
-                              ),
-                            ))
-                              Positioned(
-                                key: ValueKey(item.node.nodeId),
-                                left: item.x,
-                                top: item.y,
-                                width: item.width,
-                                height: item.height,
-                                child: PreviewNode(
-                                  node: item.node,
-                                  controller: controller,
-                                  onOpen: () => widget.onOpen(item.node),
+              child: WorkspaceCanvasInput(
+                controller: controller,
+                camera: _camera,
+                layout: _layout,
+                frame: (all) => _frame(all: all),
+                child: InteractiveViewer.builder(
+                  panEnabled: mobile || editor?.desktopSelecting != true,
+                  transformationController: _camera,
+                  minScale: PreviewViewport.minZoom,
+                  maxScale: PreviewViewport.maxZoom,
+                  boundaryMargin: const EdgeInsets.all(double.infinity),
+                  builder: (context, viewport) {
+                    final window = Rect.fromLTRB(
+                      viewport.point0.x,
+                      viewport.point0.y,
+                      viewport.point2.x,
+                      viewport.point2.y,
+                    ).inflate(60);
+                    return IgnorePointer(
+                      ignoring: editor?.panning == true,
+                      child: SizedBox(
+                        width: _layout.canvasWidth,
+                        height: _layout.canvasHeight,
+                        child: CustomPaint(
+                          painter: _compact
+                              ? CompactEdges(
+                                  _layout.edges,
+                                  t.borderStrong,
+                                  t.borderWidth,
+                                )
+                              : TreeGraphEdgePainter(
+                                  edges: _layout.edges,
+                                  orientation: _layout.orientation,
+                                  tokens: t,
                                 ),
-                              ),
-                        ],
+                          child: Stack(
+                            children: [
+                              for (final item in _layout.nodes)
+                                if (window.overlaps(
+                                  Rect.fromLTWH(
+                                    item.x,
+                                    item.y,
+                                    item.width,
+                                    item.height,
+                                  ),
+                                ))
+                                  Positioned(
+                                    key: ValueKey(item.node.nodeId),
+                                    left: item.x,
+                                    top: item.y,
+                                    width: item.width,
+                                    height: item.height,
+                                    child: PreviewNode(
+                                      node: item.node,
+                                      controller: controller,
+                                      onOpen: () => widget.onOpen(item.node),
+                                    ),
+                                  ),
+                            ],
+                          ),
+                        ),
                       ),
-                    ),
-                  );
-                },
+                    );
+                  },
+                ),
               ),
             ),
             Positioned(

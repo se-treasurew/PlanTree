@@ -7,6 +7,7 @@ import '../../../domain/models/planning_snapshot.dart';
 import 'preview_controller.dart';
 import 'preview_label.dart';
 import 'workspace_gestures.dart';
+import 'workspace_title.dart';
 
 part 'preview_list.dart';
 
@@ -47,7 +48,18 @@ class PreviewNode extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final info = PreviewLabel.forNode(node, controller.data.today, t);
-    final selected = controller.selected?.nodeId == node.nodeId;
+    final active = controller;
+    final editor = active is WorkspaceTreeController ? active.editor : null;
+    final selected =
+        editor?.selected(node) ?? (controller.selected?.nodeId == node.nodeId);
+    if (active is WorkspaceTreeController &&
+        active.editor.editing?.nodeId == node.nodeId) {
+      return WorkspaceTitle(
+        controller: active,
+        title: active.editor.editing!.title,
+      );
+    }
+    final picking = editor?.multi == true && node.task != null;
     final task = controller.data.tasks[node.taskId];
     final hidden =
         task != null &&
@@ -99,7 +111,9 @@ class PreviewNode extends StatelessWidget {
                 child: GestureDetector(
                   key: ValueKey('open-${node.nodeId}'),
                   behavior: HitTestBehavior.opaque,
-                  onTap: onOpen,
+                  onTap: active is WorkspaceTreeController
+                      ? () => openWorkspaceNode(context, active, node, onOpen)
+                      : onOpen,
                   child: Padding(
                     padding: EdgeInsets.only(
                       left: t.space3,
@@ -108,7 +122,11 @@ class PreviewNode extends StatelessWidget {
                     child: Row(
                       children: [
                         Icon(
-                          info.icon,
+                          picking
+                              ? (selected
+                                    ? Icons.check_box
+                                    : Icons.check_box_outline_blank)
+                              : info.icon,
                           size: 17,
                           color: hidden ? t.textMuted : info.color,
                         ),
@@ -140,7 +158,9 @@ class PreviewNode extends StatelessWidget {
                                       ),
                                     ),
                                   ),
-                                  if (timeNode && (historical || canMove))
+                                  if (!picking &&
+                                      timeNode &&
+                                      (historical || canMove))
                                     _TimeMarker(readOnly: historical),
                                 ],
                               ),
@@ -180,7 +200,6 @@ class PreviewNode extends StatelessWidget {
         ],
       ),
     );
-    final active = controller;
     return active is WorkspaceTreeController
         ? WorkspaceGestures(
             controller: active,

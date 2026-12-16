@@ -21,7 +21,7 @@ Future<void> rescheduleByDrop(
   TimeDropShortcut? shortcut,
 }) async {
   assert((node == null) != (shortcut == null));
-  if (!c.byTime || c.saving) return;
+  if (!c.byTime || c.saving || c.editor.dragCancelled) return;
   try {
     var period = node?.period ?? shortcut?.period;
     if (shortcut != null && period == null) {

@@ -15,31 +15,41 @@ extension PlanningSave on PreviewController {
     required Granularity scale,
     required String period,
     required TaskParent parent,
-  }) => saveLocal((repo) async {
-    if (goal) {
-      final saved = await repo.saveGoal(
-        previous: editing?.goal,
+  }) {
+    final controller = this;
+    if (controller is WorkspaceTreeController && editing != null) {
+      return controller.editor.editContent(editing, (
         title: title,
         note: note,
         color: color,
+      ));
+    }
+    return saveLocal((repo) async {
+      if (goal) {
+        final saved = await repo.saveGoal(
+          previous: editing?.goal,
+          title: title,
+          note: note,
+          color: color,
+        );
+        return 'goal:${saved.id}';
+      }
+      if (editing?.task case final task?) {
+        await repo.editTask(task, title: title, note: note, color: color);
+        return editing!.nodeId;
+      }
+      final saved = await repo.createTask(
+        CreateTaskInput(
+          title: title,
+          note: note,
+          color: color,
+          granularity: scale,
+          periodKey: period,
+          parentId: parent.taskId,
+          goalId: parent.goalId,
+        ),
       );
-      return 'goal:${saved.id}';
-    }
-    if (editing?.task case final task?) {
-      await repo.editTask(task, title: title, note: note, color: color);
-      return editing!.nodeId;
-    }
-    final saved = await repo.createTask(
-      CreateTaskInput(
-        title: title,
-        note: note,
-        color: color,
-        granularity: scale,
-        periodKey: period,
-        parentId: parent.taskId,
-        goalId: parent.goalId,
-      ),
-    );
-    return 'task:${saved.id}';
-  }, showGoal: goal);
+      return 'task:${saved.id}';
+    }, showGoal: goal);
+  }
 }

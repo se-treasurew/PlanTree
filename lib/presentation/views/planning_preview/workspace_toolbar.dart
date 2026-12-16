@@ -11,6 +11,7 @@ import 'planning_dialog.dart';
 import 'preview_controller.dart';
 import 'preview_controls.dart';
 import 'workspace_time_drop_bar.dart';
+import 'workspace_tools.dart';
 import 'workspace_view_tabs.dart';
 
 class WorkspaceToolbar extends StatelessWidget {
@@ -133,28 +134,38 @@ class WorkspaceToolbar extends StatelessWidget {
             .copyWith(color: filtered ? t.accentPrimary : t.textSecondary),
       ),
     );
-    final controls = <Widget>[
-      if (c.byTime) ...[
-        Expanded(
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: PreviewMonth(controller: c),
-            ),
+    final editing = c.editor.multi;
+    final tools = WorkspaceTools(controller: c, wide: wide, touch: touch);
+    if (singleRow && editing) return WorkspaceMultiBar(controller: c);
+    // Reserve the same space for tabs before and after the first undoable
+    // change. Shrinking all three inside a FittedBox can make taps unreliable.
+    final splitTools =
+        mobile &&
+        (bounds.maxWidth < 480 ||
+            (singleRow && c.byTime && bounds.maxWidth < 880));
+    final month = <Widget>[
+      Expanded(
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: PreviewMonth(controller: c),
           ),
         ),
-        if (wide) count,
-        if (!filtered)
-          button(
-            Icons.history,
-            c.showHistory ? '隐藏历史安排' : '显示历史安排',
-            c.toggleHistory,
-            text: wide ? '历史安排' : null,
-            active: c.showHistory,
-          ),
-      ] else
-        Expanded(child: count),
+      ),
+      if (wide) count,
+      if (!filtered)
+        button(
+          Icons.history,
+          c.showHistory ? '隐藏历史安排' : '显示历史安排',
+          c.toggleHistory,
+          text: wide ? '历史安排' : null,
+          active: c.showHistory,
+        ),
+    ];
+    final controls = <Widget>[
+      if (c.byTime && !splitTools) ...month else Expanded(child: count),
+      if (splitTools) tools,
       button(
         Icons.filter_list,
         '筛选任务',
@@ -177,6 +188,7 @@ class WorkspaceToolbar extends StatelessWidget {
         children: [
           row([
             Expanded(
+              flex: singleRow && !c.byTime ? 4 : 1,
               child: WorkspaceViewTabs(
                 selected: c.perspective,
                 compact: small || mobile,
@@ -185,7 +197,8 @@ class WorkspaceToolbar extends StatelessWidget {
                     view == null ? c.openClassic() : c.switchPerspective(view),
               ),
             ),
-            if (singleRow) ...controls,
+            if (singleRow) ...(splitTools ? month : controls),
+            if (!splitTools) tools,
             if (mobile)
               const MobileGoalTreeOrientationButton(showGraphOptions: false),
             button(
@@ -196,11 +209,12 @@ class WorkspaceToolbar extends StatelessWidget {
               primary: true,
             ),
           ]),
-          if (!singleRow) ...[
+          if (!singleRow && splitTools && c.byTime && !editing) row(month),
+          if (!singleRow || splitTools) ...[
             Divider(height: t.borderWidth, color: t.borderSubtle),
-            row(controls),
+            if (editing) WorkspaceMultiBar(controller: c) else row(controls),
           ],
-          if (c.byTime && !wide && filtered) count,
+          if (c.byTime && !wide && !splitTools && filtered) count,
           if (c.selectionHidden || c.temporarilyShown)
             LinearSurfaceButton(
               label: c.temporarilyShown ? '临时显示中 · 恢复筛选' : '所选任务已隐藏 · 临时显示',

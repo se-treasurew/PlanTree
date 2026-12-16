@@ -4,6 +4,7 @@ import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/granularity.dart';
 import '../../../domain/models/planning_snapshot.dart';
 import '../../../domain/models/task_color.dart';
+import '../../../domain/models/task_item.dart';
 import '../../../domain/models/task_parent.dart';
 import '../../widgets/linear_surface_button.dart';
 import '../../widgets/task_editor_color_field.dart';
@@ -18,6 +19,7 @@ Future<void> openPlanningEditor(
   PreviewController controller, {
   TreeDisplayNode? parent,
   TreeDisplayNode? editing,
+  TaskItem? sibling,
   bool goal = false,
   Granularity? initialScale,
 }) async {
@@ -30,7 +32,8 @@ Future<void> openPlanningEditor(
       parent: parent,
       editing: editing,
       initialGoal: goal,
-      initialScale: initialScale,
+      initialScale: sibling?.granularity ?? initialScale,
+      sibling: sibling,
     ),
   );
 }
@@ -42,12 +45,14 @@ class _PlanningEditor extends StatefulWidget {
     this.editing,
     required this.initialGoal,
     required this.initialScale,
+    this.sibling,
   });
   final PreviewController controller;
   final TreeDisplayNode? parent;
   final TreeDisplayNode? editing;
   final bool initialGoal;
   final Granularity? initialScale;
+  final TaskItem? sibling;
   @override
   State<_PlanningEditor> createState() => _PlanningEditorState();
 }
@@ -60,28 +65,27 @@ class _PlanningEditorState extends State<_PlanningEditor> {
   late TaskColor? color =
       widget.editing?.goal?.color ?? widget.editing?.task?.color;
   late bool goal = widget.editing?.goal != null || widget.initialGoal;
-  late TaskParent parent = TaskParent.fromIds(
-    parentId: widget.parent?.task?.id,
-    goalId: widget.parent?.goal?.id,
-  );
+  late TaskParent parent =
+      widget.sibling?.parent ??
+      TaskParent.fromIds(
+        parentId: widget.parent?.task?.id,
+        goalId: widget.parent?.goal?.id,
+      );
   bool get inBucket => widget.parent?.kind == DisplayKind.period;
   late Granularity scale = inBucket
       ? widget.parent!.scale!
       : widget.initialScale ??
             (widget.parent == null ? Granularity.day : choices.first);
-  late String period = inBucket
-      ? widget.parent!.period!
-      : initialPeriod(widget.controller, scale, widget.parent?.task);
+  late String period =
+      widget.sibling?.periodKey ??
+      (inBucket
+          ? widget.parent!.period!
+          : initialPeriod(widget.controller, scale, widget.parent?.task));
   String? error;
   bool busy = false;
 
-  List<Granularity> get choices {
-    final upper = widget.controller.data.tasks[parent.taskId]?.granularity;
-    return [
-      for (final g in Granularity.values.reversed)
-        if (upper?.canBeParentOf(g) ?? true) g,
-    ];
-  }
+  List<Granularity> get choices =>
+      planningScales(widget.controller.data.tasks[parent.taskId]);
 
   @override
   void dispose() {
@@ -149,13 +153,17 @@ class _PlanningEditorState extends State<_PlanningEditor> {
               Text(
                 edit != null
                     ? (goal ? '编辑长期目标' : '编辑任务')
+                    : widget.sibling != null
+                    ? '添加同级任务'
                     : widget.parent == null || inBucket
                     ? '新建'
                     : '添加下级任务',
                 style: style.titleMedium,
               ),
               SizedBox(height: t.space3),
-              if (edit == null && widget.parent == null) ...[
+              if (edit == null &&
+                  widget.parent == null &&
+                  widget.sibling == null) ...[
                 Wrap(
                   spacing: t.space2,
                   runSpacing: t.space1,

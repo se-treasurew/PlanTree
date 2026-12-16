@@ -1,0 +1,239 @@
+part of 'preview_controller.dart';
+
+/// Transient, workspace-local state. Selection contains task IDs, never the
+/// IDs of a month, a goal header, or a historical occurrence.
+class WorkspaceEditor {
+  WorkspaceEditor(this._c);
+
+  final WorkspaceTreeController _c;
+  final focus = FocusNode(debugLabel: 'Planning canvas');
+  final _ids = <String>{};
+  Set<String> get ids => Set.unmodifiable(_ids);
+  int get count => _ids.length;
+  String? _anchor;
+  bool multi = false;
+  bool panning = false;
+  bool dragCancelled = false;
+  bool get desktopSelecting => multi && !panning;
+  bool selected(TreeDisplayNode node) =>
+      multi ? _ids.contains(node.task?.id) : _c.selected?.nodeId == node.nodeId;
+
+  TreeDisplayNode? editing;
+  PlanReceipt? receipt;
+  bool redo = false;
+
+  void _update() => _c._updateEditor();
+
+  void resetTools() {
+    multi = false;
+    _lastTap = null;
+    panning = false;
+    editing = null;
+    _anchor = null;
+    _ids.clear();
+  }
+
+  void toggle({String? initial}) {
+    final enable = !multi;
+    resetTools();
+    multi = enable;
+    if (multi && initial != null) {
+      _ids.add(initial);
+      _anchor = initial;
+    }
+    if (_c.graph) focus.requestFocus();
+    _update();
+  }
+
+  void setPan(bool value) {
+    if (panning == value) return;
+    panning = value;
+    _update();
+  }
+
+  void reconcile() {
+    bool visible(String id) =>
+        _c.projection[id] != null &&
+        !_c.projection.ancestors(id).any(_c.folded.contains);
+    _ids.removeWhere((id) => !visible('task:$id'));
+    if (!_ids.contains(_anchor)) _anchor = null;
+    if (editing case final edit?) {
+      if (!visible(edit.nodeId)) editing = null;
+    }
+  }
+
+  void pick(String id, {bool range = false}) {
+    if (!multi) {
+      multi = true;
+      if (_c.selected?.task case final t?) {
+        _anchor = t.id;
+        _ids.add(t.id);
+      }
+    }
+    final start = _anchor;
+    if (range && start != null) {
+      final rows = [
+        for (final row in _c.projection.rows(_c.folded))
+          if (row.node.task case final t?) t.id,
+      ];
+      final a = rows.indexOf(start);
+      final b = rows.indexOf(id);
+      if (a >= 0 && b >= 0) {
+        _ids.addAll(rows.getRange(a < b ? a : b, (a < b ? b : a) + 1));
+        _update();
+        return;
+      }
+    }
+    if (!_ids.add(id)) _ids.remove(id);
+    _anchor = _ids.contains(id) ? id : _ids.lastOrNull;
+    _update();
+  }
+
+  void box(Iterable<String> hit, {bool toggle = false, bool extend = false}) {
+    if (!multi) return;
+    if (!toggle && !extend) _ids.clear();
+    for (final id in hit) {
+      if (toggle && _ids.remove(id)) continue;
+      _ids.add(id);
+    }
+    _anchor = _ids.lastOrNull;
+    _update();
+  }
+
+  String? _lastTap;
+  final _interval = Stopwatch();
+  bool doubleClick(String id) {
+    final double = _lastTap == id && _interval.elapsedMilliseconds <= 320;
+    _lastTap = double ? null : id;
+    _interval
+      ..reset()
+      ..start();
+    return double;
+  }
+
+  void rename(TreeDisplayNode node) {
+    if (multi || (node.task == null && node.goal == null)) return;
+    _c.cameras.remove(_c.perspective);
+    editing = node;
+    _c.select(node, focus: true);
+  }
+
+  void clearSelection() {
+    _c._id = null;
+    _c._returnRecord = null;
+    _c._pinned = null;
+    _update();
+  }
+
+  void cancelRename() {
+    editing = null;
+    if (_c.graph) focus.requestFocus();
+    _update();
+  }
+
+  void reveal(String id) {
+    resetTools();
+    _c._temporary = null;
+    _c.filter = PlanningFilter.all;
+    _c._pinned = null;
+    _c._returnRecord = null;
+    _c._id = id;
+    if (id.startsWith('goal:')) _c.perspective = TreePerspective.goal;
+    _c.cameras.remove(_c.perspective);
+    if (_c.byTime && id.startsWith('task:')) {
+      final task = _c.data.tasks[id.substring(5)];
+      if (task != null) {
+        _c.month = PreviewController._project.monthFor(
+          task.granularity,
+          task.periodKey,
+          _c.month,
+        );
+      }
+    }
+    _c._build();
+    _c._reveal();
+    _update();
+  }
+
+  /// A successful write invalidates the previous undo/redo capability.
+  /// Cancelling or failing a preview leaves it and the selection intact.
+  void afterWrite() {
+    receipt = null;
+    redo = false;
+    resetTools();
+  }
+
+  void remember(PlanReceipt? value, {bool replay = false}) {
+    if (_c._disposed) return;
+    receipt = value;
+    redo = replay;
+    _update();
+  }
+
+  Future<void> execute(
+    PlanningEdit edit, {
+    List<ScheduleOverlapApproval> approvals = const [],
+    bool showGoal = false,
+  }) async {
+    PlanReceipt? result;
+    await _c.saveLocal((_) async {
+      result = await _c.workspace.applyEdit(edit, approvals: approvals);
+      return result?.rootKey;
+    }, showGoal: showGoal);
+    remember(result);
+  }
+
+  Future<void> saveTitle(String title) async {
+    final input = editing;
+    if (input == null) return;
+    final value = title.trim();
+    if (value == input.title) return cancelRename();
+    await editContent(input, (
+      title: value,
+      note: input.task?.note ?? input.goal?.note,
+      color: input.task?.color ?? input.goal?.color,
+    ));
+  }
+
+  Future<void> editContent(TreeDisplayNode node, EditContent content) async {
+    final task = node.task;
+    final goal = node.goal;
+    if (node.title == content.title.trim() &&
+        (task?.note ?? goal?.note) == content.note &&
+        (task?.color ?? goal?.color) == content.color) {
+      return;
+    }
+    if (goal != null) {
+      PlanReceipt? result;
+      await _c.saveLocal((_) async {
+        result = await _c.workspace.editGoal(goal, content);
+        return node.nodeId;
+      });
+      remember(result);
+    } else if (task != null) {
+      if (!const PlanningBranchService().sameVersion(
+        _c.data.tasks[task.id],
+        task,
+      )) {
+        throw const DomainValidationException('任务已变化，请重新打开编辑。');
+      }
+      await execute(PlanningEdit.content(_c.data, task.id, content));
+    }
+  }
+
+  Future<void> reverse(
+    PlanReceipt previous,
+    List<ScheduleOverlapApproval> approvals,
+  ) async {
+    if (!identical(receipt, previous)) return;
+    final replay = !redo;
+    PlanReceipt? inverse;
+    await _c.saveLocal((_) async {
+      inverse = await _c.workspace.reverse(previous, approvals: approvals);
+      return previous.rootKey;
+    });
+    remember(inverse, replay: replay);
+  }
+
+  void dispose() => focus.dispose();
+}

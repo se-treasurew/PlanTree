@@ -33,6 +33,33 @@ class PlanningDialog extends StatelessWidget {
   }
 }
 
+Future<void> showPlanningSheet(
+  BuildContext context,
+  Listenable listenable,
+  Widget Function() content,
+) {
+  final t = context.tokens;
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: t.bgSurface,
+    elevation: 0,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(t.radiusLg)),
+    ),
+    clipBehavior: Clip.hardEdge,
+    builder: (_) => FractionallySizedBox(
+      heightFactor: .82,
+      child: SafeArea(
+        child: ListenableBuilder(
+          listenable: listenable,
+          builder: (_, _) => content(),
+        ),
+      ),
+    ),
+  );
+}
+
 Future<bool> confirmPlanningAction(
   BuildContext context, {
   required String title,

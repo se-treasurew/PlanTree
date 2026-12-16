@@ -36,6 +36,24 @@ class WorkspaceViewTabs extends StatelessWidget {
         },
       ),
     );
+    final goal = tab(TreePerspective.goal, '按目标', Icons.account_tree_outlined);
+    final time = tab(
+      TreePerspective.time,
+      '按时间',
+      Icons.calendar_today_outlined,
+    );
+    final classic = tab(null, '经典树图', Icons.schema_outlined);
+    if (compact && touch) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: context.tokens.space1,
+        children: [
+          Flexible(flex: 3, child: goal),
+          Flexible(flex: 3, child: time),
+          Flexible(flex: 4, child: classic),
+        ],
+      );
+    }
     return Align(
       alignment: Alignment.centerLeft,
       child: FittedBox(
@@ -43,11 +61,7 @@ class WorkspaceViewTabs extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           spacing: context.tokens.space1,
-          children: [
-            tab(TreePerspective.goal, '按目标', Icons.account_tree_outlined),
-            tab(TreePerspective.time, '按时间', Icons.calendar_today_outlined),
-            tab(null, '经典树图', Icons.schema_outlined),
-          ],
+          children: [goal, time, classic],
         ),
       ),
     );

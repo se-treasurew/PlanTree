@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/gestures.dart' show kPrecisePointerPanSlop;
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_tokens.dart';
+import '../../../domain/models/planning_edit.dart';
 import '../../../domain/models/planning_snapshot.dart';
 import '../../../domain/models/task_item.dart';
 import '../../../domain/services/planning_drop_service.dart';
@@ -13,7 +15,33 @@ import '../tree_review/tree_graph_canvas.dart';
 import 'planning_dialog.dart';
 import 'planning_editor.dart';
 import 'preview_controller.dart';
+import 'workspace_commands.dart';
 import 'workspace_reschedule.dart';
+
+void openWorkspaceNode(
+  BuildContext context,
+  WorkspaceTreeController c,
+  TreeDisplayNode node,
+  VoidCallback open,
+) {
+  final keys = HardwareKeyboard.instance;
+  final editor = c.editor;
+  if (editor.multi || keys.isControlPressed || keys.isShiftPressed) {
+    if (node.task case final task?) {
+      editor.pick(task.id, range: keys.isShiftPressed);
+    } else {
+      planningMessage(context, '多选只适用于当前任务。');
+    }
+    return;
+  }
+  if (Theme.of(context).platform != TargetPlatform.android &&
+      (node.task != null || node.goal != null) &&
+      editor.doubleClick(node.nodeId)) {
+    editor.rename(node);
+    return;
+  }
+  open();
+}
 
 class WorkspaceCanvasArea extends StatelessWidget {
   const WorkspaceCanvasArea({
@@ -31,6 +59,7 @@ class WorkspaceCanvasArea extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onSecondaryTapUp: (details) async {
+        if (c.editor.multi) return;
         final scale = await showTreeCreateMenu(context, details.globalPosition);
         if (scale != null && context.mounted) {
           await openPlanningEditor(context, c, initialScale: scale);
@@ -60,7 +89,7 @@ class WorkspaceGestures extends StatelessWidget {
 
   Future<void> _move(BuildContext context, TaskItem source) async {
     final c = controller;
-    if (c.saving) return;
+    if (c.saving || c.editor.dragCancelled) return;
     if (c.byTime) {
       await rescheduleByDrop(context, c, source, node: node);
       return;
@@ -68,6 +97,7 @@ class WorkspaceGestures extends StatelessWidget {
     final parent = _drop.parentFor(c.data, source, node);
     if (parent == null) return;
     try {
+      final edit = PlanningEdit.move(c.data, [source.id], parent);
       final cross = const PlanningParentService().isCrossPeriod(
         c.data,
         parent,
@@ -88,10 +118,7 @@ class WorkspaceGestures extends StatelessWidget {
         planningMessage(context, '任务或目标已变化，请重新选择。');
         return;
       }
-      await c.saveLocal((repo) async {
-        await repo.reparent(source, parent);
-        return 'task:${source.id}';
-      }, showGoal: true);
+      await c.editor.execute(edit, showGoal: true);
     } catch (e) {
       if (context.mounted) planningMessage(context, planningError(e));
     }
@@ -101,13 +128,17 @@ class WorkspaceGestures extends StatelessWidget {
     final t = context.tokens;
     final time = controller.byTime;
     void start() {
+      controller.editor.dragCancelled = false;
       if (time) controller.draggingTime.value = task;
     }
 
     void finish() => controller.endTimeDrag(task);
     void cancel(Velocity _, Offset _) {
       finish();
-      if (time && context.mounted && controller.byTime) {
+      if (time &&
+          context.mounted &&
+          controller.byTime &&
+          !controller.editor.dragCancelled) {
         planningMessage(context, '未改期。请拖到顶部改期栏或高亮的时间节点。');
       }
     }
@@ -169,10 +200,12 @@ class WorkspaceGestures extends StatelessWidget {
     final source = node.task;
     final card = GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onSecondaryTapUp: (_) => onOpen(),
+      onSecondaryTapUp: (details) =>
+          nodeMenu(context, controller, node, details.globalPosition, onOpen),
       onLongPress: controller.byTime && node.record != null ? onOpen : null,
       child: child,
     );
+    if (controller.editor.multi) return child;
     if (node.kind == DisplayKind.archive) return card;
     final active = source != null && (!controller.byTime || source.isTodo)
         ? _drag(context, source, card)

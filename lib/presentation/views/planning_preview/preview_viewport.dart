@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/planning_snapshot.dart';
 import '../../../domain/services/tree_graph_layout_service.dart';
+import 'preview_controller.dart';
 
 /// Keep the context around a focused card on screen. Clamping avoids a large
 /// empty margin beside the first/last branch at a readable scale.
@@ -52,11 +53,30 @@ class PreviewViewport {
   }
 
   Matrix4 frame({
-    required String? nodeId,
+    required PreviewController? selection,
     required Matrix4? saved,
     required bool compact,
     required bool auto,
   }) {
+    if (!auto &&
+        selection is WorkspaceTreeController &&
+        selection.editor.multi) {
+      final ids = selection.editor.ids;
+      Rect? bounds;
+      for (final n in layout.nodes) {
+        if (!ids.contains(n.node.task?.id)) continue;
+        final r = Rect.fromLTWH(n.x, n.y, n.width, n.height);
+        bounds = bounds?.expandToInclude(r) ?? r;
+      }
+      if (bounds == null) return move(midpoint, fit);
+      final box = bounds.inflate(16);
+      final zoom = math.min(
+        size.width / box.width,
+        (size.height - 58) / box.height,
+      );
+      return move(box.center, zoom.clamp(minZoom, 1.15));
+    }
+    final nodeId = selection?.selected?.nodeId;
     final readableFit = fit >= (compact ? 0.70 : 0.65);
     // Paging can leave no selection at all. In a busy month show the first
     // visible arrangement at reading size, without selecting it for the user.
