@@ -20,6 +20,62 @@ void main() {
   final base = service.automatic(tree, {}, TreeGraphOrientation.horizontal);
   final seed = service.missing(base, {});
 
+  test('grid uses the grabbed world corner and preserves group offsets', () {
+    const original = {
+      'a': (x: -3.25, y: 10.5, locked: false),
+      'b': (x: 201.75, y: 99.5, locked: false),
+      'pinned': (x: 300.0, y: 200.0, locked: true),
+    };
+    final anchor = original['a']!;
+    const move = CanvasMove({'b', 'a', 'pinned'}, -15.5, 12.5);
+    final result = service.snap(move, anchor).apply(original);
+    expect(result['a'], (x: -16.0, y: 16.0, locked: false));
+    expect(result['b'], (x: 189.0, y: 105.0, locked: false));
+    expect(result.containsKey('pinned'), isFalse);
+    const still = CanvasMove({'a'}, 0, 0);
+    expect(service.snap(still, anchor), same(still));
+  });
+
+  test('all six alignments use selection bounds while respecting locks', () {
+    const points = {
+      'a': (x: -200.0, y: -110.0, locked: true),
+      'b': (x: 35.0, y: 99.5, locked: false),
+      'c': (x: 205.0, y: 210.0, locked: false),
+    };
+    const targets = [-200.0, 2.5, 205.0, -110.0, 50.0, 210.0];
+    for (final axis in CanvasAlignment.values) {
+      final changes = service.align(points, axis);
+      expect(changes.containsKey('a'), isFalse);
+      final result = {...points, ...changes};
+      for (final id in ['b', 'c']) {
+        final p = result[id]!;
+        expect(p.x, axis.onX ? targets[axis.index] : points[id]!.x);
+        expect(p.y, axis.onX ? points[id]!.y : targets[axis.index]);
+      }
+    }
+    expect(service.align({'a': points['a']!}, CanvasAlignment.left), isEmpty);
+    expect(
+      service.align({
+        'b': points['b']!,
+        'c': points['b']!,
+      }, CanvasAlignment.top),
+      isEmpty,
+    );
+  });
+
+  test(
+    'overlap warning includes other moved cards and excludes touching edges',
+    () {
+      const p = (x: -192.0, y: -60.0, locked: true);
+      const q = (x: -0.5, y: -0.5, locked: false);
+      const edge = (x: 0.0, y: -60.0, locked: false);
+      expect(service.wouldOverlap([p], [q]), isTrue);
+      expect(service.wouldOverlap([], [q, p]), isTrue);
+      expect(service.wouldOverlap([p], [edge]), isFalse);
+      expect(service.wouldOverlap([q, p], []), isFalse);
+    },
+  );
+
   test('portrait anchors preserve row order and connectors clear siblings', () {
     final rows = service.automatic(
       tree,

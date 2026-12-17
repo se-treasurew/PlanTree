@@ -88,7 +88,9 @@ class WorkspaceTreeController extends PreviewController {
 
   @override
   String get sourceHint => layout.active
-      ? '自由布局 · 拖动只调整本机位置，改挂和改期请用任务菜单。'
+      ? byTime
+            ? '拖动卡片调位置，按周期连线。可在任务菜单中搜索上级。'
+            : '拖动卡片调位置，拖动左侧连接点更换上级，点击连接点搜索上级。'
       : byTime
       ? '拖动待办到另一个周期或顶部改期栏。改期保留上级，历史安排只读。'
       : '拖动任务可更换上级，任务和下级的时间保持不变。';
@@ -188,6 +190,7 @@ class WorkspaceTreeController extends PreviewController {
       revealTaskId: _temporary,
     );
     projection = result.tree;
+    if (layout.link.value != null) layout.cancel();
     layout.attach();
     editor.reconcile();
     matches = result.taskIds;

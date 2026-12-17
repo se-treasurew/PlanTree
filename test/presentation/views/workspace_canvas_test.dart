@@ -1,7 +1,7 @@
 import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
 import 'package:flutter/gestures.dart'
-    show PointerDeviceKind, kSecondaryMouseButton;
+    show PointerDeviceKind, PointerScrollEvent, kSecondaryMouseButton;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -131,6 +131,368 @@ void main() {
     await pointer.up();
     await t.pumpAndSettle();
   }
+
+  Finder port(TaskItem item) => key('port-${id(item)}');
+
+  Future<TestGesture> wire(
+    WidgetTester t,
+    TaskItem source,
+    Offset target, {
+    bool phone = false,
+  }) async {
+    final start = t.getCenter(port(source));
+    final pointer = await t.startGesture(
+      start,
+      kind: phone ? PointerDeviceKind.touch : PointerDeviceKind.mouse,
+    );
+    await pointer.moveTo(Offset.lerp(start, target, .5)!);
+    await t.pump();
+    await pointer.moveTo(target);
+    await t.pump();
+    expect(key('link-preview'), findsOneWidget);
+    expect(key('canvas-tools'), findsNothing);
+    return pointer;
+  }
+
+  testWidgets(
+    'a zoomed wire previews a cross-period parent and leaves locked coordinates intact',
+    (t) async {
+      final other = await plans.createTask(
+        const CreateTaskInput(
+          title: '上周实验',
+          granularity: Granularity.week,
+          periodKey: '2026-W52',
+        ),
+      );
+      await mount(t);
+      try {
+        expect(port(a), findsNothing);
+        await tap(t, key('layout-free'));
+        await tap(t, card(a));
+        await tap(t, key('layout-lock'));
+        await tap(t, find.byTooltip('缩小'));
+        await tap(t, find.byTooltip('缩小'));
+        final board = await load();
+        final backup = await plans.exportBackup();
+        final target = t.getCenter(card(other));
+        final first = await wire(t, a, target);
+        expect(key('link-target'), findsOneWidget);
+        expect(find.text('跨期关联 · 上周实验'), findsOneWidget);
+        await first.up();
+        await t.pumpAndSettle();
+        expect(find.text('确认跨期关联'), findsOneWidget);
+        await tap(t, find.text('取消').last);
+        expect(await plans.exportBackup(), backup);
+
+        final second = await wire(t, a, target);
+        await second.up();
+        await t.pumpAndSettle();
+        await tap(t, find.text('确认改挂'));
+        final fresh = await plans.loadCurrent();
+        expect(fresh.tasks[a.id]!.parentId, other.id);
+        expect(fresh.tasks[a.id]!.periodKey, a.periodKey);
+        expect(fresh.tasks[b.id]!.parentId, week.id);
+        expect((await load()).revision, board.revision);
+        expect((await load()).positions, board.positions);
+        await tap(t, find.byTooltip('撤销'));
+        expect((await plans.loadCurrent()).tasks[a.id]!.parentId, week.id);
+        await tap(t, find.byTooltip('重做'));
+        expect((await plans.loadCurrent()).tasks[a.id]!.parentId, other.id);
+      } finally {
+        await close(t);
+      }
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'wire hit testing tracks wheel zoom and rechecks a renamed target before confirmation',
+    (t) async {
+      final goal = await plans.saveGoal(title: '读书记录');
+      await mount(t);
+      try {
+        await tap(t, key('layout-free'));
+        final target = key('open-goal:${goal.id}');
+        final viewport = t.getRect(key('workspace-canvas'));
+        final pointer = await wire(t, week, viewport.center);
+        final zoom = camera(t).value.getMaxScaleOnAxis();
+        await t.sendEventToBinding(
+          PointerScrollEvent(
+            position: viewport.center,
+            kind: PointerDeviceKind.mouse,
+            scrollDelta: const Offset(0, 96),
+          ),
+        );
+        await t.pump();
+        expect(camera(t).value.getMaxScaleOnAxis(), lessThan(zoom));
+        await pointer.moveTo(t.getCenter(target));
+        await t.pump();
+        expect(find.text('更换上级 · 读书记录'), findsOneWidget);
+        await pointer.up();
+        await t.pumpAndSettle();
+        expect(find.text('确认改挂'), findsOneWidget);
+        await plans.saveGoal(previous: goal, title: '新的读书记录');
+        await t.pumpAndSettle();
+        await tap(t, find.text('确认改挂'));
+        expect(find.textContaining('已变化'), findsOneWidget);
+        expect((await plans.loadCurrent()).tasks[week.id]!.goalId, isNull);
+        expect((await load()).revision, 1);
+      } finally {
+        await close(t);
+      }
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'a wire explains a bad parent, pans at the edge and cancels on Esc or a stale source',
+    (t) async {
+      await mount(t);
+      try {
+        await tap(t, key('layout-free'));
+        final board = await load();
+        final backup = await plans.exportBackup();
+        final first = await wire(t, a, t.getCenter(card(b)));
+        expect(find.textContaining('粒度更大'), findsOneWidget);
+        await first.up();
+        await t.pumpAndSettle();
+        expect(find.text('确认改挂'), findsNothing);
+        expect(find.textContaining('粒度更大'), findsOneWidget);
+
+        final view = t.getRect(key('workspace-canvas'));
+        final cam = camera(t);
+        final prior = cam.value.clone();
+        final second = await wire(t, a, view.centerRight - const Offset(4, 0));
+        await t.pump(const Duration(milliseconds: 32));
+        await t.pump(const Duration(milliseconds: 32));
+        expect(cam.value.storage[12], lessThan(prior.storage[12]));
+        await second.moveTo(t.getCenter(key('open-independent')));
+        await t.pump();
+        await t.sendKeyEvent(LogicalKeyboardKey.escape);
+        await second.up();
+        await t.pumpAndSettle();
+        expect(key('link-preview'), findsNothing);
+        expect(find.text('确认改挂'), findsNothing);
+        expect(await plans.exportBackup(), backup);
+
+        final stale = await wire(t, a, t.getCenter(key('open-independent')));
+        await plans.deleteTask(a);
+        await t.pump(const Duration(milliseconds: 100));
+        await t.pump();
+        await stale.up();
+        await t.pumpAndSettle();
+        expect(port(a), findsNothing);
+        expect(find.text('确认改挂'), findsNothing);
+        expect((await load()).revision, board.revision);
+        expect(t.takeException(), isNull);
+      } finally {
+        await close(t);
+      }
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'a touch wire can be cancelled with a second finger or detached at the independent group',
+    (t) async {
+      await mount(t, phone: true);
+      try {
+        await tap(t, key('layout-free'));
+        final before = await load();
+        final target = t.getCenter(key('open-independent'));
+        final first = await wire(t, a, target, phone: true);
+        final second = await t.startGesture(t.getCenter(card(b)));
+        await t.pump();
+        await second.up();
+        await first.up();
+        await t.pumpAndSettle();
+        expect(key('link-preview'), findsNothing);
+        expect(key('inspector-lock'), findsNothing);
+        expect(find.text('确认改挂'), findsNothing);
+
+        final active = await wire(t, a, target, phone: true);
+        await active.up();
+        await t.pumpAndSettle();
+        await tap(t, find.text('确认改挂'));
+        expect(
+          (await plans.loadCurrent()).tasks[a.id]!.parent.isIndependent,
+          isTrue,
+        );
+        expect((await load()).revision, before.revision);
+        expect(controller(t).byTime, isFalse);
+        expect(t.takeException(), isNull);
+      } finally {
+        await close(t);
+      }
+    },
+    variant: android,
+  );
+
+  testWidgets(
+    'both perspectives let a phone search for a distant parent without precision dragging',
+    (t) async {
+      final goal = await plans.saveGoal(title: '远处目标');
+      await mount(t, phone: true);
+      try {
+        await tap(t, key('layout-free'));
+        await tap(t, port(a));
+        expect(key('planning-parent-search'), findsOneWidget);
+        await tap(t, find.byTooltip('取消选择'));
+        await tap(t, key('workspace-tab-time'));
+        await tap(t, key('layout-free'));
+        expect(port(a), findsNothing);
+        await tap(t, find.byTooltip('适合屏幕'));
+        await tap(t, card(a));
+        await tap(t, find.byTooltip('收起详情'));
+        await tap(t, key('tools-toggle'));
+        await tap(t, key('tools-parent'));
+        await t.enterText(key('planning-parent-search'), '远处');
+        await t.pumpAndSettle();
+        await tap(
+          t,
+          find.descendant(of: find.byType(Dialog), matching: find.text('远处目标')),
+        );
+        expect(find.text('改挂预览'), findsOneWidget);
+        await tap(t, find.text('确认改挂'));
+        final updated = (await plans.loadCurrent()).tasks[a.id]!;
+        expect(updated.goalId, goal.id);
+        expect(updated.periodKey, a.periodKey);
+        expect(controller(t).byTime, isTrue);
+        expect(port(a), findsNothing);
+        expect(t.takeException(), isNull);
+      } finally {
+        await close(t);
+      }
+    },
+    variant: android,
+  );
+
+  testWidgets(
+    'grid snaps the grabbed corner in world units and keeps the rest of the selection together',
+    (t) async {
+      await mount(t);
+      try {
+        final backup = await plans.exportBackup();
+        await tap(t, key('layout-free'));
+        expect(key('canvas-grid'), findsNothing);
+        final original = await load();
+        await tap(t, key('tools-grid'));
+        expect(key('canvas-grid'), findsOneWidget);
+        expect((await load()).revision, original.revision);
+        await tap(t, key('workspace-multi'));
+        await tap(t, card(week));
+        await tap(t, card(a));
+        expect(port(a), findsNothing);
+        await tap(t, find.byTooltip('缩小'));
+        await drag(t, card(a), const Offset(-460, -121));
+        final moved = await load();
+        final anchor = moved.positions[id(a)]!;
+        expect(anchor.x, lessThan(0));
+        expect(anchor.x % 16, closeTo(0, .0001));
+        expect(anchor.y % 16, closeTo(0, .0001));
+        final parent = moved.positions[id(week)]!;
+        final start = original.positions[id(a)]!;
+        final root = original.positions[id(week)]!;
+        expect(parent.x - anchor.x, closeTo(root.x - start.x, .0001));
+        expect(parent.y - anchor.y, closeTo(root.y - start.y, .0001));
+        expect(moved.positions[id(b)], original.positions[id(b)]);
+        await tap(t, find.byTooltip('撤销移动节点'));
+        expect((await load()).positions, original.positions);
+        await tap(t, key('tools-grid'));
+        expect(key('canvas-grid'), findsNothing);
+        expect(await plans.exportBackup(), backup);
+      } finally {
+        await close(t);
+      }
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'the movable palette aligns selection against a locked edge as one reversible action',
+    (t) async {
+      await mount(t);
+      try {
+        await tap(t, key('layout-free'));
+        final backup = await plans.exportBackup();
+        final start = t.getCenter(key('canvas-tools'));
+        await t.drag(key('tools-toggle'), const Offset(-140, 30));
+        await t.pumpAndSettle();
+        expect(t.getCenter(key('canvas-tools')).dx, lessThan(start.dx - 75));
+        await tap(t, key('tools-toggle'));
+        expect(key('tools-align'), findsNothing);
+        await tap(t, key('tools-toggle'));
+        await drag(t, card(b), const Offset(95, 16));
+        await tap(t, key('layout-lock'));
+        await tap(t, key('workspace-multi'));
+        await tap(t, card(a));
+        await tap(t, card(b));
+        final before = await load();
+        await tap(t, key('tools-align'));
+        await tap(t, find.text('右对齐'));
+        final aligned = await load();
+        expect(aligned.revision, before.revision + 1);
+        expect(aligned.positions[id(a)]!.x, before.positions[id(b)]!.x);
+        expect(aligned.positions[id(a)]!.y, before.positions[id(a)]!.y);
+        expect(aligned.positions[id(b)], before.positions[id(b)]);
+        expect(find.byTooltip('撤销对齐卡片'), findsOneWidget);
+        await shortcut(t, LogicalKeyboardKey.keyZ);
+        expect((await load()).positions, before.positions);
+        await tap(t, find.byTooltip('重做对齐卡片'));
+        expect((await load()).positions, aligned.positions);
+        await tap(t, key('tools-align'));
+        await tap(t, find.text('底对齐'));
+        expect(find.text('对齐后卡片会重叠'), findsOneWidget);
+        await tap(t, find.text('取消').last);
+        expect((await load()).positions, aligned.positions);
+        expect(await plans.exportBackup(), backup);
+      } finally {
+        await close(t);
+      }
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'phone time tools stay reachable after rotation and align period headings without editing tasks',
+    (t) async {
+      await mount(t, phone: true);
+      try {
+        final backup = await plans.exportBackup();
+        await tap(t, key('workspace-tab-time'));
+        await tap(t, key('layout-free'));
+        await tap(t, key('tools-toggle'));
+        await tap(t, key('tools-grid'));
+        expect(key('canvas-grid'), findsOneWidget);
+        await t.drag(key('tools-toggle'), const Offset(-40, 125));
+        await t.pumpAndSettle();
+        t.view.physicalSize = const Size(740, 360);
+        await t.pumpAndSettle();
+        expect(key('tools-grid').hitTestable(), findsOneWidget);
+        expect(key('tools-align').hitTestable(), findsOneWidget);
+        await tap(t, key('workspace-multi'));
+        final c = controller(t);
+        final before = (await load('time:2026-12'));
+        final period = 'period:${week.periodKey}';
+        c.editor.box([period, id(a)]);
+        await t.pumpAndSettle();
+        expect(c.editor.layoutOnly, isTrue);
+        await tap(t, key('tools-align'));
+        await tap(t, find.text('左对齐'));
+        if (find.text('仍然对齐').evaluate().isNotEmpty) {
+          await tap(t, find.text('仍然对齐'));
+        }
+        final after = await load('time:2026-12');
+        expect(after.revision, before.revision + 1);
+        expect(after.positions[period]!.x, after.positions[id(a)]!.x);
+        expect(await plans.exportBackup(), backup);
+        expect(t.takeException(), isNull);
+      } finally {
+        await close(t);
+      }
+    },
+    variant: android,
+  );
 
   testWidgets(
     'a zoomed drag moves only the parent, even across the left boundary',
@@ -435,6 +797,8 @@ void main() {
         expect((t.getCenter(card(a)) - end).distance, lessThan(.1));
         expect(card(a).hitTestable(), findsOneWidget);
         expect(card(b).hitTestable(), findsNothing);
+        expect(port(a).hitTestable(), findsOneWidget);
+        expect(port(b).hitTestable(), findsNothing);
         await tap(t, find.byTooltip('搜索定位'));
         await tap(t, key('result-${id(b)}'));
         expect(card(b).hitTestable(), findsOneWidget);
@@ -567,7 +931,7 @@ void main() {
       try {
         final branch = [key('open-independent'), card(week), card(a), card(b)];
         await tap(t, key('layout-free'));
-        expect(find.text('3 项任务\n长按移动'), findsOneWidget);
+        expect(find.text('3 项任务\n长按移动 · 拖线改挂'), findsOneWidget);
         final visible = t.getRect(key('workspace-canvas'));
         for (final item in branch) {
           final bounds = t.getRect(item);

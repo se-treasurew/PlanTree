@@ -13,6 +13,8 @@ class WorkspaceLayout {
   static const _service = CanvasLayoutService();
   final WorkspaceTreeController _c;
   final motion = ValueNotifier<CanvasMove?>(null);
+  final link = ValueNotifier<ForestNodeLayout<TreeDisplayNode>?>(null);
+  bool get dragging => link.value != null || motion.value != null;
   final _monthCameras = <String, Matrix4>{};
   CanvasBoard? _board;
   CanvasBoard? get board => _board;
@@ -22,6 +24,8 @@ class WorkspaceLayout {
   String? error;
   _LayoutUndo? _undo;
   Map<String, CanvasPlacement> _points = {};
+  late CanvasPlacement _grabbed;
+  bool snapToGrid = false;
 
   bool get active => _c.graph && _board?.free == true;
   bool get loading => _board == null && error == null;
@@ -30,6 +34,47 @@ class WorkspaceLayout {
   bool get redo => _undo?.redo ?? false;
   String get label => _undo?.label ?? '';
   bool locked(String id) => active && _points[id]?.locked == true;
+
+  void toggleGrid() {
+    if (!active || !ready || dragging) return;
+    snapToGrid = !snapToGrid;
+    _c._updateEditor();
+  }
+
+  Future<String?> align(
+    CanvasAlignment axis, {
+    required Future<bool> Function() confirmOverlap,
+  }) async {
+    if (!active || !ready || dragging) return null;
+    final ids = selection;
+    if (ids.length < 2) return '请多选两张或更多卡片。';
+    if (ids.every(locked)) return '所选卡片均已锁定，请先解锁。';
+    final changes = _service.align({
+      for (final id in ids) id: ?_points[id],
+    }, axis);
+    if (changes.isEmpty) return '可移动的卡片已对齐。';
+    final tree = _c.projection;
+    final before = _board;
+    final stationary = tree
+        .rows(_c.folded)
+        .map((row) => row.node.nodeId)
+        .where((id) => !changes.containsKey(id))
+        .map((id) => _points[id])
+        .nonNulls;
+    if (_service.wouldOverlap(stationary, changes.values)) {
+      if (!await confirmOverlap() || _c._disposed) return null;
+      if (!active ||
+          !ready ||
+          before != _board ||
+          tree != _c.projection ||
+          dragging ||
+          !setEquals(ids, selection)) {
+        return '画布已变化，请重新选择。';
+      }
+    }
+    await _save(free: true, changes: changes, label: '对齐卡片');
+    return null;
+  }
 
   void attach() {
     final key = _c.byTime ? CanvasBoard.timeKey(_c.month) : CanvasBoard.goalKey;
@@ -116,7 +161,7 @@ class WorkspaceLayout {
   bool begin(TreeDisplayNode node) {
     if (!active ||
         !ready ||
-        motion.value != null ||
+        dragging ||
         _c.editor.panning ||
         locked(node.nodeId)) {
       return false;
@@ -124,6 +169,7 @@ class WorkspaceLayout {
     if (!_c.editor.multi) _c.select(node);
     final ids = selection.where((id) => !locked(id)).toSet();
     if (!ids.contains(node.nodeId)) return false;
+    _grabbed = _points[node.nodeId]!;
     motion.value = CanvasMove(ids, 0, 0);
     return true;
   }
@@ -131,11 +177,14 @@ class WorkspaceLayout {
   void move(double dx, double dy) {
     final start = motion.value;
     if (start == null || !ready) return;
-    motion.value = CanvasMove(start.ids, dx, dy);
+    final delta = CanvasMove(start.ids, dx, dy);
+    motion.value = snapToGrid ? _service.snap(delta, _grabbed) : delta;
   }
 
   void cancel() {
-    if (!_c._disposed && motion.value != null) motion.value = null;
+    if (_c._disposed) return;
+    motion.value = null;
+    link.value = null;
   }
 
   Future<void> finish() async {
@@ -219,5 +268,6 @@ class WorkspaceLayout {
   void dispose() {
     _request++;
     motion.dispose();
+    link.dispose();
   }
 }

@@ -8,7 +8,8 @@ param(
   [switch]$Sync,
   [switch]$Workspace,
   [switch]$Editor,
-  [switch]$Canvas
+  [switch]$Canvas,
+  [switch]$CanvasTools
 )
 
 $ErrorActionPreference = 'Stop'
@@ -20,9 +21,9 @@ $win = $Platform -ne 'Android'
 $apk = $Platform -ne 'Windows'
 $utf8 = [Text.UTF8Encoding]::new($false)
 $oldPreview = $env:PLANTREE_ANDROID_PREVIEW_SIGNING
-if (@($Local,$History,$Sync,$Workspace,$Editor,$Canvas | Where-Object { $_.IsPresent }).Count -gt 1) { throw 'Choose only one preview' }
+if (@($Local,$History,$Sync,$Workspace,$Editor,$Canvas,$CanvasTools | Where-Object { $_.IsPresent }).Count -gt 1) { throw 'Choose only one preview' }
 # Same test profiles and Android package as P5, separate build and shortcuts.
-if ($Editor -or $Canvas) { $Workspace = $true }
+if ($Editor -or $Canvas -or $CanvasTools) { $Workspace = $true }
 if ($Sync -and $Platform -ne 'Windows') { throw 'Use -Sync -Platform Windows for the two-device lab' }
 $entrypoint = if ($Local -or $History) { 'lib/main_v3_local.dart' } else { 'lib/main_v3_preview.dart' }
 $appSuffix = if ($History) { '.preview.v3.history' } elseif ($Local) { '.preview.v3.local' } else { '.preview.v3' }
@@ -47,6 +48,11 @@ if ($Workspace) {
     $label = 'PlanTree V3 Canvas'
     $linkName = 'PlanTree-P7.1-Canvas.lnk'
     $apkName = 'PlanTree-v3-p7.1-preview.apk'
+  } elseif ($CanvasTools) {
+    $phase = 'P7.2'
+    $label = 'PlanTree V3 Tools'
+    $linkName = 'PlanTree-P7.2-Tools.lnk'
+    $apkName = 'PlanTree-v3-p7.2-preview.apk'
   }
 }
 

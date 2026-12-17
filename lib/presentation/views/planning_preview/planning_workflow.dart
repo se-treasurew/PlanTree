@@ -124,7 +124,7 @@ Future<void> reverseWorkspace(
   BuildContext context,
   WorkspaceTreeController c,
 ) async {
-  if (!c.editor.canReverse || c.layout.motion.value != null || c.saving) return;
+  if (!c.editor.canReverse || c.layout.dragging || c.saving) return;
   if (c.layout.canReverse) {
     await c.layout.reverse();
   } else {

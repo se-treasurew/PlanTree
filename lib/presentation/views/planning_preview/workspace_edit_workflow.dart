@@ -2,7 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/planning_edit.dart';
 import '../../../domain/models/planning_snapshot.dart';
+import '../../../domain/models/task_item.dart';
+import '../../../domain/services/planning_drop_service.dart';
 import '../../../domain/services/planning_edit_service.dart';
+import '../../../domain/services/planning_parent_service.dart';
 import 'planning_dialog.dart';
 import 'planning_parent_dialog.dart';
 import 'planning_workflow.dart';
@@ -11,6 +14,48 @@ import 'workspace_edit_options.dart';
 import 'workspace_edit_preview.dart';
 
 const _service = PlanningEditService();
+
+Future<void> confirmGoalDrop(
+  BuildContext context,
+  WorkspaceTreeController c,
+  TaskItem source,
+  TreeDisplayNode node,
+) async {
+  if (c.saving || c.byTime || c.editor.dragCancelled) return;
+  const drop = PlanningDropService();
+  final result = drop.parentDrop(c.data, source, node);
+  final parent = result.parent;
+  if (parent == null) {
+    planningMessage(context, result.reason!);
+    return;
+  }
+  try {
+    final edit = PlanningEdit.move(c.data, [source.id], parent);
+    final cross = const PlanningParentService().isCrossPeriod(
+      c.data,
+      parent,
+      source.granularity,
+      source.periodKey,
+    );
+    final ok = await confirmPlanningAction(
+      context,
+      title: cross ? '确认跨期关联' : '更换上级',
+      message:
+          '将「${source.title}」移至「${node.title}」。${cross ? '这是跨期关联，上级在 ${node.period}。' : ''}任务和下级的时间保持不变。',
+      confirm: '确认改挂',
+    );
+    if (!ok || !context.mounted) return;
+    if (c.byTime ||
+        c.saving ||
+        drop.parentFor(c.data, source, node) != parent) {
+      planningMessage(context, '任务或目标已变化，请重新选择。');
+      return;
+    }
+    await c.editor.execute(edit, showGoal: true);
+  } catch (e) {
+    if (context.mounted) planningMessage(context, planningError(e));
+  }
+}
 
 Future<PlanningEdit?> _request(
   BuildContext context,
@@ -83,7 +128,7 @@ Future<void> runWorkspaceEdit(
       (approvals) => c.editor.execute(
         edit,
         approvals: approvals,
-        showGoal: kind == EditKind.reparent,
+        showGoal: kind == EditKind.reparent && !c.layout.active,
       ),
     );
     if (!saved || !context.mounted) return;

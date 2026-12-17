@@ -91,6 +91,8 @@ class WorkspaceTools extends StatelessWidget {
           const Text('V  多选或退出，拖空白框选\nCtrl + 单击  增减选择，Shift + 单击  连选'),
           const Text('双击  改标题，右键  打开菜单\n空格 + 拖动、中键或右键拖动  平移'),
           const Text('自由布局  拖动卡片调位置，多选可一起移动，锁定项留在原地。'),
+          const Text('按目标  拖动任务左侧连接点改挂，点击连接点搜索上级。'),
+          const Text('浮动工具条  拖动手柄移位，点击收起。可开启网格吸附，多选后按选区对齐。'),
           const Text('N  新建，Tab  添加下级，Enter  添加同级\nL  更换上级，D  顺延'),
           const Text('Ctrl + F  搜索，F  定位选中，Home  全览'),
           const Text('Ctrl + Z  撤销，Ctrl + Y  重做，Esc  取消'),

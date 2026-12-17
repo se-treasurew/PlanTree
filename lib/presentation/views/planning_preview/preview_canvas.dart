@@ -10,6 +10,8 @@ import 'preview_controls.dart';
 import 'preview_scene.dart';
 import 'preview_viewport.dart';
 import 'workspace_canvas_input.dart';
+import 'workspace_floating_tools.dart';
+import 'workspace_grid.dart';
 
 class PreviewCanvas extends StatefulWidget {
   const PreviewCanvas({
@@ -178,11 +180,16 @@ class _PreviewCanvasState extends State<PreviewCanvas> {
         );
         final editor = active is WorkspaceTreeController ? active.editor : null;
         final mobile = Theme.of(context).platform == TargetPlatform.android;
+        final free = active is WorkspaceTreeController && active.layout.active;
+        final grid = free && active.layout.snapToGrid
+            ? WorkspaceGrid(_camera, _frameLayout!, _scale, t.borderStrong)
+            : null;
         return Stack(
           children: [
             Positioned.fill(
               bottom: 58,
               child: WorkspaceCanvasInput(
+                grid: grid,
                 controller: controller,
                 camera: _camera,
                 layout: _layout,
@@ -213,6 +220,11 @@ class _PreviewCanvasState extends State<PreviewCanvas> {
                 ),
               ),
             ),
+            if (free && editor?.editing == null)
+              Positioned.fill(
+                bottom: 58,
+                child: WorkspaceFloatingTools(controller: active),
+              ),
             Positioned(
               left: t.space2,
               right: t.space2,

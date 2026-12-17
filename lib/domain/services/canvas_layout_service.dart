@@ -11,6 +11,17 @@ typedef CanvasFrame = ({
   double originY,
 });
 
+enum CanvasAlignment {
+  left,
+  centerX,
+  right,
+  top,
+  centerY,
+  bottom;
+
+  bool get onX => this == left || this == centerX || this == right;
+}
+
 /// A gesture is measured from the original pointer down, never by rounding
 /// and accumulating per-frame movement. All members share the same delta.
 final class CanvasMove {
@@ -28,9 +39,67 @@ final class CanvasMove {
 
 class CanvasLayoutService {
   const CanvasLayoutService();
+  static const gridStep = 16.0;
   static const _width = 192.0;
   static const _height = 60.0;
   static const _padding = 16.0;
+
+  /// Snap the grabbed corner in world units, not the pointer or the camera.
+  /// The rest of the selection follows by exactly the same amount.
+  CanvasMove snap(CanvasMove move, CanvasPlacement anchor) {
+    if (move.dx == 0 && move.dy == 0) return move;
+    double delta(double start, double offset) =>
+        ((start + offset) / gridStep).round() * gridStep - start;
+    return CanvasMove(
+      move.ids,
+      delta(anchor.x, move.dx),
+      delta(anchor.y, move.dy),
+    );
+  }
+
+  /// All free cards have equal dimensions. Aligning their leading edges,
+  /// centres or trailing edges therefore uses the same top-left coordinates.
+  /// Locked cards contribute to the selection bounds but never move.
+  Map<String, CanvasPlacement> align(
+    Map<String, CanvasPlacement> selected,
+    CanvasAlignment axis,
+  ) {
+    if (selected.length < 2) return const {};
+    double coordinate(CanvasPlacement p) => axis.onX ? p.x : p.y;
+    final values = selected.values.map(coordinate);
+    final low = values.reduce(math.min);
+    final high = values.reduce(math.max);
+    final target = switch (axis) {
+      CanvasAlignment.left || CanvasAlignment.top => low,
+      CanvasAlignment.centerX || CanvasAlignment.centerY => (low + high) / 2,
+      CanvasAlignment.right || CanvasAlignment.bottom => high,
+    };
+    final changes = <String, CanvasPlacement>{};
+    for (final entry in selected.entries) {
+      final p = entry.value;
+      if (p.locked || coordinate(p) == target) continue;
+      changes[entry.key] = (
+        x: axis.onX ? target : p.x,
+        y: axis.onX ? p.y : target,
+        locked: false,
+      );
+    }
+    return changes;
+  }
+
+  /// Ignore existing overlaps between stationary cards.
+  bool wouldOverlap(
+    Iterable<CanvasPlacement> stationary,
+    Iterable<CanvasPlacement> moving,
+  ) {
+    final index = _CardIndex(_width, _height);
+    stationary.forEach(index.add);
+    for (final p in moving) {
+      if (index.occupied(p.x, p.y)) return true;
+      index.add(p);
+    }
+    return false;
+  }
 
   ForestLayout<TreeDisplayNode> automatic(
     TreeProjection tree,
@@ -70,38 +139,20 @@ class CanvasLayoutService {
     Map<String, CanvasPlacement> saved,
   ) {
     final added = <String, CanvasPlacement>{};
-    final cells = <(int, int), List<CanvasPlacement>>{};
+    final index = _CardIndex(_width + 4, _height + 4);
     var bottom = 0.0;
-    const w = _width + 4;
-    const h = _height + 4;
     void reserve(CanvasPlacement p) {
-      final cell = ((p.x / w).floor(), (p.y / h).floor());
-      (cells[cell] ??= []).add(p);
+      index.add(p);
       bottom = math.max(bottom, p.y + _height + 8);
     }
 
-    bool occupied(double x, double y) {
-      final col = (x / w).floor();
-      final row = (y / h).floor();
-      for (var i = col - 1; i <= col + 1; i++) {
-        for (var j = row - 1; j <= row + 1; j++) {
-          final near = cells[(i, j)];
-          if (near != null &&
-              near.any((p) => (x - p.x).abs() < w && (y - p.y).abs() < h)) {
-            return true;
-          }
-        }
-      }
-      return false;
-    }
-
-    if (saved.isNotEmpty) saved.values.forEach(reserve);
+    saved.values.forEach(reserve);
     for (final n in initial.nodes) {
       final id = n.node.nodeId;
       if (saved.containsKey(id)) continue;
       var y = n.y;
       if (saved.isNotEmpty) {
-        for (var i = 0; occupied(n.x, y); i++) {
+        for (var i = 0; index.occupied(n.x, y); i++) {
           y = i < 12 ? y + _height + 8 : bottom;
         }
       }
@@ -241,5 +292,37 @@ class CanvasLayoutService {
           ? TreeGraphOrientation.horizontal
           : TreeGraphOrientation.vertical,
     );
+  }
+}
+
+/// Fixed-size card index shared by automatic gap finding and the overlap
+/// check before committing a manual alignment.
+class _CardIndex {
+  _CardIndex(this.width, this.height);
+  final double width;
+  final double height;
+  final _cells = <(int, int), List<CanvasPlacement>>{};
+
+  (int, int) _cell(double x, double y) =>
+      ((x / width).floor(), (y / height).floor());
+
+  void add(CanvasPlacement point) {
+    (_cells[_cell(point.x, point.y)] ??= []).add(point);
+  }
+
+  bool occupied(double x, double y) {
+    final (col, row) = _cell(x, y);
+    for (var i = col - 1; i <= col + 1; i++) {
+      for (var j = row - 1; j <= row + 1; j++) {
+        final near = _cells[(i, j)];
+        if (near != null &&
+            near.any(
+              (p) => (x - p.x).abs() < width && (y - p.y).abs() < height,
+            )) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 }

@@ -5,15 +5,16 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_tokens.dart';
-import '../../../domain/models/planning_edit.dart';
 import '../../../domain/models/planning_snapshot.dart';
 import '../../../domain/models/task_item.dart';
 import '../../../domain/services/planning_drop_service.dart';
-import '../../../domain/services/planning_parent_service.dart';
 import '../../widgets/threshold_draggable.dart';
+import '../tree_review/tree_graph_canvas.dart';
 import 'planning_dialog.dart';
+import 'planning_editor.dart';
 import 'preview_controller.dart';
 import 'workspace_commands.dart';
+import 'workspace_edit_workflow.dart';
 import 'workspace_reschedule.dart';
 
 void openWorkspaceNode(
@@ -42,6 +43,33 @@ void openWorkspaceNode(
   open();
 }
 
+class WorkspaceCanvasArea extends StatelessWidget {
+  const WorkspaceCanvasArea({
+    super.key,
+    required this.controller,
+    required this.child,
+  });
+  final PreviewController controller;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = controller;
+    if (c is! WorkspaceTreeController || !c.graph) return child;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onSecondaryTapUp: (details) async {
+        if (c.editor.multi) return;
+        final scale = await showTreeCreateMenu(context, details.globalPosition);
+        if (scale != null && context.mounted) {
+          await openPlanningEditor(context, c, initialScale: scale);
+        }
+      },
+      child: child,
+    );
+  }
+}
+
 /// Drag in screen coordinates so targets and feedback work at any zoom.
 /// Touch reserves an ordinary swipe for panning the canvas or scrolling a list.
 class WorkspaceGestures extends StatelessWidget {
@@ -66,34 +94,7 @@ class WorkspaceGestures extends StatelessWidget {
       await rescheduleByDrop(context, c, source, node: node);
       return;
     }
-    final parent = _drop.parentFor(c.data, source, node);
-    if (parent == null) return;
-    try {
-      final edit = PlanningEdit.move(c.data, [source.id], parent);
-      final cross = const PlanningParentService().isCrossPeriod(
-        c.data,
-        parent,
-        source.granularity,
-        source.periodKey,
-      );
-      final ok = await confirmPlanningAction(
-        context,
-        title: cross ? '确认跨期关联' : '更换上级',
-        message:
-            '将「${source.title}」移至「${node.title}」。${cross ? '这是跨期关联，上级在 ${node.period}。' : ''}任务和下级的时间保持不变。',
-        confirm: '确认改挂',
-      );
-      if (!ok || !context.mounted) return;
-      if (c.byTime ||
-          c.saving ||
-          _drop.parentFor(c.data, source, node) != parent) {
-        planningMessage(context, '任务或目标已变化，请重新选择。');
-        return;
-      }
-      await c.editor.execute(edit, showGoal: true);
-    } catch (e) {
-      if (context.mounted) planningMessage(context, planningError(e));
-    }
+    await confirmGoalDrop(context, c, source, node);
   }
 
   Widget _drag(BuildContext context, TaskItem task, Widget card) {

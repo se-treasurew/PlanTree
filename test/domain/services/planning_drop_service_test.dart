@@ -17,6 +17,33 @@ void main() {
   final goal = data.goals.values.single;
 
   test(
+    'a connection distinguishes invalid targets from an existing parent',
+    () {
+      String? reason(String id) =>
+          drop.parentDrop(data, day, goals[id]!).reason;
+      expect(reason('task:${day.id}'), contains('自己'));
+      expect(reason('task:${week.id}'), contains('当前上级'));
+      expect(reason('goal:${goal.id}'), isNull);
+      expect(
+        drop.parentDrop(data, week, goals['task:${day.id}']!).reason,
+        contains('粒度'),
+      );
+      expect(
+        drop
+            .parentDrop(data, day.copyWith(title: '旧卡片'), goals['independent']!)
+            .reason,
+        contains('变化'),
+      );
+      expect(
+        drop
+            .parentDrop(data, day, time['record:${data.history.first.id}']!)
+            .parent,
+        isNull,
+      );
+    },
+  );
+
+  test(
     'goal drops preserve scale order, ignore stale cards and archived parents',
     () {
       expect(

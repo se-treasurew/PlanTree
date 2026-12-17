@@ -11,37 +11,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/planning_snapshot.dart';
 import '../../../domain/services/tree_graph_layout_service.dart';
-import '../tree_review/tree_graph_canvas.dart';
-import 'planning_editor.dart';
 import 'preview_controller.dart';
 import 'workspace_commands.dart';
-
-class WorkspaceCanvasArea extends StatelessWidget {
-  const WorkspaceCanvasArea({
-    super.key,
-    required this.controller,
-    required this.child,
-  });
-  final PreviewController controller;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = controller;
-    if (c is! WorkspaceTreeController || !c.graph) return child;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onSecondaryTapUp: (details) async {
-        if (c.editor.multi) return;
-        final scale = await showTreeCreateMenu(context, details.globalPosition);
-        if (scale != null && context.mounted) {
-          await openPlanningEditor(context, c, initialScale: scale);
-        }
-      },
-      child: child,
-    );
-  }
-}
+import 'workspace_links.dart';
 
 /// Pointer coordinates stay in the viewport until release. Hit tests use the
 /// inverse camera transform, including small zoom factors and negative pans.
@@ -52,12 +24,14 @@ class WorkspaceCanvasInput extends StatefulWidget {
     required this.camera,
     required this.layout,
     required this.frame,
+    this.grid,
     required this.child,
   });
   final PreviewController controller;
   final TransformationController camera;
   final ForestLayout<TreeDisplayNode> layout;
   final void Function(bool all) frame;
+  final CustomPainter? grid;
   final Widget child;
   @override
   State<WorkspaceCanvasInput> createState() => _WorkspaceCanvasInputState();
@@ -223,7 +197,22 @@ class _WorkspaceCanvasInputState extends State<WorkspaceCanvasInput> {
               fit: StackFit.expand,
               clipBehavior: Clip.hardEdge,
               children: [
+                if (widget.grid case final grid?)
+                  CustomPaint(
+                    key: const ValueKey('canvas-grid'),
+                    painter: grid,
+                  ),
                 widget.child,
+                if (c.layout.active &&
+                    !c.byTime &&
+                    !editor.multi &&
+                    !editor.panning &&
+                    editor.editing == null)
+                  WorkspaceLinks(
+                    controller: c,
+                    camera: widget.camera,
+                    layout: widget.layout,
+                  ),
                 if (_box case final rect?)
                   Positioned.fromRect(
                     rect: rect,

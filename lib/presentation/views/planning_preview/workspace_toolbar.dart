@@ -98,12 +98,12 @@ class WorkspaceToolbar extends StatelessWidget {
     final moveHint = c.layout.active && !filtered;
     final stacked = mobile && moveHint && bounds.maxWidth < 480;
     final summary = [
-      if (moveHint && !mobile) '自由布局 · 拖动仅调整本机位置',
+      if (moveHint && !mobile) c.byTime ? '自由布局 · 拖动仅调整本机位置' : '拖卡片移动 · 拖连接点改挂',
       if (filtered) c.filter.label,
       if (c.filter == PlanningFilter.deferred)
         Granularity.day.periodKeyForDate(c.anchor),
       '${c.matches.length} 项任务',
-      if (moveHint && mobile) '长按移动',
+      if (moveHint && mobile) c.byTime ? '长按移动' : '长按移动 · 拖线改挂',
     ].join(stacked ? '\n' : ' · ');
     Widget button(
       IconData icon,

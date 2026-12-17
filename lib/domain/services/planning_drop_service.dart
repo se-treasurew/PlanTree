@@ -15,25 +15,42 @@ class PlanningDropService {
     PlanningSnapshot data,
     TaskItem source,
     TreeDisplayNode node,
+  ) => parentDrop(data, source, node).parent;
+
+  ({TaskParent? parent, String? reason}) parentDrop(
+    PlanningSnapshot data,
+    TaskItem source,
+    TreeDisplayNode node,
   ) {
-    if (data.tasks[source.id] != source || source.isDeleted) return null;
+    ({TaskParent? parent, String? reason}) reject(String message) =>
+        (parent: null, reason: message);
+    if (data.tasks[source.id] != source || source.isDeleted) {
+      return reject('任务已变化，请重新选择。');
+    }
     final TaskParent next;
     if (node.kind == DisplayKind.independent) {
       next = const TaskParent.independent();
     } else if (node.goal case final goal?) {
-      if (data.goals[goal.id] != goal || !goal.canAddTasks) return null;
+      if (data.goals[goal.id] != goal) return reject('长期目标已变化，请重新选择。');
+      if (!goal.canAddTasks) return reject('不能挂到已归档的长期目标。');
       next = TaskParent.goal(goal.id);
     } else if (node.task case final parent?) {
-      if (data.tasks[parent.id] != parent ||
-          !parent.granularity.canBeParentOf(source.granularity) ||
-          data.archiveSource(parent) != null) {
-        return null;
+      if (data.tasks[parent.id] != parent || parent.isDeleted) {
+        return reject('上级任务已变化，请重新选择。');
+      }
+      if (parent.id == source.id) return reject('不能将任务挂到自己。');
+      if (data.archiveSource(parent) != null) return reject('不能挂到已归档的分支。');
+      if (!parent.granularity.canBeParentOf(source.granularity)) {
+        return reject('请选择粒度更大的任务或长期目标。');
       }
       next = TaskParent.task(parent.id);
     } else {
-      return null;
+      return reject('请选择上级任务、长期目标或独立任务分组。');
     }
-    return next == source.parent ? null : next;
+    if (next == source.parent) {
+      return reject(next.isIndependent ? '这已是独立任务。' : '这已是当前上级。');
+    }
+    return (parent: next, reason: null);
   }
 
   /// Labels such as "明天" refer to the local calendar, even when the task
