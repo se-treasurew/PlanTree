@@ -84,6 +84,22 @@ void main() {
     await t.pumpAndSettle();
   }
 
+  Future<void> doubleTap(WidgetTester t, Finder target) async {
+    await t.ensureVisible(target.first);
+    await t.pumpAndSettle();
+    final point = t.getCenter(target.first);
+    // The editor measures real elapsed time. Render the selection frame
+    // after both clicks so a slow test runner cannot delay the second one.
+    for (var i = 0; i < 2; i++) {
+      final gesture = await t.startGesture(
+        point,
+        kind: PointerDeviceKind.mouse,
+      );
+      await gesture.up();
+    }
+    await t.pumpAndSettle();
+  }
+
   Future<void> openTree(WidgetTester t, {required bool phone}) async {
     await mount(t, phone: phone);
     final ref = ProviderScope.containerOf(
@@ -182,10 +198,7 @@ void main() {
       try {
         await press(t, LogicalKeyboardKey.keyV);
         expect(find.text('请选择任务'), findsNothing);
-        await t.tap(card(task));
-        await t.pump();
-        await t.tap(card(task));
-        await t.pumpAndSettle();
+        await doubleTap(t, card(task));
         final title = key('workspace-inline-title');
         expect(title, findsOneWidget);
         await press(t, LogicalKeyboardKey.keyN);
