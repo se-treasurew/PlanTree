@@ -26,6 +26,19 @@ printf 'AdminNew123!' | docker compose exec -T plantree plantree-server set-admi
 printf 'UserPass123!' | docker compose exec -T plantree plantree-server add-user my_plan
 ```
 
+<a id="v3-upgrade"></a>
+
+## 升级到 v3.0.0
+
+**升级服务和启用账号的双树同步是两个步骤。** 服务首次启动会迁移数据库。已有账号可以继续使用原同步方式。某个账号确认启用双树同步后，只有支持新协议的客户端能继续同步这个账号。
+
+1. 让每台设备完成同步，安排维护窗口。下载并验证 SQLite 一致性备份，另行妥善保存原 `.env`、数据卷中的密钥和旧版程序或镜像。备份应保存在卷外。[备份和恢复步骤](#保存和恢复服务器数据库)
+2. 将服务端源码更新至 `v3.0.0`。在原 `server/` 目录沿用 Compose 项目名、配置和数据卷，运行 `docker compose up --build -d --wait`。保留原 HTTPS 域名、反向代理和端口映射。
+3. 在主机上请求 `curl --fail http://127.0.0.1:8080/api/v1/health`，按实际端口调整。再从 HTTPS 入口核对同一路径。应看到 `status` 为 `ok`、`server_version` 为 `3.0.0`，以及 `capabilities.long_term_goals`、`capabilities.plan_history` 和 `capabilities.task_colors` 都为 `true`。确认旧账号的已有任务能正常同步。
+4. 将同一账号的所有客户端更新至 V3 后，由用户从「设置 → 双树与计划历史」备份并确认启用。其余设备随后加入并核对草稿。[客户端步骤](../对外使用文档.md#sync-v3)
+
+**需要回退时**，先暂停写入，另存当前库和新增数据，再停服。使用与旧版本匹配的升级前快照、配置和密钥，按恢复步骤执行 `rotate-sync-epoch` 后启动旧服务。旧程序无法打开新版服务数据库。恢复后设备和管理员需要重新登录，升级后新增的数据需要另行核对。
+
 ## 升级至 v2.0.6 使用任务色标
 
 1. 从正在运行的服务下载 SQLite 热备，或使用下面的备份命令，并将备份留在数据卷之外。[备份与恢复](#保存和恢复服务器数据库)

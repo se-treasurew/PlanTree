@@ -122,7 +122,7 @@ func (api *API) health(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
-		"server_version": "2.0.0",
+		"server_version": "3.0.0",
 		"sync_epoch":     epoch,
 		"capabilities": map[string]bool{
 			"allow_registration":         rt.AllowRegistration,

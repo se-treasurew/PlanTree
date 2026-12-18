@@ -242,7 +242,7 @@ func (h *Handler) dashboard(w http.ResponseWriter, r *http.Request, admin auth.A
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"admin":                      admin,
-		"server_version":             "2.0.0",
+		"server_version":             "3.0.0",
 		"sync_epoch":                 epoch,
 		"db_size_bytes":              dbSize,
 		"trusted_proxies_count":      len(h.trustedProxies),
