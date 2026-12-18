@@ -42,7 +42,9 @@ try {
     go -C server build -mod=readonly -o $ServerPath ./cmd/plantree-server
     if ($LASTEXITCODE) { throw 'Unable to build local test server' }
   }
-  foreach ($key in $isolated) { [Environment]::SetEnvironmentVariable($key,$null) }
+  # PowerShell can coerce $null to an empty .NET string. An empty JWT_SECRET
+  # counts as a configured key. The environment provider removes it instead.
+  foreach ($key in $isolated) { Set-Item -LiteralPath "Env:\$key" -Value $null }
   $env:BIND_HOST = '127.0.0.1'
   $env:ALLOW_REGISTRATION = 'true'
   $env:REQUIRE_EMAIL_VERIFICATION = 'false'
@@ -66,7 +68,9 @@ try {
     Copy-Item -LiteralPath $ServerPath -Destination (Join-Path $work 'plantree-lab-server.exe')
     $env:PLANTREE_TEST_LAB_PASSWORD = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
     $env:PLANTREE_TEST_LAB_ROOT = $labFolder
-    $labProcess = Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -PassThru -WorkingDirectory $work -ArgumentList @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',('"' + $launcher + '"'),'-TestService') -RedirectStandardError (Join-Path $work 'lab-err.log') -RedirectStandardOutput (Join-Path $work 'lab-out.log')
+    # Keep the child on the same PowerShell edition as the inherited module path.
+    $shellName = if ($PSVersionTable.PSEdition -eq 'Core') { 'pwsh.exe' } else { 'powershell.exe' }
+    $labProcess = Start-Process -FilePath (Join-Path $PSHOME $shellName) -WindowStyle Hidden -PassThru -WorkingDirectory $work -ArgumentList @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',('"' + $launcher + '"'),'-TestService') -RedirectStandardError (Join-Path $work 'lab-err.log') -RedirectStandardOutput (Join-Path $work 'lab-out.log')
     $portFile = Join-Path $labFolder 'test.port'
     for ($i=0; $i -lt 120 -and !$labProcess.HasExited -and !(Test-Path -LiteralPath $portFile); $i++) {
       Start-Sleep -Milliseconds 250
@@ -85,6 +89,6 @@ try {
   foreach ($process in $started) {
     if (!$process.HasExited) { Stop-Process -Id $process.Id -ErrorAction SilentlyContinue }
   }
-  foreach ($key in $keys) { [Environment]::SetEnvironmentVariable($key,$old[$key]) }
+  foreach ($key in $keys) { Set-Item -LiteralPath "Env:\$key" -Value $old[$key] }
   Pop-Location
 }

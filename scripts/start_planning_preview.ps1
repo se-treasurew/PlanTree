@@ -123,7 +123,7 @@ try {
     Move-Item -LiteralPath $restoreRequest -Destination (Join-Path $lab ('abandoned-' + [guid]::NewGuid().ToString('N') + '.request'))
   }
   foreach ($key in @('ADMIN_USERNAME','ADMIN_PASSWORD','JWT_SECRET','TLS_CERT_FILE','TLS_KEY_FILE','SMTP_HOST','SMTP_PORT','SMTP_FROM','SMTP_FROM_ADDRESS','SMTP_FROM_NAME','SMTP_PASSWORD','SMTP_USERNAME','SMTP_TLS_MODE','TRUSTED_PROXY_CIDRS','PLANTREE_INSECURE_HTTP')) {
-    [Environment]::SetEnvironmentVariable($key,$null)
+    Set-Item -LiteralPath "Env:\$key" -Value $null
   }
   $env:BIND_HOST = '127.0.0.1'
   $env:ALLOW_REGISTRATION = 'false'
