@@ -454,7 +454,7 @@ void main() {
   );
 
   testWidgets(
-    'phone time tools stay reachable after rotation and align period headings without editing tasks',
+    'phone time tools stay reachable after rotation and align week and day without editing tasks',
     (t) async {
       await mount(t, phone: true);
       try {
@@ -473,10 +473,9 @@ void main() {
         await tap(t, key('workspace-multi'));
         final c = controller(t);
         final before = (await load('time:2026-12'));
-        final period = 'period:${week.periodKey}';
-        c.editor.box([period, id(a)]);
+        c.editor.box([id(week), id(a)]);
         await t.pumpAndSettle();
-        expect(c.editor.layoutOnly, isTrue);
+        expect(c.editor.taskIds, {week.id, a.id});
         await tap(t, key('tools-align'));
         await tap(t, find.text('左对齐'));
         if (find.text('仍然对齐').evaluate().isNotEmpty) {
@@ -484,7 +483,7 @@ void main() {
         }
         final after = await load('time:2026-12');
         expect(after.revision, before.revision + 1);
-        expect(after.positions[period]!.x, after.positions[id(a)]!.x);
+        expect(after.positions[id(week)]!.x, after.positions[id(a)]!.x);
         expect(await plans.exportBackup(), backup);
         expect(t.takeException(), isNull);
       } finally {
@@ -702,30 +701,31 @@ void main() {
   );
 
   testWidgets(
-    'a historical card and its time bucket can move without changing history',
+    'a historical card and linked tasks can move without changing history',
     (t) async {
       final tasks = LocalTaskRepository(db, clockUtc: () => today.toUtc());
       await tasks.deferTask(taskId: a.id, targetPeriodKey: '2027-01-01');
       final record = (await plans.loadHistory(a.id)).history.single;
       final oldId = 'record:${record.id}';
-      const bucket = 'period:2026-W53';
       final before = await plans.exportBackup();
       await mount(t);
       try {
         await tap(t, key('workspace-tab-time'));
+        await tap(t, find.byTooltip('显示历史安排'));
         await tap(t, key('layout-free'));
         await tap(t, key('open-$oldId'));
         expect(find.text('历史安排 · 只读'), findsOneWidget);
         await tap(t, key('workspace-multi'));
         await tap(t, key('open-$oldId'));
-        await tap(t, key('open-$bucket'));
+        await tap(t, card(b));
         await tap(t, card(week));
-        expect(controller(t).editor.nodeIds, {oldId, bucket, id(week)});
+        expect(controller(t).editor.nodeIds, {oldId, id(b), id(week)});
+        expect(controller(t).editor.layoutOnly, isTrue);
         expect(find.byTooltip('批量改期'), findsNothing);
         final original = await load('time:2026-12');
-        await drag(t, key('open-$bucket'), const Offset(-56, -82));
+        await drag(t, card(b), const Offset(-56, -82));
         final changed = await load('time:2026-12');
-        for (final node in [oldId, bucket, id(week)]) {
+        for (final node in [oldId, id(b), id(week)]) {
           expect(
             changed.positions[node]!.y,
             lessThan(original.positions[node]!.y),
@@ -838,6 +838,7 @@ void main() {
         expect(c.layout.active, isFalse);
         await tap(t, find.byTooltip('切换到树形图'));
         expect(c.layout.active, isTrue);
+        await tap(t, key('workspace-more'));
         await tap(t, key('workspace-tab-classic'));
         await tap(t, key('workspace-tab-time'));
         await tap(t, find.byTooltip('下个月'));

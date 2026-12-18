@@ -20,6 +20,7 @@ import '../../../domain/services/planning_filter_service.dart';
 import '../../../domain/services/planning_parent_service.dart';
 import '../../../domain/services/planning_projection_service.dart';
 import '../../../domain/services/planning_trial.dart';
+import '../../../domain/services/time_lane_service.dart';
 import '../../../domain/services/tree_graph_layout_service.dart';
 
 part 'workspace_editor.dart';
@@ -143,7 +144,7 @@ class PreviewController extends ChangeNotifier {
       if (byTime && target != null && target.startsWith('task:')) {
         final task = data.tasks[target.substring(5)];
         if (task != null) {
-          month = _project.monthFor(task.granularity, task.periodKey, month);
+          _focusPeriod(task, task.periodKey);
         }
       }
       _build();
@@ -155,6 +156,10 @@ class PreviewController extends ChangeNotifier {
   }
 
   Future<PlanningSnapshot> _afterWrite() => repository!.load();
+
+  void _focusPeriod(TaskItem task, String period) {
+    month = _project.monthFor(task.granularity, period, month);
+  }
 
   /// Called during a widget update. Retain the current camera and active
   /// selection when a new snapshot arrives from the other window.
@@ -196,11 +201,7 @@ class PreviewController extends ChangeNotifier {
       final record = task == null ? null : _returnVisit(task.id);
       if (record != null) showHistory = true;
       if (task != null) {
-        month = _project.monthFor(
-          task.granularity,
-          record?.origin ?? task.periodKey,
-          month,
-        );
+        _focusPeriod(task, record?.origin ?? task.periodKey);
       }
       _id = record == null
           ? (task == null ? null : 'task:${task.id}')
@@ -220,11 +221,7 @@ class PreviewController extends ChangeNotifier {
   void locate(TaskItem task, {PlanRecord? record}) {
     perspective = TreePerspective.time;
     if (record != null) showHistory = true;
-    month = _project.monthFor(
-      task.granularity,
-      record?.origin ?? task.periodKey,
-      month,
-    );
+    _focusPeriod(task, record?.origin ?? task.periodKey);
     _returnRecord = record?.id;
     _id = record == null ? 'task:${task.id}' : 'record:${record.id}';
     _build();

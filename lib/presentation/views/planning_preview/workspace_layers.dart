@@ -4,7 +4,9 @@ part of 'preview_controller.dart';
 class WorkspaceLayerSession {
   final _hidden = <TreePerspective, Set<CanvasLayer>>{};
   final _maps = <TreePerspective, bool>{};
-  bool _history = true;
+  bool _history = false;
+  bool _onlyMonth = true;
+  bool _keepParents = true;
 }
 
 class WorkspaceLayers {
@@ -22,7 +24,7 @@ class WorkspaceLayers {
   bool get hasTaskPreferences => _options.any((l) => l.hidesTasks);
   bool get hidesTasks => _c.graph && hasTaskPreferences;
   bool get showGrid => _c.layout.snapToGrid && shows(CanvasLayer.guides);
-  bool get customized => hidden.isNotEmpty || (_c.byTime && !_c.showHistory);
+  bool get customized => hidden.isNotEmpty || (_c.byTime && _c.showHistory);
 
   bool shows(CanvasLayer layer) =>
       layer == CanvasLayer.history ? _c.showHistory : !hidden.contains(layer);
@@ -31,7 +33,7 @@ class WorkspaceLayers {
       shows(CanvasLayer.crossPeriod) && _crossPeriod.contains(node.nodeId);
 
   bool contextOnly(TreeDisplayNode node) =>
-      hidesTasks &&
+      (hidesTasks || _c.timeLanes) &&
       node.task != null &&
       node.nodeId != _c._temporary &&
       !_c.matches.contains(node.taskId);
@@ -60,9 +62,9 @@ class WorkspaceLayers {
   }
 
   void reset() {
-    final rebuild = hidesTasks || (_c.byTime && !_c.showHistory);
+    final rebuild = hidesTasks || (_c.byTime && _c.showHistory);
     _hidden.remove(_c.perspective);
-    if (_c.byTime) _c.showHistory = true;
+    if (_c.byTime) _c.showHistory = false;
     _changed(rebuild: rebuild);
   }
 
@@ -101,10 +103,10 @@ class WorkspaceLayers {
     };
   }
 
-  /// Edges may be hidden without reparenting a descendant. Time edges always
-  /// describe calendar membership, regardless of goal attribution.
+  /// Both graphs connect actual task relationships. Hiding a connector
+  /// never changes the attribution.
   ForestLayout<TreeDisplayNode> display(ForestLayout<TreeDisplayNode> base) {
-    final cross = !_c.byTime && !shows(CanvasLayer.crossPeriod);
+    final cross = !shows(CanvasLayer.crossPeriod);
     final history = _c.byTime && !shows(CanvasLayer.historyLinks);
     final links = shows(CanvasLayer.links);
     if (links && !cross && !history) return base;

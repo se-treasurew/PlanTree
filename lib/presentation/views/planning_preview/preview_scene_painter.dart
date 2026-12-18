@@ -4,10 +4,13 @@ import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/canvas_layer.dart';
 import '../../../domain/models/planning_snapshot.dart';
 import '../../../domain/services/canvas_layout_service.dart';
+import '../../../domain/services/tree_graph_layout_service.dart';
 import '../tree_review/tree_graph_edge_painter.dart';
 import 'preview_controller.dart';
 import 'preview_label.dart';
 import 'preview_viewport.dart';
+
+part 'time_lane_painter.dart';
 
 /// Paint only the query result, leaving the scene's full extent and origin
 /// untouched. Compact phone connectors intentionally omit terminal dots.
@@ -17,8 +20,11 @@ class SceneBranches extends CustomPainter {
     this.visible,
     this.compact,
     this.tokens,
-    this.width,
-  );
+    this.width, {
+    this.timePath,
+  });
+
+  final Set<String>? timePath;
 
   final CanvasSceneIndex index;
   final CanvasSlice visible;
@@ -28,7 +34,7 @@ class SceneBranches extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (visible.edges.isNotEmpty) {
+    if (timePath == null && visible.edges.isNotEmpty) {
       final ordinary = compact
           ? CompactEdges(visible.edges, tokens.borderStrong, width)
           : TreeGraphEdgePainter(
@@ -39,7 +45,7 @@ class SceneBranches extends CustomPainter {
             );
       ordinary.paint(canvas, size);
     }
-    if (visible.segments.isEmpty) return;
+    if (visible.segments.isEmpty && timePath == null) return;
     final pen = Paint()
       ..color = tokens.borderStrong
       ..strokeWidth = width;
@@ -52,6 +58,7 @@ class SceneBranches extends CustomPainter {
       if (segment.terminal && !compact) canvas.drawCircle(end, 2.5, pen);
     }
     canvas.drawPath(lines, pen..style = PaintingStyle.stroke);
+    if (timePath case final path?) _drawTimeLinks(canvas, path);
   }
 
   @override
@@ -60,7 +67,8 @@ class SceneBranches extends CustomPainter {
       old.compact != compact ||
       old.tokens != tokens ||
       old.width != width ||
-      old.index != index;
+      old.index != index ||
+      old.timePath != timePath;
 }
 
 /// In a dense view a row may occupy only two screen pixels. Do not lay out

@@ -61,7 +61,7 @@ class _WorkspaceTaskDragState extends State<WorkspaceTaskDrag> {
           context.mounted &&
           controller.byTime &&
           !controller.editor.dragCancelled) {
-        planningMessage(context, '未改期。请拖到顶部改期栏或高亮的时间节点。');
+        planningMessage(context, '未改期。请拖到顶部改期栏或同粒度的任务上。');
       }
     }
 

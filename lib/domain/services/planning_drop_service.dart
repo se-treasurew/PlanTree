@@ -7,7 +7,7 @@ import '../models/task_parent.dart';
 typedef TimeDropShortcut = ({String label, String? period});
 
 /// On a goal tree a drop changes attribution only. On a time tree only
-/// equally granular calendar buckets can supply a new period.
+/// tasks or calendar groups of the same granularity supply a new period.
 class PlanningDropService {
   const PlanningDropService();
 
@@ -104,7 +104,7 @@ class PlanningDropService {
     }
     if (!source.isTodo) return '只有待办任务可以改期。';
     if (node != null) {
-      if (node.kind == DisplayKind.history) return '历史安排只读，请拖到日期或周期标题上。';
+      if (node.kind == DisplayKind.history) return '历史安排只读，请拖到同粒度任务或顶部改期栏。';
       if (node.kind != DisplayKind.period && node.kind != DisplayKind.task) {
         return '请拖到新的时间周期。';
       }

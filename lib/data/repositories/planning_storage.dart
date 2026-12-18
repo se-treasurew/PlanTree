@@ -45,26 +45,23 @@ Future<List<PlanEvent>> _events(AppDatabase db, List<TaskItem> tasks) async {
 /// occurrence from both projections without discarding its backup data.
 Stream<List<PlanRecord>> _watchPeriods(
   AppDatabase db,
-  Set<String> periods,
+  Set<String>? periods,
 ) async* {
   await requirePlanningScope(db);
-  if (periods.isEmpty) {
+  if (periods != null && periods.isEmpty) {
     yield const [];
     return;
   }
   final e = db.planEvents;
   final t = db.tasks;
   final query = db.select(e).join([innerJoin(t, t.id.equalsExp(e.taskId))])
-    ..where(
-      e.fromPeriod.isIn(periods) &
-          e.fromPeriod.equalsExp(e.toPeriod).not() &
-          t.deletedAt.isNull(),
-    )
+    ..where(e.fromPeriod.equalsExp(e.toPeriod).not() & t.deletedAt.isNull())
     ..orderBy([
       OrderingTerm.asc(e.fromPeriod),
       OrderingTerm.asc(e.occurredAt),
       OrderingTerm.asc(e.id),
     ]);
+  if (periods != null) query.where(e.fromPeriod.isIn(periods));
   yield* query.watch().map((rows) {
     final index = PlanPeriodIndex();
     const history = PlanHistoryService();

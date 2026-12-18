@@ -6,6 +6,7 @@ import '../../../domain/models/granularity.dart';
 import '../../widgets/linear_surface_button.dart';
 import '../../widgets/period_picker_dialog.dart';
 import 'preview_controller.dart';
+import 'time_lane_controls.dart';
 
 class PreviewMonth extends StatelessWidget {
   const PreviewMonth({super.key, required this.controller});
@@ -59,6 +60,7 @@ class CanvasControls extends StatelessWidget {
     required this.focus,
     required this.touch,
     required this.portraitWidth,
+    this.stacked = false,
   });
   final PreviewController controller;
   final ValueChanged<double> zoom;
@@ -66,6 +68,7 @@ class CanvasControls extends StatelessWidget {
   final VoidCallback focus;
   final bool touch;
   final double? portraitWidth;
+  final bool stacked;
 
   @override
   Widget build(BuildContext context) {
@@ -89,6 +92,7 @@ class CanvasControls extends StatelessWidget {
     final free = layout?.active == true;
     final narrow =
         touch &&
+        !stacked &&
         (MediaQuery.sizeOf(context).width < 384 ||
             MediaQuery.textScalerOf(context).scale(12) > 16);
     Widget mode(bool manual) {
@@ -98,7 +102,7 @@ class CanvasControls extends StatelessWidget {
         selected: selected,
         child: LinearSurfaceButton(
           key: ValueKey(manual ? 'layout-free' : 'layout-auto'),
-          label: touch ? label.substring(0, 2) : label,
+          label: touch && !stacked ? label.substring(0, 2) : label,
           tooltip: narrow ? '切换到$label' : label,
           icon: touch
               ? null
@@ -118,25 +122,64 @@ class CanvasControls extends StatelessWidget {
       );
     }
 
+    final camera = Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: t.space1,
+      children: [
+        _control(Icons.remove, '缩小', () => zoom(1 / 1.25)),
+        _control(Icons.add, '放大', () => zoom(1.25)),
+        _control(Icons.fit_screen_outlined, '适合屏幕', fit),
+        _control(Icons.center_focus_strong, '定位选中节点', canFocus ? focus : null),
+      ],
+    );
+    final modes = <Widget>[
+      if (layout != null)
+        if (narrow)
+          mode(!free)
+        else ...[
+          mode(false),
+          SizedBox(width: t.space1),
+          mode(true),
+        ],
+      if (c is WorkspaceTreeController && c.timeLanes && !c.editor.multi)
+        TimeLaneVisit(controller: c, touch: touch, showLabel: stacked),
+    ];
+    if (stacked) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: t.space2,
+        children: [
+          Padding(
+            padding: EdgeInsets.only(left: 2 * t.touchTargetMin + t.space4),
+            child: SizedBox(
+              height: t.touchTargetMin,
+              width: double.infinity,
+              child: FittedBox(
+                alignment: Alignment.centerRight,
+                fit: BoxFit.scaleDown,
+                child: camera,
+              ),
+            ),
+          ),
+          SizedBox(
+            height: t.touchTargetMin,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(mainAxisSize: MainAxisSize.min, children: modes),
+            ),
+          ),
+        ],
+      );
+    }
     return Center(
       child: FittedBox(
         fit: BoxFit.scaleDown,
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _control(Icons.remove, '缩小', () => zoom(1 / 1.25)),
+            camera,
             SizedBox(width: t.space1),
-            _control(Icons.add, '放大', () => zoom(1.25)),
-            SizedBox(width: t.space1),
-            _control(Icons.fit_screen_outlined, '适合屏幕', fit),
-            SizedBox(width: t.space1),
-            _control(
-              Icons.center_focus_strong,
-              '定位选中节点',
-              canFocus ? focus : null,
-            ),
-            SizedBox(width: t.space1),
-            if (!free)
+            if (!free && !(c is WorkspaceTreeController && c.timeLanes))
               _control(
                 Icons.rotate_90_degrees_cw_outlined,
                 '切换横纵布局',
@@ -144,18 +187,10 @@ class CanvasControls extends StatelessWidget {
                   portrait: portraitWidth != null,
                 ),
               )
-            else
+            else if (free)
               CanvasLockButton(layout: layout!, touch: touch),
-            if (layout != null) ...[
-              SizedBox(width: t.space2),
-              if (narrow)
-                mode(!free)
-              else ...[
-                mode(false),
-                SizedBox(width: t.space1),
-                mode(true),
-              ],
-            ],
+            if (modes.isNotEmpty) SizedBox(width: t.space2),
+            ...modes,
           ],
         ),
       ),

@@ -70,7 +70,7 @@ class LocalPlanningRepository implements PlanningWorkspaceRepository {
       .asyncMap((_) => loadCurrent());
 
   @override
-  Stream<List<PlanRecord>> watchPeriods(Set<String> periods) =>
+  Stream<List<PlanRecord>> watchPeriods(Set<String>? periods) =>
       _watchPeriods(_db, periods);
 
   @override

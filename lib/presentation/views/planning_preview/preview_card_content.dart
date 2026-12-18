@@ -4,6 +4,7 @@ part of 'preview_node.dart';
 class _CardContent extends StatelessWidget {
   const _CardContent({
     required this.node,
+    required this.tallLane,
     required this.selected,
     required this.picking,
     required this.hidden,
@@ -15,6 +16,7 @@ class _CardContent extends StatelessWidget {
   });
 
   final TreeDisplayNode node;
+  final bool tallLane;
   final bool selected;
   final bool picking;
   final bool hidden;
@@ -37,6 +39,18 @@ class _CardContent extends StatelessWidget {
         ? node.task?.color ?? node.goal?.color
         : null;
     final count = layers == null ? 0 : node.task?.deferCount ?? 0;
+    if (overview && tallLane) {
+      return TimeLaneOverview(
+        key: ValueKey('overview-${node.nodeId}'),
+        title: node.title,
+        caption: caption,
+        color: color == null ? null : t.taskColor(color),
+        accent: hidden ? t.textSecondary : label.color,
+        selected: selected,
+        picking: picking,
+        deferred: count > 0,
+      );
+    }
     final heading = node.kind == DisplayKind.goal || selected;
     final muted = hidden || node.record != null;
     final icon = picking

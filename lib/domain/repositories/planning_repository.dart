@@ -19,7 +19,9 @@ abstract interface class PlanningWorkspaceRepository
   CanvasLayoutRepository get layouts;
   Future<PlanningSnapshot> loadCurrent();
   Stream<PlanningSnapshot> watchCurrent();
-  Stream<List<PlanRecord>> watchPeriods(Set<String> periods);
+
+  /// null requests all closed arrangements explicitly. An empty set matches none.
+  Stream<List<PlanRecord>> watchPeriods(Set<String>? periods);
   Future<PlanningSnapshot> loadHistory(String taskId);
 
   Future<PlanReceipt?> applyEdit(

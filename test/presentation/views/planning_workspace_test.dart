@@ -20,6 +20,7 @@ import 'package:plantree/presentation/providers/planning_providers.dart';
 import 'package:plantree/presentation/providers/repository_providers.dart';
 import 'package:plantree/presentation/providers/shell_navigation_provider.dart';
 import 'package:plantree/presentation/views/planning_preview/calendar_history.dart';
+import 'package:plantree/presentation/views/planning_preview/preview_inspector.dart';
 import 'package:plantree/presentation/views/planning_preview/preview_workspace.dart';
 import 'package:plantree/presentation/views/tree_review/tree_review_view.dart';
 
@@ -304,7 +305,7 @@ void main() {
             await drag(
               t,
               key('open-task:${task.id}'),
-              ontoTask
+              ontoTask || mode != '列表'
                   ? key('open-task:${other.id}')
                   : key('open-period:2026-12-31'),
               phone: phone,
@@ -339,7 +340,7 @@ void main() {
       mobile ? TargetPlatform.android : TargetPlatform.windows,
     );
     testWidgets(
-      'three visible tabs switch directly and preserve time zoom, mobile=$mobile',
+      'More opens classic, both primary tabs return directly and keep time zoom, mobile=$mobile',
       (t) async {
         final item = await tasks.createTask(
           const CreateTaskInput(
@@ -350,8 +351,13 @@ void main() {
         );
         await openTree(t, phone: mobile);
         try {
-          void tabs() {
-            final labels = ['按目标', '按时间', '经典树图'];
+          void tabs({bool classic = false}) {
+            final labels = ['按目标', '按时间', if (classic) '经典树图'];
+            expect(
+              key('workspace-more'),
+              classic ? findsNothing : findsOneWidget,
+            );
+            if (!classic) expect(find.text('经典树图'), findsNothing);
             final y = t.getCenter(find.text(labels.first)).dy;
             for (final label in labels) {
               expect(find.text(label), findsOneWidget);
@@ -371,8 +377,9 @@ void main() {
             find.byType(InteractiveViewer),
           );
           final before = viewer.transformationController!.value.clone();
+          await tap(t, key('workspace-more'));
           await tap(t, find.text('经典树图'));
-          tabs();
+          tabs(classic: true);
           expect(find.byType(PreviewWorkspace), findsNothing);
           await tap(t, find.text('按时间'));
           tabs();
@@ -385,6 +392,7 @@ void main() {
           await tap(t, find.text('按目标'));
           await tap(t, find.text('按时间'));
           expect(restored.transformationController!.value, before);
+          await tap(t, key('workspace-more'));
           await tap(t, find.text('经典树图'));
           await tap(t, find.text('按目标'));
           expect(find.text('2026-12'), findsNothing);
@@ -423,7 +431,9 @@ void main() {
               await t.pumpAndSettle();
             }
             await tap(t, find.text('按时间'));
-            if (mobile) await tap(t, find.byTooltip('适合屏幕'));
+            if (mobile && scale != Granularity.year) {
+              await tap(t, find.byTooltip('适合屏幕'));
+            }
             if (scale == Granularity.year) {
               await tap(t, find.byTooltip('切换到列表'));
             }
@@ -550,6 +560,20 @@ void main() {
   testWidgets(
     'wrong scale, own period, blank space and history explain rejected moves',
     (t) async {
+      final week = await tasks.createTask(
+        const CreateTaskInput(
+          title: '另一粒度',
+          granularity: Granularity.week,
+          periodKey: '2026-W53',
+        ),
+      );
+      final sameDay = await tasks.createTask(
+        const CreateTaskInput(
+          title: '同日另一安排',
+          granularity: Granularity.day,
+          periodKey: '2026-12-30',
+        ),
+      );
       final item = await tasks.createTask(
         const CreateTaskInput(
           title: '留存旧安排',
@@ -561,10 +585,10 @@ void main() {
       try {
         await tap(t, find.text('按时间'));
         final source = key('open-task:${item.id}');
-        await drag(t, source, key('open-period:2026-W53'));
+        await drag(t, source, key('open-task:${week.id}'));
         expect(find.textContaining('日任务请拖到另一天'), findsOneWidget);
         expect(find.text('确认改期'), findsNothing);
-        await drag(t, source, key('open-period:2026-12-30'));
+        await drag(t, source, key('open-task:${sameDay.id}'));
         expect(find.textContaining('已安排在 2026-12-30'), findsOneWidget);
         final gesture = await t.startGesture(
           t.getCenter(source),
@@ -585,6 +609,7 @@ void main() {
         await tap(t, find.text('确认改期'));
         final previous = (await plans.loadHistory(item.id)).history.single;
         final record = key('open-record:${previous.id}');
+        await tap(t, find.byTooltip('显示历史安排'));
         expect(
           find.descendant(of: record, matching: find.text('只读')),
           findsOneWidget,
@@ -602,7 +627,7 @@ void main() {
         expect(find.text('历史安排 · 只读'), findsOneWidget);
         expect(find.text('定位当前安排'), findsWidgets);
         await drag(t, source, record);
-        expect(find.text('历史安排只读，请拖到日期或周期标题上。'), findsOneWidget);
+        expect(find.text('历史安排只读，请拖到同粒度任务或顶部改期栏。'), findsOneWidget);
         expect(find.text('确认改期'), findsNothing);
         expect((await plans.loadHistory(item.id)).history, hasLength(1));
         expect(t.takeException(), isNull);
@@ -614,7 +639,7 @@ void main() {
   );
 
   testWidgets(
-    'lists remember their separate reading locations across all three tabs',
+    'lists remember their separate reading locations across classic and both tabs',
     (t) async {
       for (var i = 0; i < 24; i++) {
         await tasks.createTask(
@@ -649,6 +674,7 @@ void main() {
         await wheel(160);
         final time = position();
         expect(time, greaterThan(0));
+        await tap(t, key('workspace-more'));
         await tap(t, find.text('经典树图'));
         await tap(t, find.text('按目标'));
         expect(position(), goal);
@@ -717,7 +743,12 @@ void main() {
         expect(find.text('历史安排 · 只读'), findsOneWidget);
         expect(find.text('标记完成'), findsNothing);
         expect(find.text('查看操作记录（2）'), findsOneWidget);
-        await tap(t, find.text('定位当前安排'));
+        final locate = find.descendant(
+          of: find.byType(PreviewInspector),
+          matching: find.text('定位当前安排'),
+        );
+        expect(locate, findsOneWidget);
+        await tap(t, locate);
         expect(find.text('2027-01'), findsWidgets);
         if (phone) await tap(t, find.byTooltip('节点详情'));
         await tap(t, find.text('在日历查看'));
@@ -761,6 +792,7 @@ void main() {
       await tap(t, find.text('临时显示中 · 恢复筛选'));
       expect(key('open-task:$id'), findsNothing);
       await tap(t, find.text('未找到匹配任务 · 清除筛选'));
+      await tap(t, key('workspace-more'));
       await tap(t, find.text('经典树图'));
       expect(find.byType(TreeReviewView), findsOneWidget);
       await tap(t, find.text('按目标'));

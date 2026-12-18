@@ -464,6 +464,7 @@ void main() {
       try {
         await tap(t, find.text('按时间'));
         await tap(t, find.byTooltip('切换到列表'));
+        await tap(t, find.byTooltip('显示历史安排'));
         await tap(t, key('workspace-multi'));
         final record = (await plans.loadHistory(initial.id)).history.single;
         await tap(t, key('open-record:${record.id}'));
@@ -611,9 +612,10 @@ void main() {
           await resize(size);
           for (final view in ['time', 'goal']) {
             await tap(t, key('workspace-tab-$view'));
-            for (final tab in ['goal', 'time', 'classic']) {
+            for (final tab in ['goal', 'time']) {
               checkTarget(key('workspace-tab-$tab'));
             }
+            checkTarget(key('workspace-more'));
             checkTarget(key('workspace-multi'));
             checkTarget(find.byTooltip('撤销'));
             checkTarget(find.byTooltip('搜索定位'));

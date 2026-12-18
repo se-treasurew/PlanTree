@@ -54,6 +54,7 @@ class PlanningFilterService {
     String? revealTaskId,
     String? revealRecordId,
     Set<CanvasLayer> hidden = const {},
+    Set<String> references = const {},
   }) {
     const lifecycle = TaskLifecycleService();
     final ids = <String>{};
@@ -73,7 +74,7 @@ class PlanningFilterService {
     final all = filter == PlanningFilter.all;
     if (all && !hidden.any((layer) => layer.hidesTasks)) {
       for (final n in source.nodes) {
-        if (n.task case final t?) ids.add(t.id);
+        if (n.task case final t? when !references.contains(t.id)) ids.add(t.id);
       }
       return (tree: source, taskIds: Set.unmodifiable(ids));
     }
@@ -84,6 +85,7 @@ class PlanningFilterService {
       final task = node.task;
       final previous = data.tasks[node.record?.taskId];
       if (task != null &&
+          !references.contains(task.id) &&
           matches(task) &&
           visibleInLayers(task, data, hidden)) {
         ids.add(task.id);

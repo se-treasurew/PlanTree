@@ -61,6 +61,11 @@ void main() {
         unorderedEquals(['2026-W53', '2027-01-03']),
       );
       expect(await planning.watchPeriods({}).first, isEmpty);
+      final all = await planning.watchPeriods(null).first;
+      expect(
+        all.map((r) => r.origin),
+        unorderedEquals(['2026-12-31', '2026-W53', '2027-01-03']),
+      );
       final journey = await planning.loadHistory(a.id);
       expect(journey.events, hasLength(3));
       expect(journey.eventsFor(b.id), isEmpty);

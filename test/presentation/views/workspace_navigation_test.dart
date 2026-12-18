@@ -150,6 +150,263 @@ void main() {
     await t.pumpAndSettle();
   }
 
+  testWidgets(
+    'time columns filter references without changing the goal graph',
+    (t) async {
+      final annual = await plans.createTask(
+        const CreateTaskInput(
+          title: '年度课题',
+          granularity: Granularity.year,
+          periodKey: '2026',
+        ),
+      );
+      final prev = await plans.createTask(
+        CreateTaskInput(
+          title: '上月项目',
+          granularity: Granularity.month,
+          periodKey: '2026-11',
+          parentId: annual.id,
+        ),
+      );
+      final direct = await plans.createTask(
+        CreateTaskInput(
+          title: '直连任务',
+          granularity: Granularity.day,
+          periodKey: '2026-12-23',
+          parentId: prev.id,
+        ),
+      );
+      final c = await mount(t);
+      try {
+        final backup = await plans.exportBackup();
+        final goalPaths = c.projection.ancestors(id(direct)).toList();
+        final goalLayout = map(t).layout.nodes
+            .map((n) => (n.node.nodeId, n.x, n.y))
+            .toList();
+        await tap(t, key('workspace-tab-time'));
+        expect(c.references, 2);
+        expect(c.matches, {week.id, a.id, b.id, independent.id, direct.id});
+        expect(c.projection.ancestors(id(direct)), [id(prev), id(annual)]);
+        expect(
+          c.projection.nodes.where((n) => n.nodeId.startsWith('period:')),
+          isEmpty,
+        );
+        expect(c.editor.accepts(c.projection[id(prev)]!), isFalse);
+        for (final col in ['年', '月', '周', '日']) {
+          expect(find.text('$col任务'), findsOneWidget);
+        }
+        double x(TaskItem task) =>
+            map(t).layout.nodes.singleWhere((n) => n.node.taskId == task.id).x;
+        expect(x(annual), lessThan(x(prev)));
+        expect(x(prev), lessThan(x(week)));
+        expect(x(week), lessThan(x(direct)));
+        expect(x(b), x(direct));
+        final heading = t.getCenter(key('time-heading-day')).dx;
+        final node = t.getCenter(find.byKey(ValueKey(id(direct)))).dx;
+        expect(heading, closeTo(node, 1));
+        await tap(t, key('time-keep-parents'));
+        expect(c.projection[id(prev)], isNull);
+        expect(c.projection[id(direct)]!.task!.parentId, prev.id);
+        expect(c.projection.ancestors(id(direct)), isEmpty);
+        expect(x(b), x(direct));
+        await tap(t, key('time-only-month'));
+        expect(c.onlyMonth, isFalse);
+        expect(c.matches, hasLength(7));
+        expect(c.projection.ancestors(id(direct)), [id(prev), id(annual)]);
+        await tap(t, find.byTooltip('下个月'));
+        expect(c.onlyMonth, isTrue);
+        expect(c.projection.roots, isEmpty);
+        await tap(t, find.text('该月暂无安排 · 查看全部任务'));
+        expect(c.matches, hasLength(7));
+        await tap(t, key('workspace-tab-goal'));
+        expect(c.projection.ancestors(id(direct)), goalPaths);
+        expect(
+          map(t).layout.nodes.map((n) => (n.node.nodeId, n.x, n.y)).toList(),
+          goalLayout,
+        );
+        expect(await plans.exportBackup(), backup);
+        expect(t.takeException(), isNull);
+      } finally {
+        await close(t);
+      }
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'time scope, quick history and cross-year return use the same identity',
+    (t) async {
+      await tasks.deferTask(taskId: a.id, targetPeriodKey: '2027-01-02');
+      final history = (await plans.loadHistory(a.id)).history.single;
+      final c = await mount(t);
+      try {
+        final backup = await plans.exportBackup();
+        await tap(t, key('workspace-tab-time'));
+        expect(c.showHistory, isFalse);
+        expect(c.projection[id(a)], isNull);
+        await tap(t, card(b));
+        expect(c.selected?.taskId, b.id);
+        expect(key('time-visit'), findsNothing);
+        await tap(t, find.byTooltip('显示历史安排'));
+        expect(c.closedArrangements, 1);
+        expect(c.matches, isNot(contains(a.id)));
+        await tap(t, key('open-record:${history.id}'));
+        await tap(t, key('time-visit'));
+        expect(c.monthKey, '2027-01');
+        expect(c.selected?.taskId, a.id);
+        expect(c.closedArrangements, 0);
+        await tap(t, key('time-visit'));
+        expect(c.selected?.record?.id, history.id);
+        expect(c.monthKey, '2026-12');
+        await tap(t, key('time-only-month'));
+        expect(c.closedArrangements, 1);
+        expect(c.projection[id(a)]?.task?.periodKey, '2027-01-02');
+        expect(c.projection['record:${history.id}']?.period, history.origin);
+        await tap(t, find.byTooltip('隐藏历史安排'));
+        expect(c.closedArrangements, 0);
+        expect(c.selected?.nodeId, id(a));
+        expect(c.onlyMonth, isFalse);
+        expect(await plans.exportBackup(), backup);
+        expect(t.takeException(), isNull);
+      } finally {
+        await close(t);
+      }
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'a saved time board keeps coordinates, locks and old bucket positions',
+    (t) async {
+      final old = await plans.layouts.load('time:2026-12');
+      final saved = await plans.layouts.save(
+        old,
+        free: true,
+        updates: {
+          id(a): (x: -82.0, y: 47.0, locked: true),
+          id(week): (x: 260.0, y: 91.0, locked: false),
+          'period:2026-W51': (x: 100.0, y: 160.0, locked: true),
+        },
+      );
+      final c = await mount(t);
+      try {
+        await tap(t, key('workspace-tab-time'));
+        expect(c.layout.active, isTrue);
+        expect(find.text('年任务'), findsNothing);
+        expect(c.layout.locked(id(a)), isTrue);
+        expect(c.projection['period:2026-W51'], isNull);
+        await tap(t, key('layout-auto'));
+        expect(find.text('年任务'), findsOneWidget);
+        await tap(t, key('layout-free'));
+        final positions = (await plans.layouts.load(old.key)).positions;
+        for (final key in saved.positions.keys) {
+          expect(positions[key], saved.positions[key]);
+        }
+        expect(find.text('年任务'), findsNothing);
+        expect(t.takeException(), isNull);
+      } finally {
+        await close(t);
+      }
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'narrow time controls stay usable after rotation and entering a sparse month',
+    (t) async {
+      final c = await mount(t, mobile: true);
+      try {
+        t.view.physicalSize = const Size(320, 568);
+        await t.pumpAndSettle();
+        await tap(t, key('workspace-tab-time'));
+        expect(find.text('仅看该月'), findsOneWidget);
+        expect(find.text('12/17'), findsOneWidget);
+        final bottom = t.getBottomLeft(key('workspace-canvas')).dy;
+        expect(
+          t.getTopLeft(key('map-toggle')).dy,
+          greaterThanOrEqualTo(bottom),
+        );
+        expect(
+          t.getTopLeft(key('canvas-layers')).dy,
+          greaterThanOrEqualTo(bottom),
+        );
+        expect(key('layout-auto').hitTestable(), findsOneWidget);
+        expect(key('layout-free').hitTestable(), findsOneWidget);
+        final fit = find.byTooltip('适合屏幕');
+        final before = t.getRect(fit);
+        expect(before.height, greaterThanOrEqualTo(44));
+        await tap(t, key('map-toggle'));
+        expect(key('map-surface').hitTestable(), findsOneWidget);
+        expect(t.getRect(fit), before);
+        await tap(t, key('map-toggle'));
+        expect(
+          t.getSize(card(b)).height * map(t).camera.value.getMaxScaleOnAxis(),
+          greaterThan(40),
+        );
+        await tap(t, key('time-scope'));
+        await tap(t, key('time-only-month'));
+        expect(c.onlyMonth, isFalse);
+        await tap(t, find.text('完成'));
+        expect(find.text('全部月份'), findsOneWidget);
+        t.view.physicalSize = const Size(740, 360);
+        await t.pumpAndSettle();
+        expect(key('time-scope').hitTestable(), findsOneWidget);
+        await tap(t, key('time-scope'));
+        await tap(t, key('time-only-month'));
+        await tap(t, key('time-keep-parents'));
+        await tap(t, find.text('完成'));
+        expect(c.keepParents, isFalse);
+        expect(c.onlyMonth, isTrue);
+        await tap(t, key('workspace-tab-goal'));
+        expect(key('time-scope'), findsNothing);
+        await tap(t, key('workspace-tab-time'));
+        expect(c.keepParents, isFalse);
+        expect(t.takeException(), isNull);
+      } finally {
+        await close(t);
+      }
+    },
+    variant: android,
+  );
+
+  testWidgets(
+    'month cameras remember manual zoom but reframe after phone rotation',
+    (t) async {
+      for (final period in ['2026-12', '2027-01']) {
+        await plans.createTask(
+          CreateTaskInput(
+            title: '月计划 $period',
+            granularity: Granularity.month,
+            periodKey: period,
+          ),
+        );
+      }
+      await mount(t, mobile: true);
+      try {
+        t.view.physicalSize = const Size(740, 360);
+        await t.pumpAndSettle();
+        await tap(t, key('workspace-tab-time'));
+        await tap(t, find.byTooltip('放大'));
+        final zoomed = map(t).camera.value.clone();
+        await tap(t, find.byTooltip('下个月'));
+        await tap(t, find.byTooltip('上个月'));
+        expect(map(t).camera.value, zoomed);
+        await tap(t, find.byTooltip('下个月'));
+        t.view.physicalSize = const Size(390, 800);
+        await t.pumpAndSettle();
+        await tap(t, find.byTooltip('上个月'));
+        for (final level in Granularity.values) {
+          expect(key('time-heading-${level.name}'), findsOneWidget);
+        }
+        expect(card(a).hitTestable(), findsOneWidget);
+        expect(t.takeException(), isNull);
+      } finally {
+        await close(t);
+      }
+    },
+    variant: android,
+  );
+
   test(
     'map preserves aspect ratio and inverts negative pans below 100 percent',
     () {
@@ -300,7 +557,7 @@ void main() {
   );
 
   testWidgets(
-    'goal edge and history layers stay separate, time membership survives hidden attribution',
+    'goal and time layers stay separate and hiding links preserves attribution',
     (t) async {
       await tasks.deferTask(taskId: a.id, targetPeriodKey: '2026-12-28');
       final record = (await plans.loadHistory(a.id)).history.single;
@@ -318,13 +575,16 @@ void main() {
         expect(c.projection.ancestors(id(a)).first, id(week));
         await tap(t, key('workspace-tab-time'));
         expect(c.layers.customized, isFalse);
+        expect(linked(recordId), isFalse);
+        await tap(t, find.byTooltip('显示历史安排'));
         expect(linked(recordId), isTrue);
         c.layers.toggle(CanvasLayer.crossPeriod);
         c.layers.toggle(CanvasLayer.historyLinks);
         await t.pumpAndSettle();
         expect(c.projection[recordId]!.record!.id, record.id);
         expect(linked(recordId), isFalse);
-        expect(linked(id(a)), isTrue);
+        expect(linked(id(a)), isFalse);
+        expect(c.projection.ancestors(id(a)), [id(week)]);
         c.layers.toggle(CanvasLayer.history);
         await t.pumpAndSettle();
         expect(c.projection[recordId], isNull);
@@ -337,6 +597,9 @@ void main() {
         c.setFilter(PlanningFilter.all);
         c.layers.reset();
         await t.pumpAndSettle();
+        expect(linked(id(a)), isTrue);
+        expect(c.showHistory, isFalse);
+        await tap(t, find.byTooltip('显示历史安排'));
         expect(linked(recordId), isTrue);
         await tap(t, key('workspace-tab-goal'));
         expect(c.layers.shows(CanvasLayer.crossPeriod), isFalse);
@@ -428,7 +691,7 @@ void main() {
         expect(next.layers.shows(CanvasLayer.independent), isFalse);
         expect(next.layers.shows(CanvasLayer.notes), isTrue);
         await tap(t, key('workspace-tab-time'));
-        expect(next.showHistory, isFalse);
+        expect(next.showHistory, isTrue);
         expect(next.layers.shows(CanvasLayer.notes), isFalse);
         expect(next.layers.shows(CanvasLayer.independent), isTrue);
         final container = ProviderScope.containerOf(
@@ -645,8 +908,15 @@ void main() {
         t.view.physicalSize = const Size(720, 320);
         await t.pumpAndSettle();
         await tap(t, key('workspace-tab-time'));
+        final canvas = t.getRect(key('workspace-canvas'));
+        for (final name in ['map-toggle', 'canvas-layers']) {
+          final button = t.getRect(key(name));
+          expect(button.top, greaterThanOrEqualTo(canvas.bottom));
+          expect(button.right, lessThan(t.getTopLeft(find.byTooltip('缩小')).dx));
+        }
         await tap(t, key('map-toggle'));
         expect(key('map-surface'), findsOneWidget);
+        expect(t.getRect(key('map-surface')).bottom, lessThan(canvas.bottom));
         t.view.physicalSize = const Size(600, 286);
         await t.pumpAndSettle();
         expect(key('map-surface'), findsOneWidget);

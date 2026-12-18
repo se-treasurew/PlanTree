@@ -106,7 +106,7 @@ class _WorkspaceMarkersState extends State<WorkspaceMarkers> {
     }
     if (c.editor.multi) return _taps(widget.child);
     final t = context.tokens;
-    final source = _TaskHits(widget.index, c.byTime);
+    final source = _TaskHits(widget.index, c);
     return _taps(
       DragTarget<WorkspaceDragData>(
         hitTestBehavior: HitTestBehavior.deferToChild,
@@ -161,13 +161,18 @@ class _WorkspaceMarkersState extends State<WorkspaceMarkers> {
 /// Capture only a valid drag origin. A period, group or empty background must
 /// still pan the viewer. The visual layer below handles taps on every marker.
 class _TaskHits extends CustomPainter {
-  _TaskHits(this.index, this.time);
+  _TaskHits(this.index, this.controller);
   final CanvasSceneIndex index;
-  final bool time;
+  final WorkspaceTreeController controller;
 
   TaskItem? at(Offset position) {
-    final task = index.hit(position.dx, position.dy)?.node.task;
-    return !time || task?.isTodo == true ? task : null;
+    final node = index.hit(position.dx, position.dy)?.node;
+    if (node == null) return null;
+    if (controller.byTime &&
+        (controller.layers.contextOnly(node) || node.task?.isTodo != true)) {
+      return null;
+    }
+    return node.task;
   }
 
   @override

@@ -68,7 +68,7 @@ class _PreviewHistoryState extends State<PreviewHistory> {
     super.initState();
     final c = widget.controller;
     if (c is WorkspaceTreeController) {
-      journey = c.workspace.loadHistory(widget.task.id);
+      journey = c.selectionHistory(widget.task);
     }
   }
 
@@ -82,7 +82,7 @@ class _PreviewHistoryState extends State<PreviewHistory> {
         if (result.hasError) {
           return TextButton(
             onPressed: () => setState(() {
-              journey = c.workspace.loadHistory(widget.task.id);
+              journey = c.selectionHistory(widget.task, retry: true);
             }),
             child: const Text('计划历史读取失败，点击重试'),
           );

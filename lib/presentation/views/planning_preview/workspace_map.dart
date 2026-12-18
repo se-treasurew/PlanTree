@@ -20,8 +20,10 @@ class WorkspaceMap extends StatefulWidget {
     required this.layout,
     required this.camera,
     required this.compact,
+    this.footerHeight = 0,
   });
 
+  final double footerHeight;
   final WorkspaceTreeController controller;
   final ForestLayout<TreeDisplayNode> layout;
   final TransformationController camera;
@@ -112,7 +114,12 @@ class _WorkspaceMapState extends State<WorkspaceMap> {
       ),
       child: LayoutBuilder(
         builder: (context, bounds) {
-          final view = bounds.biggest;
+          // The footer holds the two switches, never part of the camera view.
+          final docked = widget.footerHeight > 0;
+          final view = Size(
+            bounds.maxWidth,
+            bounds.maxHeight - widget.footerHeight,
+          );
           final short = view.height < 156 && view.width >= 340;
           final width = math.min(
             widget.compact ? (scene.aspectRatio < 1.25 ? 128.0 : 164.0) : 196.0,
@@ -120,7 +127,7 @@ class _WorkspaceMapState extends State<WorkspaceMap> {
           );
           final height = math.min(
             mobile ? 96.0 : 120.0,
-            short
+            short || docked
                 ? view.height - 4 * t.space2
                 : view.height - 5 * t.space2 - (mobile ? t.touchTargetMin : 32),
           );
@@ -135,7 +142,13 @@ class _WorkspaceMapState extends State<WorkspaceMap> {
                   !mobile &&
                   WorkspaceMapGeometry.overflows(matrix, scene, view);
               final open = fits && (_grab != null || (choice ?? auto));
-              final zoom = (matrix.getMaxScaleOnAxis() * 100).round();
+              final zoom = Text(
+                '${(matrix.getMaxScaleOnAxis() * 100).round()}%',
+                style: AppTheme.tabular(
+                  Theme.of(context).textTheme.bodySmall!
+                      .copyWith(color: t.textSecondary),
+                ),
+              );
               final controls = Row(
                 mainAxisSize: MainAxisSize.min,
                 spacing: t.space1,
@@ -159,50 +172,55 @@ class _WorkspaceMapState extends State<WorkspaceMap> {
                       compact: true,
                       onTap: () => c.layers.setMap(null),
                     ),
-                  if (open || !widget.compact)
-                    Text(
-                      '$zoom%',
-                      style: AppTheme.tabular(
-                        Theme.of(context).textTheme.bodySmall!
-                            .copyWith(color: t.textSecondary),
-                      ),
-                    ),
+                  if (!docked && (open || !widget.compact)) zoom,
+                ],
+              );
+              Widget frame(Widget contents) => DecoratedBox(
+                decoration: BoxDecoration(
+                  color: t.bgSurface,
+                  borderRadius: BorderRadius.circular(t.radiusLg),
+                  border: Border.all(
+                    color: t.borderStrong,
+                    width: t.borderWidth,
+                  ),
+                ),
+                child: Padding(
+                  padding: EdgeInsets.all(t.space1),
+                  child: contents,
+                ),
+              );
+              // Keep the zoom buttons beside the map at their normal size
+              // while the larger map opens above the controls.
+              final panel = Padding(
+                padding: EdgeInsets.all(t.space1),
+                child: docked && drawing != null
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: t.space2,
+                        children: [drawing, zoom],
+                      )
+                    : drawing,
+              );
+              final sideBySide = short && !docked;
+              final group = Flex(
+                direction: sideBySide ? Axis.horizontal : Axis.vertical,
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: sideBySide
+                    ? CrossAxisAlignment.end
+                    : CrossAxisAlignment.start,
+                children: [
+                  if (open) docked ? frame(panel) : panel,
+                  docked ? frame(controls) : controls,
                 ],
               );
               return Align(
                 alignment: Alignment.bottomLeft,
                 child: Padding(
-                  padding: EdgeInsets.all(t.space2),
+                  padding: EdgeInsets.all(t.space2)
+                      .copyWith(bottom: docked ? t.space1 : t.space2),
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: t.bgSurface,
-                        borderRadius: BorderRadius.circular(t.radiusLg),
-                        border: Border.all(
-                          color: t.borderStrong,
-                          width: t.borderWidth,
-                        ),
-                      ),
-                      child: Padding(
-                        padding: EdgeInsets.all(t.space1),
-                        child: Flex(
-                          direction: short ? Axis.horizontal : Axis.vertical,
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: short
-                              ? CrossAxisAlignment.end
-                              : CrossAxisAlignment.start,
-                          children: [
-                            if (open)
-                              Padding(
-                                padding: EdgeInsets.all(t.space1),
-                                child: drawing,
-                              ),
-                            controls,
-                          ],
-                        ),
-                      ),
-                    ),
+                    child: docked ? group : frame(group),
                   ),
                 ),
               );

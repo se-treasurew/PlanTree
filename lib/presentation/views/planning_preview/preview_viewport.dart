@@ -49,6 +49,17 @@ class PreviewViewport {
   Offset get midpoint =>
       Offset(layout.canvasWidth / 2, layout.canvasHeight / 2);
 
+  bool containsDiagram(Matrix4 camera) {
+    final rect = MatrixUtils.transformRect(
+      camera,
+      Rect.fromLTWH(0, 0, layout.canvasWidth, layout.canvasHeight),
+    );
+    return rect.left >= -1 &&
+        rect.right <= size.width + 1 &&
+        rect.top >= -1 &&
+        rect.bottom <= size.height - 58 + 1;
+  }
+
   bool hasVisibleNode(Matrix4 camera) {
     final inverse = Matrix4.tryInvert(camera);
     if (inverse == null) return false;
@@ -94,7 +105,20 @@ class PreviewViewport {
       return move(box.center, zoom.clamp(minZoom, 1.15));
     }
     final nodeId = selection?.selected?.nodeId;
-    final readableFit = fit >= (compact ? 0.70 : 0.65);
+    final timeColumns =
+        selection is WorkspaceTreeController &&
+        selection.timeLanes &&
+        !selection.layout.active;
+    final portrait = timeColumns && size.width < 600;
+    final readableFit =
+        fit >=
+        (portrait
+            ? .90 * size.width / layout.canvasWidth
+            : timeColumns
+            ? .55
+            : compact
+            ? .70
+            : .65);
     // Paging can leave no selection at all. In a busy month show the first
     // visible arrangement at reading size, without selecting it for the user.
     // The explicit fit button still zooms all the way out.
@@ -115,10 +139,12 @@ class PreviewViewport {
       }
     }
     if (auto && readableFit) return move(midpoint, fit);
-    final zoom = math.min(
-      auto && !compact ? 0.85 : 1.0,
-      size.width / (compact ? layout.canvasWidth : target.width + 16),
-    );
+    final zoom = auto && timeColumns
+        ? math.min(.85, size.width / layout.canvasWidth)
+        : math.min(
+            auto && !compact ? 0.85 : 1.0,
+            size.width / (compact ? layout.canvasWidth : target.width + 16),
+          );
     double clampCenter(double value, double limit, double half) {
       final extent = half / zoom;
       return limit <= extent * 2
@@ -128,7 +154,11 @@ class PreviewViewport {
 
     final offset = Offset(
       clampCenter(rect.center.dx, layout.canvasWidth, center.dx),
-      clampCenter(rect.center.dy, layout.canvasHeight, center.dy),
+      clampCenter(
+        auto && timeColumns && nodeId == null ? 0 : rect.center.dy,
+        layout.canvasHeight,
+        center.dy,
+      ),
     );
     return move(offset, zoom);
   }

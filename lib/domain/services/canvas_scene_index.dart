@@ -59,6 +59,7 @@ final class CanvasSceneIndex {
   }
 
   CanvasCard? card(String id) => _byId[id];
+  TreeGraphEdgeLayout? incoming(String id) => _incoming[id];
 
   List<CanvasCard> cardsIn(CanvasBounds bounds) =>
       _cards.query(bounds, ordered: true);

@@ -102,6 +102,8 @@ class ForestLayoutService<T extends LayoutTreeNode<T>> {
     this.verticalSiblingGap = 18.0,
     this.verticalTreeGap = 40.0,
     this.canvasPadding = 32.0,
+    this.horizontalColumn,
+    this.minimumCanvasWidth = 0,
   });
 
   final double nodeWidth;
@@ -114,6 +116,11 @@ class ForestLayoutService<T extends LayoutTreeNode<T>> {
   final double verticalTreeGap;
   final double canvasPadding;
 
+  /// Optional semantic columns keep independent and cross-level tasks
+  /// aligned with their peers without introducing fake parent nodes.
+  final int Function(T node)? horizontalColumn;
+  final double minimumCanvasWidth;
+
   ForestLayout<T> layoutForest({
     required List<T> forest,
     required Set<String> collapsedNodeIds,
@@ -123,7 +130,7 @@ class ForestLayoutService<T extends LayoutTreeNode<T>> {
       return ForestLayout<T>(
         nodes: List<ForestNodeLayout<T>>.empty(),
         edges: const <TreeGraphEdgeLayout>[],
-        canvasWidth: canvasPadding * 2,
+        canvasWidth: math.max(minimumCanvasWidth, canvasPadding * 2),
         canvasHeight: canvasPadding * 2,
         orientation: orientation,
       );
@@ -167,7 +174,7 @@ class ForestLayoutService<T extends LayoutTreeNode<T>> {
     return ForestLayout<T>(
       nodes: List<ForestNodeLayout<T>>.unmodifiable(nodes),
       edges: List<TreeGraphEdgeLayout>.unmodifiable(edges),
-      canvasWidth: maxRight + canvasPadding,
+      canvasWidth: math.max(minimumCanvasWidth, maxRight + canvasPadding),
       canvasHeight: maxBottom + canvasPadding,
       orientation: orientation,
     );
@@ -259,7 +266,8 @@ class ForestLayoutService<T extends LayoutTreeNode<T>> {
         ? horizontalSiblingGap
         : verticalSiblingGap;
 
-    final double depthCoord = canvasPadding + (depth * levelStep);
+    final column = isHorizontal ? horizontalColumn?.call(measured.node) : null;
+    final double depthCoord = canvasPadding + ((column ?? depth) * levelStep);
 
     final List<_PlacedNode<T>> placedChildren = <_PlacedNode<T>>[];
     if (measured.visibleChildren.isNotEmpty) {

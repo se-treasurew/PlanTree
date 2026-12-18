@@ -161,10 +161,7 @@ class _Layers extends StatelessWidget {
                     ),
                   section('关系'),
                   option(CanvasLayer.links, '分支连线'),
-                  option(
-                    CanvasLayer.crossPeriod,
-                    c.byTime ? '跨期标识' : '跨期标识与连线',
-                  ),
+                  option(CanvasLayer.crossPeriod, '跨期标识与连线'),
                   if (c.byTime)
                     option(
                       CanvasLayer.historyLinks,
@@ -177,7 +174,10 @@ class _Layers extends StatelessWidget {
                   section('卡片与画布'),
                   option(CanvasLayer.colors, '任务与目标色标'),
                   option(CanvasLayer.notes, '放大时显示备注'),
-                  option(CanvasLayer.guides, '吸附网格辅助点'),
+                  option(
+                    CanvasLayer.guides,
+                    c.timeLanes && !c.layout.active ? '分栏辅助线' : '吸附网格辅助点',
+                  ),
                 ],
               ),
             ),

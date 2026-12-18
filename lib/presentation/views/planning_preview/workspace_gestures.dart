@@ -120,7 +120,10 @@ class WorkspaceGestures extends StatelessWidget {
         (controller.graph && !controller.layout.ready)) {
       return card;
     }
-    final active = source != null && (!controller.byTime || source.isTodo)
+    final active =
+        source != null &&
+            (!controller.byTime ||
+                (source.isTodo && !controller.layers.contextOnly(node)))
         ? WorkspaceTaskDrag(
             key: ValueKey(source.id),
             controller: controller,

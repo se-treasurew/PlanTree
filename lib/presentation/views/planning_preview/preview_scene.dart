@@ -79,10 +79,12 @@ class PreviewScene extends StatelessWidget {
     TreeDisplayNode node,
     CanvasDetail level,
     GestureTapUpCallback? pick,
+    bool tallLane,
   ) {
     final c = controller;
     final child = PreviewNode(
       node: node,
+      tallLane: tallLane,
       level: level,
       overviewPick: pick,
       controller: c,
@@ -112,7 +114,17 @@ class PreviewScene extends StatelessWidget {
     final c = controller;
     final live = c is WorkspaceTreeController ? c : null;
     final zoom = camera.value.getMaxScaleOnAxis();
-    final level = live == null ? CanvasDetail.standard : CanvasDetail.at(zoom);
+    final tallLane =
+        live != null &&
+        live.timeLanes &&
+        !live.layout.active &&
+        index.layout.nodes.isNotEmpty &&
+        index.layout.nodes.first.height > index.layout.nodes.first.width / 2;
+    final level = live == null
+        ? CanvasDetail.standard
+        : tallLane && zoom < .72
+        ? CanvasDetail.overview
+        : CanvasDetail.at(zoom);
     final dense = live != null && index.useMarkers(window.sceneBounds, zoom);
     final shown = index.visible(
       window.inflate(60).sceneBounds,
@@ -190,7 +202,7 @@ class PreviewScene extends StatelessWidget {
           top: item.y,
           width: item.width,
           height: item.height,
-          child: cache.keep(id, () => _card(node, level, pick)),
+          child: cache.keep(id, () => _card(node, level, pick, tallLane)),
         ),
       );
     }
@@ -198,7 +210,22 @@ class PreviewScene extends StatelessWidget {
       width: index.layout.canvasWidth,
       height: index.layout.canvasHeight,
       child: CustomPaint(
-        painter: SceneBranches(index, shown, compact, t, lineWidth),
+        painter: SceneBranches(
+          index,
+          shown,
+          compact,
+          t,
+          lineWidth,
+          timePath: live != null && live.timeLanes && !live.layout.active
+              ? {
+                  if (live.selected case final node?
+                      when !live.editor.multi) ...[
+                    node.nodeId,
+                    ...live.projection.ancestors(node.nodeId),
+                  ],
+                }
+              : null,
+        ),
         child: Stack(
           clipBehavior: Clip.none,
           children: cards..addAll(foreground),

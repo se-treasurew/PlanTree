@@ -16,6 +16,7 @@ class WorkspaceLayout {
   final link = ValueNotifier<ForestNodeLayout<TreeDisplayNode>?>(null);
   bool get dragging => link.value != null || motion.value != null;
   final _monthCameras = <String, Matrix4>{};
+  (double, double)? _timeViewport;
   CanvasBoard? _board;
   CanvasBoard? get board => _board;
   String? _key;
@@ -34,6 +35,16 @@ class WorkspaceLayout {
   bool get redo => _undo?.redo ?? false;
   String get label => _undo?.label ?? '';
   bool locked(String id) => active && _points[id]?.locked == true;
+
+  // Monthly transforms are in screen pixels. Rotation can change both the
+  // available width and card geometry, even while a different month is open.
+  void updateTimeViewport(double width, double textScale) {
+    final next = (width, textScale);
+    if (_timeViewport == next) return;
+    _timeViewport = next;
+    _monthCameras.clear();
+    _c.cameras.remove(TreePerspective.time);
+  }
 
   void toggleGrid() {
     if (!active || !ready || dragging) return;
@@ -139,7 +150,8 @@ class WorkspaceLayout {
         _c.projection,
         _c.folded,
         _c.orientation,
-        compactWidth: compactWidth,
+        compactWidth: _c.timeLanes ? null : compactWidth,
+        timeLanes: _c.timeLanes,
       );
       _points.addAll(_service.missing(base, _points));
     }

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../models/canvas_board.dart';
+import '../models/granularity.dart';
 import '../models/planning_snapshot.dart';
 import 'compact_tree_layout.dart';
 import 'tree_graph_layout_service.dart';
@@ -111,8 +112,9 @@ class CanvasLayoutService {
     TreeGraphOrientation orientation, {
     double scale = 1,
     double? compactWidth,
+    bool timeLanes = false,
   }) {
-    if (compactWidth != null) {
+    if (compactWidth != null && !timeLanes) {
       return layoutCompactTree(
         tree,
         folded: folded,
@@ -120,18 +122,27 @@ class CanvasLayoutService {
         scale: scale,
       );
     }
+    // A fitted phone column is only a quarter of the screen. Give its
+    // title, period and status separate lines and a finger-sized hit area.
+    final tall = timeLanes && compactWidth != null && compactWidth < 600;
     return ForestLayoutService<TreeDisplayNode>(
       nodeWidth: _width * scale,
-      nodeHeight: _height * scale,
-      horizontalLevelGap: 28,
-      horizontalSiblingGap: 8,
+      nodeHeight: (tall ? 128 : _height) * scale,
+      horizontalLevelGap: timeLanes ? _padding * 2 : 28,
+      horizontalColumn: timeLanes
+          ? (node) => Granularity.year.dbValue - node.scale!.dbValue
+          : null,
+      minimumCanvasWidth: timeLanes
+          ? Granularity.values.length * (_width * scale + 2 * _padding)
+          : 0,
+      horizontalSiblingGap: tall ? 16 : 8,
       verticalLevelGap: 40,
       verticalSiblingGap: 16,
       canvasPadding: _padding,
     ).layoutForest(
       forest: tree.roots,
       collapsedNodeIds: folded,
-      orientation: orientation,
+      orientation: timeLanes ? TreeGraphOrientation.horizontal : orientation,
     );
   }
 

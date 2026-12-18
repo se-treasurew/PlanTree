@@ -59,6 +59,55 @@ class WorkspaceTreeController extends PreviewController {
   PlanRecord? _pinned;
   bool loading = false;
   bool historyError = false;
+  bool get timeLanes => byTime && graph;
+  bool get onlyMonth => _session._onlyMonth;
+  bool get keepParents => _session._keepParents;
+  int references = 0;
+  int closedArrangements = 0;
+  Map<Granularity, int> laneCounts = const {};
+
+  // The inspector and the canvas shortcut share a single revision lookup.
+  // Do not accumulate past selections or reuse a read after an edit.
+  (String, String?)? _historyKey;
+  Future<PlanningSnapshot>? _historyRead;
+
+  Future<PlanningSnapshot> selectionHistory(
+    TaskItem task, {
+    bool retry = false,
+  }) {
+    final key = (task.id, task.planRevisionId);
+    if (_historyKey != key || retry) {
+      _historyKey = key;
+      _historyRead = workspace.loadHistory(task.id);
+    }
+    return _historyRead!;
+  }
+
+  void setTimeScope({bool? onlyMonth, bool? keepParents}) {
+    if (!timeLanes || saving || layout.dragging) return;
+    _session._onlyMonth = onlyMonth ?? this.onlyMonth;
+    _session._keepParents = keepParents ?? this.keepParents;
+    _temporary = null;
+    _build();
+    if (selected == null) {
+      _id = null;
+      _pinned = null;
+      _returnRecord = null;
+    }
+    _reveal();
+    notifyListeners();
+  }
+
+  @override
+  void _focusPeriod(TaskItem task, String period) {
+    super._focusPeriod(task, period);
+    // An annual task has no single owning month. Explicit search, creation,
+    // and calendar navigation must still be able to reveal it.
+    if (timeLanes && task.granularity == Granularity.year) {
+      _session._onlyMonth = false;
+    }
+  }
+
   final _filteredFolds = <String>{};
   // A temporary reveal is scoped to one display occurrence, never every
   // historical visit of the same task.
@@ -110,10 +159,10 @@ class WorkspaceTreeController extends PreviewController {
   @override
   String get sourceHint => layout.active
       ? byTime
-            ? '拖动卡片调位置，按周期连线。可在任务菜单中搜索上级。'
+            ? '拖动只调整位置，连线表示任务上下级。可在任务菜单中搜索上级。'
             : '拖动卡片调位置，拖动左侧连接点更换上级，点击连接点搜索上级。'
       : byTime
-      ? '拖动待办到另一个周期或顶部改期栏。改期保留上级，历史安排只读。'
+      ? '拖到同列任务或顶部改期栏可改期，保留上级。历史安排只读。'
       : '拖动任务可更换上级，任务和下级的时间保持不变。';
 
   @override
@@ -161,6 +210,7 @@ class WorkspaceTreeController extends PreviewController {
 
   @override
   void goToMonth(DateTime date) {
+    if (timeLanes) _session._onlyMonth = true;
     if (filter == PlanningFilter.deferred) {
       anchor = DateTime(
         date.year,
@@ -203,21 +253,32 @@ class WorkspaceTreeController extends PreviewController {
   void _build() {
     const service = PlanningProjectionService();
     final include = byTime && showHistory && filter == PlanningFilter.all;
-    _subscribe(include ? monthKey : null);
-    final source = byTime
-        ? service.time(
+    final allPeriods = timeLanes && !onlyMonth;
+    _subscribe(
+      !include
+          ? null
+          : allPeriods
+          ? '*'
+          : monthKey,
+    );
+    final records =
+        loading && _pinned != null && !_visible.any((v) => v.id == _pinned!.id)
+        ? [..._visible, _pinned!]
+        : _visible;
+    final lanes = timeLanes
+        ? const TimeLaneService().build(
             data,
-            month,
-            showHistory: include,
-            records: [
-              ..._visible,
-              if (loading &&
-                  _pinned != null &&
-                  !_visible.any((v) => v.id == _pinned!.id))
-                _pinned!,
-            ],
+            month: month,
+            onlyMonth: onlyMonth,
+            keepParents: keepParents,
+            history: records,
           )
-        : service.goals(data);
+        : null;
+    final source =
+        lanes?.tree ??
+        (byTime
+            ? service.time(data, month, showHistory: include, records: records)
+            : service.goals(data));
     final reveal = source[_temporary];
     final result = const PlanningFilterService().apply(
       source,
@@ -227,9 +288,24 @@ class WorkspaceTreeController extends PreviewController {
       revealTaskId: reveal?.task?.id,
       revealRecordId: reveal?.record?.id,
       hidden: layers.hidden,
+      references: lanes?.references ?? const {},
     );
     projection = result.tree;
     matches = result.taskIds;
+    references = closedArrangements = 0;
+    if (lanes != null) {
+      final counts = <Granularity, int>{};
+      for (final node in projection.nodes) {
+        if (node.record != null) {
+          closedArrangements++;
+        } else if (matches.contains(node.taskId)) {
+          counts.update(node.scale!, (n) => n + 1, ifAbsent: () => 1);
+        } else if (node.nodeId != _temporary) {
+          references++;
+        }
+      }
+      laneCounts = Map.unmodifiable(counts);
+    }
     layers.refresh();
     if (layout.link.value != null) layout.cancel();
     layout.attach();
@@ -252,7 +328,15 @@ class WorkspaceTreeController extends PreviewController {
     layout.cancel();
     if (editor.layoutOnly) editor.resetTools();
     graph = !graph;
-    if (layers.hasTaskPreferences) _build();
+    if (byTime || layers.hasTaskPreferences) {
+      if (timeLanes &&
+          selected?.scale == Granularity.year &&
+          selected?.taskId != null) {
+        _session._onlyMonth = false;
+      }
+      _build();
+      if (selected == null) _id = null;
+    }
     _reveal();
     notifyListeners();
   }
@@ -271,7 +355,9 @@ class WorkspaceTreeController extends PreviewController {
     historyError = false;
     loading = key != null;
     if (key == null) return;
-    final keys = const PlanningProjectionService().periodsForMonth(month);
+    final keys = key == '*'
+        ? null
+        : const PlanningProjectionService().periodsForMonth(month);
     _visits = workspace
         .watchPeriods(keys)
         .listen(

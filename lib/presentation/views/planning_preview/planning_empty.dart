@@ -37,6 +37,17 @@ class PlanningEmpty extends StatelessWidget {
         ),
       );
     }
+    if (live != null &&
+        live.timeLanes &&
+        live.onlyMonth &&
+        data.tasks.isNotEmpty) {
+      return Center(
+        child: LinearSurfaceButton(
+          label: '该月暂无安排 · 查看全部任务',
+          onTap: () => live.setTimeScope(onlyMonth: false),
+        ),
+      );
+    }
     if (!data.isLocal) return const Center(child: Text('备份中没有存活任务'));
     final t = context.tokens;
     final style = Theme.of(context).textTheme;

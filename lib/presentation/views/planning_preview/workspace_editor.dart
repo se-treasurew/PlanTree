@@ -159,6 +159,8 @@ class WorkspaceEditor {
     _update();
   }
 
+  int? searchRequest;
+
   void reveal(String id) {
     resetTools();
     _c._temporary = id.startsWith('task:') && _c.layers.hidesTasks ? id : null;
@@ -171,15 +173,12 @@ class WorkspaceEditor {
     if (_c.byTime && id.startsWith('task:')) {
       final task = _c.data.tasks[id.substring(5)];
       if (task != null) {
-        _c.month = PreviewController._project.monthFor(
-          task.granularity,
-          task.periodKey,
-          _c.month,
-        );
+        _c._focusPeriod(task, task.periodKey);
       }
     }
     _c._build();
     _c._reveal();
+    searchRequest = _c.focusRequest;
     _update();
   }
 

@@ -6,12 +6,12 @@ import '../../../domain/models/granularity.dart';
 import '../../../domain/services/planning_filter_service.dart';
 import '../../mobile/mobile_goal_tree_orientation.dart';
 import '../../widgets/linear_surface_button.dart';
-import '../../widgets/period_picker_dialog.dart';
-import 'planning_dialog.dart';
 import 'preview_controller.dart';
 import 'preview_controls.dart';
+import 'time_lane_controls.dart';
 import 'workspace_time_drop_bar.dart';
 import 'workspace_tools.dart';
+import 'workspace_tree_filter.dart';
 import 'workspace_view_tabs.dart';
 
 class WorkspaceToolbar extends StatelessWidget {
@@ -30,60 +30,6 @@ class WorkspaceToolbar extends StatelessWidget {
   final VoidCallback onDetails;
   final bool wide;
 
-  Future<void> _filter(BuildContext context) async {
-    final c = controller;
-    final t = context.tokens;
-    final choice = await showDialog<PlanningFilter>(
-      context: context,
-      builder: (dialog) => PlanningDialog(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('筛选当前任务', style: Theme.of(context).textTheme.titleMedium),
-            SizedBox(height: t.space2),
-            Text(
-              '筛选时保留上级路径，隐藏历史安排。数量只统计匹配的任务。',
-              style: Theme.of(context).textTheme.bodySmall
-                  ?.copyWith(color: t.textSecondary),
-            ),
-            SizedBox(height: t.space3),
-            for (final f in PlanningFilter.values)
-              Padding(
-                padding: EdgeInsets.only(bottom: t.space1),
-                child: LinearSurfaceButton(
-                  label: f == PlanningFilter.deferred
-                      ? '本期顺延 · 选择参考日期'
-                      : f.label,
-                  isActive: c.filter == f,
-                  touchTarget: true,
-                  onTap: () => Navigator.pop(dialog, f),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-    if (!context.mounted || choice == null) return;
-    if (choice != PlanningFilter.deferred) {
-      c.setFilter(choice);
-      return;
-    }
-    final day = await showTargetPeriodPickerDialog(
-      context,
-      granularity: Granularity.day,
-      initialPeriodKey: Granularity.day.periodKeyForDate(c.anchor),
-      today: c.data.today,
-      title: '选择顺延任务所在的日、周、月、年',
-    );
-    if (day != null && context.mounted) {
-      c.setFilter(
-        choice,
-        date: Granularity.day.tryParsePeriodRange(day)!.start,
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final c = controller;
@@ -97,12 +43,18 @@ class WorkspaceToolbar extends StatelessWidget {
     final label = c.graph ? '列表' : '树形图';
     final moveHint = c.layout.active && !filtered;
     final stacked = mobile && moveHint && bounds.maxWidth < 480;
+    final shortCount = mobile && c.timeLanes && bounds.maxWidth < 480;
     final summary = [
       if (moveHint && !mobile) c.byTime ? '自由布局 · 拖动仅调整本机位置' : '拖卡片移动 · 拖连接点改挂',
       if (filtered) c.filter.label,
       if (c.filter == PlanningFilter.deferred)
         Granularity.day.periodKeyForDate(c.anchor),
-      '${c.matches.length} 项任务',
+      if (shortCount)
+        '${c.matches.length} 项'
+      else if (c.timeLanes)
+        timeLaneSummary(c)
+      else
+        '${c.matches.length} 项任务',
       if (moveHint && mobile) c.byTime ? '长按移动' : '长按移动 · 拖线改挂',
     ].join(stacked ? '\n' : ' · ');
     Widget button(
@@ -138,7 +90,7 @@ class WorkspaceToolbar extends StatelessWidget {
             .copyWith(color: filtered ? t.accentPrimary : t.textSecondary),
       ),
     );
-    if (stacked) {
+    if (stacked || shortCount && filtered) {
       count = FittedBox(
         fit: BoxFit.scaleDown,
         alignment: Alignment.centerLeft,
@@ -164,7 +116,19 @@ class WorkspaceToolbar extends StatelessWidget {
           ),
         ),
       ),
-      if (wide) count,
+      if (wide)
+        Expanded(
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: Tooltip(message: summary, child: count),
+          ),
+        ),
+      if (c.timeLanes)
+        TimeScopeControls(
+          controller: c,
+          compact: !wide,
+          showLabel: splitTools && !singleRow,
+        ),
       if (!filtered)
         button(
           Icons.history,
@@ -180,7 +144,7 @@ class WorkspaceToolbar extends StatelessWidget {
       button(
         Icons.filter_list,
         '筛选任务',
-        () => _filter(context),
+        () => chooseTreeFilter(context, c),
         active: filtered,
         text: wide ? '筛选' : null,
       ),

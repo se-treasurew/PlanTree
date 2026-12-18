@@ -7,6 +7,7 @@ import '../../../domain/models/canvas_layer.dart';
 import '../../../domain/models/planning_snapshot.dart';
 import 'preview_controller.dart';
 import 'preview_label.dart';
+import 'time_lane_card.dart';
 import 'workspace_commands.dart';
 import 'workspace_gestures.dart';
 import 'workspace_overview.dart';
@@ -42,6 +43,7 @@ class PreviewNode extends StatelessWidget {
     required this.controller,
     required this.onOpen,
     this.row = false,
+    this.tallLane = false,
     this.level = CanvasDetail.standard,
     this.overviewPick,
   });
@@ -49,6 +51,7 @@ class PreviewNode extends StatelessWidget {
   final PreviewController controller;
   final VoidCallback onOpen;
   final bool row;
+  final bool tallLane;
   final CanvasDetail level;
   final GestureTapUpCallback? overviewPick;
 
@@ -82,15 +85,30 @@ class PreviewNode extends StatelessWidget {
         task != null &&
         !PlanningCalendarViews.of(context)
             .isGranularityVisible(task.granularity);
+    final lane = !row && active is WorkspaceTreeController && active.timeLanes;
+    final inPath =
+        lane &&
+        !active.layout.active &&
+        !active.editor.multi &&
+        active.layers.shows(CanvasLayer.links) &&
+        active.projection
+            .ancestors(active.selected?.nodeId)
+            .contains(node.nodeId);
     final caption = [
-      if (contextOnly) '上级路径',
+      if (contextOnly) lane ? '上级' : '上级路径',
       if (hidden) '视图已隐藏',
       if (layers?.crossPeriod(node) == true) '跨期',
-      info.caption,
+      if (lane && !active.layout.active)
+        timeLaneCaption(node, active)
+      else
+        info.caption,
     ].join(' · ');
     final timeNode = active is WorkspaceTreeController && active.byTime;
     final canMove =
-        timeNode && node.task?.isTodo == true && !active.layout.active;
+        timeNode &&
+        !contextOnly &&
+        node.task?.isTodo == true &&
+        !active.layout.active;
     final historical = node.record != null;
     final container =
         node.kind == DisplayKind.period ||
@@ -120,14 +138,16 @@ class PreviewNode extends StatelessWidget {
     final card = DecoratedBox(
       decoration: BoxDecoration(
         color: background,
-        border: row && !selected
+        border: lane && (contextOnly || historical) && !selected
+            ? null
+            : row && !selected
             ? Border(
                 bottom: BorderSide(color: t.borderSubtle, width: t.borderWidth),
               )
             : Border.all(
                 color: selected
                     ? t.accentPrimary
-                    : heading
+                    : heading || inPath
                     ? t.accentPrimary.withValues(alpha: .55)
                     : t.borderStrong,
                 width: t.borderWidth,
@@ -155,6 +175,7 @@ class PreviewNode extends StatelessWidget {
                       : onOpen,
                   child: _CardContent(
                     node: node,
+                    tallLane: tallLane,
                     selected: selected,
                     picking: picking,
                     hidden: hidden || contextOnly,
@@ -209,12 +230,18 @@ class PreviewNode extends StatelessWidget {
         ],
       ),
     );
+    final framed = lane && !selected && (contextOnly || historical)
+        ? CustomPaint(
+            foregroundPainter: TimeLaneOutline(t, historical, inPath),
+            child: card,
+          )
+        : card;
     return active is WorkspaceTreeController
         ? WorkspaceGestures(
             controller: active,
             node: node,
             onOpen: onOpen,
-            child: card,
+            child: framed,
           )
         : card;
   }

@@ -449,15 +449,17 @@ void main() {
   }, variant: phone);
 
   testWidgets(
-    'automatic time marker drop resolves the period, not nearby task cards',
+    'automatic time marker drop resolves the same-scale target task date',
     (t) async {
       final f = _Fixture(t);
       await f.mount(time: true);
       try {
         final next = f.map.layout.nodes.singleWhere(
-          (n) =>
-              n.node.kind == DisplayKind.period &&
-              n.node.period == '2026-12-18',
+          (n) => n.node.task?.periodKey == '2026-12-18',
+        );
+        expect(
+          f.map.layout.nodes.any((n) => n.node.kind == DisplayKind.period),
+          isFalse,
         );
         final tasks =
             f.map.layout.nodes.where((n) => n.node.task != null).toList()..sort(

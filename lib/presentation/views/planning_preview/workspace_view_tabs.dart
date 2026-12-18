@@ -4,8 +4,7 @@ import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/planning_snapshot.dart';
 import '../../widgets/linear_surface_button.dart';
 
-/// Classic has its own graph and filters. It is a sibling in navigation,
-/// not a third projection of the planning data.
+/// The original graph remains available from More and keeps its own state.
 class WorkspaceViewTabs extends StatelessWidget {
   const WorkspaceViewTabs({
     super.key,
@@ -42,7 +41,19 @@ class WorkspaceViewTabs extends StatelessWidget {
       '按时间',
       Icons.calendar_today_outlined,
     );
-    final classic = tab(null, '经典树图', Icons.schema_outlined);
+    final classic = selected == null
+        ? tab(null, '经典树图', Icons.schema_outlined)
+        : Builder(
+            builder: (anchor) => LinearSurfaceButton(
+              key: const ValueKey('workspace-more'),
+              tooltip: '更多',
+              label: compact ? null : '更多',
+              icon: Icons.more_horiz,
+              compact: true,
+              touchTarget: touch,
+              onTap: () => _more(anchor),
+            ),
+          );
     if (compact && touch) {
       return Row(
         mainAxisSize: MainAxisSize.min,
@@ -50,7 +61,7 @@ class WorkspaceViewTabs extends StatelessWidget {
         children: [
           Flexible(flex: 3, child: goal),
           Flexible(flex: 3, child: time),
-          Flexible(flex: 4, child: classic),
+          Flexible(flex: selected == null ? 4 : 3, child: classic),
         ],
       );
     }
@@ -65,5 +76,43 @@ class WorkspaceViewTabs extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _more(BuildContext anchor) async {
+    final t = anchor.tokens;
+    final box = anchor.findRenderObject()! as RenderBox;
+    final overlay = Overlay.of(anchor).context.findRenderObject()! as RenderBox;
+    final point = box.localToGlobal(
+      box.size.bottomLeft(Offset.zero),
+      ancestor: overlay,
+    );
+    final open = await showMenu<bool>(
+      context: anchor,
+      position: RelativeRect.fromRect(
+        point & Size(box.size.width, 0),
+        Offset.zero & overlay.size,
+      ),
+      color: t.bgSurface,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        side: BorderSide(color: t.borderStrong, width: t.borderWidth),
+        borderRadius: BorderRadius.circular(t.radiusLg),
+      ),
+      items: [
+        PopupMenuItem(
+          key: const ValueKey('workspace-tab-classic'),
+          value: true,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: t.space2,
+            children: const [
+              Icon(Icons.schema_outlined, size: 16),
+              Text('经典树图'),
+            ],
+          ),
+        ),
+      ],
+    );
+    if (open == true && anchor.mounted) onSelect(null);
   }
 }
