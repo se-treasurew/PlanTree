@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -7,6 +5,7 @@ import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/planning_snapshot.dart';
 import '../../../domain/services/canvas_layout_service.dart';
 import 'preview_controller.dart';
+import 'workspace_move_surface.dart';
 
 /// Compete with the surrounding viewer only for a primary mouse drag or an
 /// intentional touch hold. Touch panning and pinch zoom stay with the viewer.
@@ -15,8 +14,6 @@ class WorkspaceNodeDrag extends StatefulWidget {
     super.key,
     required this.controller,
     required TreeDisplayNode this.node,
-    required this.camera,
-    required this.scale,
     required this.child,
   }) : index = null;
 
@@ -25,16 +22,12 @@ class WorkspaceNodeDrag extends StatefulWidget {
     super.key,
     required this.controller,
     required CanvasSceneIndex this.index,
-    required this.camera,
-    required this.scale,
     required this.child,
   }) : node = null;
 
   final CanvasSceneIndex? index;
   final WorkspaceTreeController controller;
   final TreeDisplayNode? node;
-  final TransformationController camera;
-  final double scale;
   final Widget child;
 
   @override
@@ -42,8 +35,6 @@ class WorkspaceNodeDrag extends StatefulWidget {
 }
 
 class _WorkspaceNodeDragState extends State<WorkspaceNodeDrag> {
-  Offset? _start;
-  double _scale = 1;
   bool _blocked = false;
 
   TreeDisplayNode? _hit(Offset global) {
@@ -65,33 +56,11 @@ class _WorkspaceNodeDragState extends State<WorkspaceNodeDrag> {
       setState(() => _blocked = true);
       return;
     }
-    if (!c.layout.begin(node)) return;
-    _start = start;
-    _scale = widget.camera.value.getMaxScaleOnAxis() * widget.scale;
+    WorkspaceMoveSurface.grab(context, node);
   }
 
-  void _move(Offset position, {bool held = false}) {
-    final start = _start;
-    if (start == null) return;
-    final pixels = position - start;
-    // A finger can drift slightly while holding the card. Apply the same
-    // screen-space tolerance at every zoom and keep precise mouse movement.
-    final delta = held && pixels.distance < 3 ? Offset.zero : pixels / _scale;
-    widget.controller.layout.move(delta.dx, delta.dy);
-  }
-
-  void _finish() {
+  void _release() {
     if (_blocked) setState(() => _blocked = false);
-    if (_start == null) return;
-    _start = null;
-    unawaited(widget.controller.layout.finish());
-  }
-
-  void _cancel() {
-    if (_blocked) setState(() => _blocked = false);
-    if (_start == null) return;
-    _start = null;
-    widget.controller.layout.cancel();
   }
 
   @override
@@ -105,7 +74,7 @@ class _WorkspaceNodeDragState extends State<WorkspaceNodeDrag> {
       hitTestBehavior: HitTestBehavior.deferToChild,
       cursor: moving ? SystemMouseCursors.grabbing : SystemMouseCursors.grab,
       child: Listener(
-        onPointerCancel: (_) => _cancel(),
+        onPointerCancel: (_) => _release(),
         child: RawGestureDetector(
           behavior: id == null
               ? HitTestBehavior.deferToChild
@@ -121,9 +90,8 @@ class _WorkspaceNodeDragState extends State<WorkspaceNodeDrag> {
                   (pan) {
                     pan.dragStartBehavior = DragStartBehavior.down;
                     pan.onStart = (d) => _begin(d.globalPosition);
-                    pan.onUpdate = (d) => _move(d.globalPosition);
-                    pan.onEnd = (_) => _finish();
-                    pan.onCancel = _cancel;
+                    pan.onEnd = (_) => _release();
+                    pan.onCancel = _release;
                   },
                 ),
             if (touch)
@@ -140,10 +108,8 @@ class _WorkspaceNodeDragState extends State<WorkspaceNodeDrag> {
                     ),
                     (hold) {
                       hold.onLongPressStart = (d) => _begin(d.globalPosition);
-                      hold.onLongPressMoveUpdate = (d) =>
-                          _move(d.globalPosition, held: true);
-                      hold.onLongPressEnd = (_) => _finish();
-                      hold.onLongPressCancel = _cancel;
+                      hold.onLongPressEnd = (_) => _release();
+                      hold.onLongPressCancel = _release;
                     },
                   ),
           },

@@ -106,10 +106,10 @@ class _WorkspaceMapState extends State<WorkspaceMap> {
       listenable: Listenable.merge([
         c.layout.motion,
         c.layout.link,
-        c.draggingTime,
+        c.draggingTask,
       ]),
       builder: (context, child) => Offstage(
-        offstage: c.layout.dragging || c.draggingTime.value != null,
+        offstage: c.layout.dragging || c.draggingTask.value != null,
         child: child,
       ),
       child: LayoutBuilder(

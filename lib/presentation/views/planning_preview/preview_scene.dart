@@ -8,7 +8,9 @@ import 'preview_node.dart';
 import 'preview_scene_painter.dart';
 import 'preview_viewport.dart';
 import 'viewport_children.dart';
+import 'workspace_drop_surface.dart';
 import 'workspace_markers.dart';
+import 'workspace_move_surface.dart';
 import 'workspace_node_drag.dart';
 import 'workspace_overview.dart';
 
@@ -36,7 +38,7 @@ class PreviewScene extends StatelessWidget {
     // The viewer rebuilds for every camera tick. Reuse only children of this
     // particular controller build, and evict widgets leaving the padded view.
     final cache = _ScenePool();
-    return InteractiveViewer.builder(
+    final viewer = InteractiveViewer.builder(
       panEnabled:
           mobile || c is! WorkspaceTreeController || !c.editor.desktopSelecting,
       transformationController: camera,
@@ -56,6 +58,21 @@ class PreviewScene extends StatelessWidget {
         ),
       ),
     );
+    if (c is! WorkspaceTreeController || c.tasksOnly) return viewer;
+    return c.layout.active
+        ? WorkspaceMoveSurface(
+            controller: c,
+            camera: camera,
+            index: index,
+            scale: scale,
+            child: viewer,
+          )
+        : WorkspaceDropSurface(
+            controller: c,
+            camera: camera,
+            index: index,
+            child: viewer,
+          );
   }
 
   Widget _visible(BuildContext context, _ScenePool cache, Rect window) {
@@ -95,13 +112,7 @@ class PreviewScene extends StatelessWidget {
         c.editor.editing != null) {
       return child;
     }
-    return WorkspaceNodeDrag(
-      controller: c,
-      node: node,
-      camera: camera,
-      scale: scale,
-      child: child,
-    );
+    return WorkspaceNodeDrag(controller: c, node: node, child: child);
   }
 
   Widget _scene(
@@ -177,8 +188,6 @@ class PreviewScene extends StatelessWidget {
             child: WorkspaceMarkers(
               index: index,
               controller: live,
-              camera: camera,
-              scale: scale,
               pick: pick,
               open: onOpen,
               child: markers,

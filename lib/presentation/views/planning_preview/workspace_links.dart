@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show DragStartBehavior;
-import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_tokens.dart';
@@ -11,6 +10,7 @@ import '../../../domain/services/canvas_layout_service.dart';
 import 'preview_controller.dart';
 import 'preview_viewport.dart';
 import 'viewport_children.dart';
+import 'workspace_edge_pan.dart';
 import 'workspace_edit_workflow.dart';
 import 'workspace_link_preview.dart';
 
@@ -34,8 +34,7 @@ class WorkspaceLinks extends StatefulWidget {
 
 class _WorkspaceLinksState extends State<WorkspaceLinks>
     with SingleTickerProviderStateMixin {
-  late final Ticker _pan = createTicker(_scroll);
-  Duration _last = Duration.zero;
+  late final _pan = WorkspaceEdgePan(this, _scroll);
   CanvasCard? get _source => c.layout.link.value;
   Offset _point = Offset.zero;
   WorkspaceTreeController get c => widget.controller;
@@ -58,13 +57,8 @@ class _WorkspaceLinksState extends State<WorkspaceLinks>
     return widget.index.hit(p.dx, p.dy, raised: c.layout.selection);
   }
 
-  void _stopPan() {
-    _pan.stop();
-    _last = Duration.zero;
-  }
-
   void _cancel() {
-    _stopPan();
+    _pan.stop();
     c.layout.link.value = null;
   }
 
@@ -73,29 +67,13 @@ class _WorkspaceLinksState extends State<WorkspaceLinks>
     final box = context.findRenderObject()! as RenderBox;
     c.layout.link.value = card;
     setState(() => _point = box.globalToLocal(global));
-    final area = Offset.zero & box.size;
-    if (!area.contains(_point) || area.deflate(32).contains(_point)) {
-      _stopPan();
-    } else if (!_pan.isActive) {
-      _pan.start();
-    }
+    _pan.track(_point, box.size);
   }
 
-  void _scroll(Duration elapsed) {
-    final dt = ((elapsed - _last).inMicroseconds / 1e6).clamp(0.0, .04);
-    _last = elapsed;
-    if (_source == null || c.editor.dragCancelled) return _cancel();
-    final size = context.size!;
-    if (!size.contains(_point)) return;
-    double speed(double point, double edge) =>
-        (point.clamp(32.0, math.max(32.0, edge - 32)) - point) * 12;
-    final dx = speed(_point.dx, size.width);
-    final dy = speed(_point.dy, size.height);
-    if (dx == 0 && dy == 0) return;
-    final next = widget.camera.value.clone();
-    next.setEntry(0, 3, next.entry(0, 3) + dx * dt);
-    next.setEntry(1, 3, next.entry(1, 3) + dy * dt);
-    widget.camera.value = next;
+  bool _scroll(Offset delta) {
+    if (_source == null || c.editor.dragCancelled) return false;
+    WorkspaceEdgePan.translate(widget.camera, delta);
+    return true;
   }
 
   void _finish() {

@@ -11,7 +11,8 @@ param(
   [switch]$Canvas,
   [switch]$CanvasTools,
   [switch]$CanvasNavigation,
-  [switch]$CanvasPerformance
+  [switch]$CanvasPerformance,
+  [switch]$CanvasDrag
 )
 
 $ErrorActionPreference = 'Stop'
@@ -23,9 +24,9 @@ $win = $Platform -ne 'Android'
 $apk = $Platform -ne 'Windows'
 $utf8 = [Text.UTF8Encoding]::new($false)
 $oldPreview = $env:PLANTREE_ANDROID_PREVIEW_SIGNING
-if (@($Local,$History,$Sync,$Workspace,$Editor,$Canvas,$CanvasTools,$CanvasNavigation,$CanvasPerformance | Where-Object { $_.IsPresent }).Count -gt 1) { throw 'Choose only one preview' }
-# P7.4 can be installed alongside the pending P7.2/P7.3 acceptance build.
-if ($Editor -or $Canvas -or $CanvasTools -or $CanvasNavigation -or $CanvasPerformance) { $Workspace = $true }
+if (@($Local,$History,$Sync,$Workspace,$Editor,$Canvas,$CanvasTools,$CanvasNavigation,$CanvasPerformance,$CanvasDrag | Where-Object { $_.IsPresent }).Count -gt 1) { throw 'Choose only one preview' }
+# P7.5 keeps P7.4's isolated data and uses separate artifact names.
+if ($Editor -or $Canvas -or $CanvasTools -or $CanvasNavigation -or $CanvasPerformance -or $CanvasDrag) { $Workspace = $true }
 if ($Sync -and $Platform -ne 'Windows') { throw 'Use -Sync -Platform Windows for the two-device lab' }
 $entrypoint = if ($Local -or $History) { 'lib/main_v3_local.dart' } else { 'lib/main_v3_preview.dart' }
 $appSuffix = if ($History) { '.preview.v3.history' } elseif ($Local) { '.preview.v3.local' } else { '.preview.v3' }
@@ -50,12 +51,12 @@ if ($Workspace) {
     $label = 'PlanTree V3 Canvas'
     $linkName = 'PlanTree-P7.1-Canvas.lnk'
     $apkName = 'PlanTree-v3-p7.1-preview.apk'
-  } elseif ($CanvasPerformance) {
-    $phase = 'P7.4'
+  } elseif ($CanvasPerformance -or $CanvasDrag) {
+    $phase = if ($CanvasDrag) { 'P7.5' } else { 'P7.4' }
     $appSuffix = '.preview.v3.performance'
-    $label = 'PlanTree V3 P7.4'
-    $linkName = 'PlanTree-P7.4-Performance.lnk'
-    $apkName = 'PlanTree-v3-p7.4-preview.apk'
+    $label = "PlanTree V3 $phase"
+    $linkName = if ($CanvasDrag) { 'PlanTree-P7.5-EdgePan.lnk' } else { 'PlanTree-P7.4-Performance.lnk' }
+    $apkName = if ($CanvasDrag) { 'PlanTree-v3-p7.5-preview.apk' } else { 'PlanTree-v3-p7.4-preview.apk' }
   } elseif ($CanvasTools -or $CanvasNavigation) {
     # Keep the Android label stable for the combined tools acceptance.
     $phase = if ($CanvasNavigation) { 'P7.3' } else { 'P7.2' }
@@ -197,7 +198,7 @@ try {
     $link.WorkingDirectory = Split-Path -Parent $exe
     $link.Description = if ($History) { 'PlanTree V3 - isolated planning history' } elseif ($Local) { 'PlanTree V3 - isolated local workspace' } else { 'PlanTree V3 - dual tree preview (memory only)' }
     if ($Workspace) {
-      $profile = if ($CanvasPerformance) { 'v3-p74' } else { 'v3-workspace' }
+      $profile = if ($CanvasPerformance -or $CanvasDrag) { 'v3-p74' } else { 'v3-workspace' }
       $link.Arguments = "--dev-instance=$profile"
       $link.Description = "PlanTree $phase - isolated workspace"
       $second = $shell.CreateShortcut((Join-Path $root ($linkName.Replace('.lnk','-B.lnk'))))

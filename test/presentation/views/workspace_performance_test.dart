@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:plantree/core/theme/app_theme.dart';
@@ -49,6 +50,7 @@ class _Fixture {
     bool time = false,
     bool parent = false,
     bool bar = false,
+    bool distant = false,
   }) async {
     final phone = defaultTargetPlatform == TargetPlatform.android;
     t.view.devicePixelRatio = 1;
@@ -88,6 +90,18 @@ class _Fixture {
             createdAtUtcMs: 1,
             updatedAtUtcMs: 1,
           ),
+        if (distant)
+          for (var i = 0; i < 500; i++)
+            TaskItem(
+              id: 'dest$i',
+              title: '远处目标 $i',
+              granularity: time ? Granularity.day : Granularity.month,
+              periodKey: time ? '2026-12-18' : '2026-12',
+              originalPeriodKey: time ? '2026-12-18' : '2026-12',
+              sortOrder: i - 500.0,
+              createdAtUtcMs: 1,
+              updatedAtUtcMs: 1,
+            ),
         for (var i = 0; i < 500; i++)
           TaskItem(
             id: 't$i',
@@ -171,6 +185,286 @@ class _Fixture {
 void main() {
   final phone = TargetPlatformVariant.only(TargetPlatform.android);
   final desktop = TargetPlatformVariant.only(TargetPlatform.windows);
+  testWidgets(
+    'Esc after panning into empty free space returns to the original card',
+    (t) async {
+      final f = _Fixture(t);
+      await f.mount(free: true);
+      try {
+        await f.zoom(.85);
+        final before = f.c.layout.board!;
+        final view = t.getRect(_key('workspace-canvas'));
+        final drag = await t.startGesture(
+          f.center,
+          kind: PointerDeviceKind.mouse,
+        );
+        await drag.moveTo(view.centerRight - const Offset(3, 0));
+        await t.pump();
+        for (var i = 0; i < 65; i++) {
+          await t.pump(const Duration(milliseconds: 40));
+        }
+        expect(f.position(_middle).dx, lessThan(0));
+        await t.sendKeyEvent(LogicalKeyboardKey.escape);
+        await drag.up();
+        await t.pumpAndSettle();
+        expect(f.c.layout.board, same(before));
+        expect(f.c.layout.motion.value, isNull);
+        expect(_key('open-$_middle').hitTestable(), findsOneWidget);
+        expect((f.position(_middle) - f.center).distance, lessThan(.1));
+      } finally {
+        await f.close();
+      }
+    },
+    variant: desktop,
+  );
+
+  for (final cancel in ['escape', 'second finger', 'rotate', 'background']) {
+    testWidgets(
+      'cancel a stationary edge drag on $cancel without a delayed drop',
+      (t) async {
+        final f = _Fixture(t);
+        await f.mount(time: true, bar: true);
+        try {
+          final camera = f.map.camera;
+          final view = t.getRect(_key('workspace-canvas'));
+          final before = camera.value.clone();
+          final gesture = await t.startGesture(
+            f.center,
+            kind: cancel == 'escape'
+                ? PointerDeviceKind.mouse
+                : PointerDeviceKind.touch,
+          );
+          await t.pump(const Duration(milliseconds: 340));
+          await gesture.moveTo(view.topCenter + const Offset(0, 4));
+          await t.pump();
+          await t.pump(const Duration(milliseconds: 32));
+          expect(camera.value.entry(1, 3), greaterThan(before.entry(1, 3)));
+          expect(f.c.draggingTask.value?.id, 't250');
+          switch (cancel) {
+            case 'escape':
+              await t.sendKeyEvent(LogicalKeyboardKey.escape);
+            case 'second finger':
+              final other = await t.startGesture(f.center);
+              await t.pump();
+              await other.up();
+            case 'rotate':
+              t.view.physicalSize = const Size(800, 390);
+            case 'background':
+              t.binding.handleAppLifecycleStateChanged(
+                AppLifecycleState.inactive,
+              );
+              await t.pump();
+              t.binding.handleAppLifecycleStateChanged(
+                AppLifecycleState.resumed,
+              );
+          }
+          await t.pumpAndSettle();
+          final stopped = camera.value.clone();
+          expect(f.c.draggingTask.value, isNull);
+          expect(_key('workspace-time-drop-bar'), findsNothing);
+          await gesture.up();
+          await t.pumpAndSettle();
+          expect(camera.value, stopped);
+          expect(f.c.editor.dragCancelled, isFalse);
+          expect(find.text('确认改期'), findsNothing);
+          expect(find.textContaining('未改期'), findsNothing);
+          expect(f.opens, isEmpty);
+          expect(t.takeException(), isNull);
+        } finally {
+          await f.close();
+        }
+      },
+      variant: cancel == 'escape' ? desktop : phone,
+    );
+  }
+
+  for (final time in [false, true]) {
+    for (final dense in [false, true]) {
+      testWidgets(
+        'stationary edge drop uses the newly visible ${time ? 'date' : 'parent'}, dense=$dense',
+        (t) async {
+          final f = _Fixture(t);
+          await f.mount(time: time, bar: time, distant: true);
+          try {
+            final nodes = f.map.layout.nodes;
+            final sample = nodes.firstWhere((n) => n.node.taskId == 'dest100');
+            final sources =
+                nodes
+                    .where((n) => n.node.taskId?.startsWith('t') == true)
+                    .toList()
+                  ..sort(
+                    (a, b) => (a.y - sample.y).abs().compareTo(
+                      (b.y - sample.y).abs(),
+                    ),
+                  );
+            final source = sources.first;
+            await f.zoom(dense ? .04 : .85, id: source.node.nodeId);
+            final view = t.getRect(_key('workspace-canvas'));
+            final destX = f.position(sample.node.nodeId).dx;
+            final edge = Offset(
+              destX,
+              sample.y < source.y ? view.top + 5 : view.bottom - 5,
+            );
+            expect(view.contains(edge), isTrue);
+            expect(
+              _key('canvas-markers'),
+              dense ? findsOneWidget : findsNothing,
+            );
+            final camera = f.map.camera;
+            final initial = camera.value.clone();
+            final drag = await t.startGesture(
+              f.center,
+              kind: time ? PointerDeviceKind.touch : PointerDeviceKind.mouse,
+            );
+            await t.pump(Duration(milliseconds: time ? 330 : 16));
+            await drag.moveBy(const Offset(8, 0));
+            await t.pump();
+            await drag.moveTo(edge);
+            await t.pump();
+            String? underPointer() {
+              final p = camera.toScene(edge - view.topLeft);
+              return f.scene.index.hit(p.dx, p.dy)?.node.taskId;
+            }
+
+            final first = underPointer();
+            for (var i = 0; i < 65; i++) {
+              await t.pump(const Duration(milliseconds: 40));
+              if (i > 42 && underPointer()?.startsWith('dest') == true) break;
+            }
+            expect(
+              (camera.value.entry(1, 3) - initial.entry(1, 3)).abs(),
+              greaterThan(475),
+            );
+            expect(
+              view.inflate(60).contains(f.position(source.node.nodeId)),
+              isFalse,
+            );
+            expect(_key('open-${source.node.nodeId}'), findsNothing);
+            final last = underPointer();
+            expect(last, startsWith('dest'));
+            expect(last, isNot(first));
+            expect(_key('drop-task:$last'), findsOneWidget);
+            final target = f.c.data.tasks[last]!;
+            expect(
+              find.text('→ ${time ? target.periodKey : target.title}'),
+              findsOneWidget,
+            );
+            final label = t.getRect(_key('workspace-drag-label'));
+            expect(view.intersect(label), label);
+            expect(label.contains(edge), isFalse);
+            expect(f.c.draggingTask.value?.id, source.node.taskId);
+            await drag.up();
+            await t.pumpAndSettle();
+            expect(f.c.draggingTask.value, isNull);
+            expect(_key('drop-task:$last'), findsNothing);
+            expect(find.text(time ? '确认改期' : '确认改挂'), findsOneWidget);
+            final hint = time
+                ? '从 2026-12-17 改至 ${target.periodKey}'
+                : '移至「${target.title}」';
+            expect(find.textContaining(hint), findsOneWidget);
+            expect(
+              find.textContaining('「${source.node.title}」'),
+              findsOneWidget,
+            );
+            await t.tap(find.text('取消'));
+            await t.pumpAndSettle();
+            expect(f.c.data.tasks[source.node.taskId], source.node.task);
+            expect(f.opens, isEmpty);
+            expect(t.takeException(), isNull);
+          } finally {
+            await f.close();
+          }
+        },
+        variant: time ? phone : desktop,
+      );
+    }
+  }
+
+  testWidgets(
+    'leaving a scrolling time tree for the shortcut bar stops the camera',
+    (t) async {
+      final f = _Fixture(t);
+      await f.mount(time: true, bar: true);
+      try {
+        final view = t.getRect(_key('workspace-canvas'));
+        final camera = f.map.camera;
+        final start = camera.value.clone();
+        final drag = await t.startGesture(f.center);
+        await t.pump(const Duration(milliseconds: 350));
+        await drag.moveTo(view.topCenter + const Offset(0, 4));
+        await t.pump();
+        for (var i = 0; i < 6; i++) {
+          await t.pump(const Duration(milliseconds: 32));
+        }
+        expect(camera.value.entry(1, 3), greaterThan(start.entry(1, 3)));
+        await drag.moveTo(t.getCenter(_key('time-drop-2026-12-18')));
+        final stopped = camera.value.clone();
+        await t.pumpAndSettle();
+        expect(camera.value, stopped);
+        expect(_key('workspace-drag-label'), findsNothing);
+        await drag.up();
+        await t.pumpAndSettle();
+        expect(find.text('确认改期'), findsOneWidget);
+        expect(
+          find.textContaining('从 2026-12-17 改至 2026-12-18'),
+          findsOneWidget,
+        );
+        expect(f.c.draggingTask.value, isNull);
+        await t.tap(find.text('取消'));
+        await t.pumpAndSettle();
+      } finally {
+        await f.close();
+      }
+    },
+    variant: phone,
+  );
+
+  testWidgets(
+    'a held marker stays grabbed as the viewport leaves the dense region',
+    (t) async {
+      final f = _Fixture(t);
+      await f.mount(free: true, time: true);
+      try {
+        final camera = f.map.camera;
+        final board = f.c.layout.board!;
+        final before = board.positions[_middle]!;
+        final sceneStart = camera.toScene(
+          f.center - t.getTopLeft(_key('workspace-canvas')),
+        );
+        final view = t.getRect(_key('workspace-canvas'));
+        final edge = view.centerRight - const Offset(4, 0);
+        final drag = await t.startGesture(f.center);
+        await t.pump(const Duration(milliseconds: 340));
+        expect(_key('canvas-markers'), findsOneWidget);
+        await drag.moveTo(edge);
+        await t.pump();
+        for (var i = 0; i < 30; i++) {
+          await t.pump(const Duration(milliseconds: 32));
+        }
+        expect(_key('canvas-markers'), findsNothing);
+        final delta = camera.toScene(edge - view.topLeft) - sceneStart;
+        expect(f.c.layout.motion.value!.dx, closeTo(delta.dx, .001));
+        expect(delta.dx * .06, greaterThan(view.width));
+        expect(f.c.layout.board, same(board));
+        await drag.up();
+        await t.pumpAndSettle();
+        expect(f.c.layout.board!.revision, board.revision + 1);
+        expect(
+          f.c.layout.board!.positions[_middle]!.x,
+          closeTo(before.x + delta.dx, .001),
+        );
+        expect(f.c.draggingTask.value, isNull);
+        await f.c.layout.reverse();
+        await t.pumpAndSettle();
+        expect(f.c.layout.board!.positions, board.positions);
+        expect(t.takeException(), isNull);
+      } finally {
+        await f.close();
+      }
+    },
+    variant: phone,
+  );
+
   for (final time in [false, true]) {
     testWidgets(
       'dense ${time ? 'time' : 'goal'} view draws markers, picks nearby and restores full cards',
@@ -428,7 +722,7 @@ void main() {
     try {
       final drag = await t.startGesture(f.center);
       await t.pump(const Duration(milliseconds: 360));
-      expect(f.c.draggingTime.value?.id, 't250');
+      expect(f.c.draggingTask.value?.id, 't250');
       final place = _key('time-drop-2026-12-18');
       expect(place, findsOneWidget);
       await drag.moveTo(t.getCenter(place));
@@ -439,7 +733,7 @@ void main() {
       expect(find.textContaining('从 2026-12-17 改至 2026-12-18'), findsOneWidget);
       await t.tap(find.text('取消'));
       await t.pumpAndSettle();
-      expect(f.c.draggingTime.value, isNull);
+      expect(f.c.draggingTask.value, isNull);
       expect(f.c.data.tasks['t250']!.periodKey, '2026-12-17');
       expect(f.opens, isEmpty);
     } finally {
@@ -470,7 +764,7 @@ void main() {
         final dest = f.position(next.node.nodeId);
         final drag = await t.startGesture(f.center);
         await t.pump(const Duration(milliseconds: 360));
-        expect(f.c.draggingTime.value?.id, first.taskId);
+        expect(f.c.draggingTask.value?.id, first.taskId);
         await drag.moveTo(dest);
         await t.pump();
         await drag.up();
@@ -483,7 +777,7 @@ void main() {
         await t.tap(find.text('取消'));
         await t.pumpAndSettle();
         expect(f.opens, isEmpty);
-        expect(f.c.draggingTime.value, isNull);
+        expect(f.c.draggingTask.value, isNull);
       } finally {
         await f.close();
       }

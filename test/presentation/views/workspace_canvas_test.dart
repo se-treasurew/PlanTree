@@ -135,6 +135,190 @@ void main() {
 
   Finder port(TaskItem item) => key('port-${id(item)}');
 
+  Future<void> holdAtEdge(WidgetTester t, TestGesture drag, Offset edge) async {
+    await drag.moveTo(edge);
+    await t.pump();
+    for (var i = 0; i < 10; i++) {
+      await t.pump(const Duration(milliseconds: 32));
+    }
+  }
+
+  testWidgets(
+    'edge pan moves a snapped selection once, skips locks and undoes in one step',
+    (t) async {
+      await mount(t);
+      try {
+        final backup = await plans.exportBackup();
+        await tap(t, key('layout-free'));
+        await tap(t, card(a));
+        await tap(t, key('layout-lock'));
+        await tap(t, key('tools-grid'));
+        await tap(t, find.byTooltip('缩小'));
+        await tap(t, key('workspace-multi'));
+        for (final item in [a, b, week]) {
+          await tap(t, card(item));
+        }
+        final original = await load();
+        final cam = camera(t);
+        final before = cam.value.clone();
+        final view = t.getRect(key('workspace-canvas'));
+        final edge = view.topLeft + const Offset(6, 9);
+        final start = t.getCenter(card(b));
+        final drag = await t.startGesture(start, kind: PointerDeviceKind.mouse);
+        await holdAtEdge(t, drag, edge);
+        expect(cam.value.entry(0, 3), greaterThan(before.entry(0, 3) + 60));
+        expect(cam.value.entry(1, 3), greaterThan(before.entry(1, 3) + 60));
+        expect((await load()).revision, original.revision);
+        final motion = controller(t).layout.motion.value!;
+        expect(motion.ids, {id(b), id(week)});
+        final zoom = cam.value.getMaxScaleOnAxis();
+        expect((t.getCenter(card(b)) - edge).distance, lessThan(12 * zoom));
+        await drag.up();
+        await t.pumpAndSettle();
+        final after = await load();
+        expect(after.revision, original.revision + 1);
+        expect(after.positions[id(a)], original.positions[id(a)]);
+        final position = after.positions[id(b)]!;
+        expect(position.x % 16, closeTo(0, .001));
+        expect(position.y % 16, closeTo(0, .001));
+        expect(
+          position.x - original.positions[id(b)]!.x,
+          closeTo(motion.dx, .001),
+        );
+        expect(
+          after.positions[id(week)]!.x - original.positions[id(week)]!.x,
+          closeTo(motion.dx, .001),
+        );
+        expect((t.getCenter(card(b)) - edge).distance, lessThan(12 * zoom));
+        await shortcut(t, LogicalKeyboardKey.keyZ);
+        expect((await load()).positions, original.positions);
+        await shortcut(t, LogicalKeyboardKey.keyY);
+        expect((await load()).positions, after.positions);
+        expect(await plans.exportBackup(), backup);
+      } finally {
+        await close(t);
+      }
+    },
+    variant: windows,
+  );
+
+  for (final phone in [false, true]) {
+    testWidgets(
+      'free edge pan maintains the grab point, pauses and cancels, phone=$phone',
+      (t) async {
+        await mount(t, phone: phone);
+        try {
+          await tap(t, key('layout-free'));
+          await tap(t, find.byTooltip('适合屏幕'));
+          final cam = camera(t);
+          final before = await load();
+          final view = t.getRect(key('workspace-canvas'));
+          final grab = t.getCenter(card(week)) + const Offset(6, 0);
+          final edge = view.centerRight - const Offset(6, 0);
+          final drag = await t.startGesture(
+            grab,
+            kind: phone ? PointerDeviceKind.touch : PointerDeviceKind.mouse,
+          );
+          await t.pump(Duration(milliseconds: phone ? 330 : 16));
+          final start = cam.value.clone();
+          await holdAtEdge(t, drag, edge);
+          expect(cam.value.entry(0, 3), lessThan(start.entry(0, 3) - 60));
+          expect(
+            (t.getCenter(card(week)) + const Offset(6, 0) - edge).distance,
+            lessThan(.1),
+          );
+          final paused = cam.value.clone();
+          await drag.moveTo(view.center);
+          await t.pumpAndSettle();
+          expect(cam.value, paused);
+          expect(
+            (t.getCenter(card(week)) + const Offset(6, 0) - view.center)
+                .distance,
+            lessThan(.1),
+          );
+          // Selecting the first card opens the phone's bottom selection bar.
+          final canvas = t.getRect(key('workspace-canvas'));
+          if (phone) {
+            expect(canvas.bottom, lessThan(view.bottom));
+            await holdAtEdge(t, drag, view.bottomCenter - const Offset(0, 6));
+            expect(cam.value, paused);
+          }
+          await holdAtEdge(t, drag, canvas.bottomCenter - const Offset(0, 6));
+          expect(cam.value.entry(1, 3), lessThan(paused.entry(1, 3) - 60));
+          final stopped = cam.value.clone();
+          if (phone) {
+            final second = await t.startGesture(view.center);
+            await t.pump();
+            await second.up();
+          } else {
+            await t.sendKeyEvent(LogicalKeyboardKey.escape);
+          }
+          await t.pumpAndSettle();
+          expect(cam.value, stopped);
+          expect(controller(t).layout.motion.value, isNull);
+          await drag.up();
+          await t.pumpAndSettle();
+          expect((await load()).revision, before.revision);
+          expect(t.takeException(), isNull);
+        } finally {
+          await close(t);
+        }
+      },
+      variant: phone ? android : windows,
+    );
+  }
+
+  testWidgets(
+    'a locked card, a touch hold without travel and an ordinary swipe do not auto-pan',
+    (t) async {
+      await mount(t, phone: true);
+      try {
+        await tap(t, key('layout-free'));
+        await tap(t, find.byTooltip('适合屏幕'));
+        final cam = camera(t);
+        final view = t.getRect(key('workspace-canvas'));
+        final edge = view.centerRight - const Offset(7, 0);
+        final delta = edge - t.getCenter(card(week));
+        cam.value = cam.value.clone()
+          ..setEntry(0, 3, cam.value.entry(0, 3) + delta.dx)
+          ..setEntry(1, 3, cam.value.entry(1, 3) + delta.dy);
+        await t.pumpAndSettle();
+        final initial = cam.value.clone();
+        final hold = await t.startGesture(edge);
+        await t.pump(const Duration(milliseconds: 340));
+        await holdAtEdge(t, hold, edge - const Offset(1, 1));
+        expect(cam.value, initial);
+        expect(controller(t).layout.motion.value?.dx, 0);
+        await hold.up();
+        await t.pumpAndSettle();
+        await controller(t).layout.setLocked({id(week)}, true);
+        await t.pumpAndSettle();
+        final locked = await load();
+        final blocked = await t.startGesture(edge);
+        await t.pump(const Duration(milliseconds: 350));
+        await holdAtEdge(t, blocked, view.topCenter + const Offset(0, 6));
+        expect(controller(t).layout.motion.value, isNull);
+        expect(cam.value, initial);
+        await blocked.up();
+        await t.pumpAndSettle();
+        final swipe = await t.startGesture(view.center);
+        await swipe.moveBy(const Offset(36, 0));
+        await swipe.moveTo(edge);
+        await t.pump();
+        final panned = cam.value.clone();
+        expect(panned, isNot(initial));
+        await t.pumpAndSettle();
+        expect(cam.value, panned);
+        await swipe.up();
+        await t.pumpAndSettle();
+        expect((await load()).revision, locked.revision);
+      } finally {
+        await close(t);
+      }
+    },
+    variant: android,
+  );
+
   Future<TestGesture> wire(
     WidgetTester t,
     TaskItem source,

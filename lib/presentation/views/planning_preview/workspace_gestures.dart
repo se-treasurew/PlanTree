@@ -136,11 +136,41 @@ class WorkspaceGestures extends StatelessWidget {
             child: card,
           )
         : card;
+    Widget framed(bool over) => ValueListenableBuilder<TaskItem?>(
+      valueListenable: controller.draggingTask,
+      child: active,
+      builder: (_, dragging, child) {
+        final valid =
+            controller.byTime &&
+            dragging != null &&
+            _drop.periodFor(controller.data, dragging, node) != null;
+        final show = over || valid;
+        return DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            border: !show
+                ? null
+                : Border.all(
+                    color: over && controller.byTime && !valid
+                        ? t.semanticOverdue
+                        : t.accentPrimary,
+                    width: (over ? 3 : 1) * t.borderWidth,
+                  ),
+            borderRadius: BorderRadius.circular(t.radiusMd),
+          ),
+          child: child,
+        );
+      },
+    );
+
+    // The graph uses one persistent viewport target, including empty space.
+    if (controller.graph) return controller.byTime ? framed(false) : active;
     return DragTarget<WorkspaceDragData>(
       // Receive invalid time drops as well, to explain why nothing moved.
       onWillAcceptWithDetails: (d) {
         final task = d.data.task;
         return task != null &&
+            d.data.matches(controller) &&
             !controller.saving &&
             (controller.byTime ||
                 _drop.parentFor(controller.data, task, node) != null);
@@ -150,32 +180,7 @@ class WorkspaceGestures extends StatelessWidget {
           unawaited(dropWorkspaceTask(context, controller, task, node));
         }
       },
-      builder: (_, incoming, _) => ValueListenableBuilder<TaskItem?>(
-        valueListenable: controller.draggingTime,
-        child: active,
-        builder: (_, dragging, child) {
-          final over = incoming.isNotEmpty;
-          final valid =
-              dragging != null &&
-              _drop.periodFor(controller.data, dragging, node) != null;
-          final show = over || valid;
-          return DecoratedBox(
-            position: DecorationPosition.foreground,
-            decoration: BoxDecoration(
-              border: !show
-                  ? null
-                  : Border.all(
-                      color: over && controller.byTime && !valid
-                          ? t.semanticOverdue
-                          : t.accentPrimary,
-                      width: (over ? 3 : 1) * t.borderWidth,
-                    ),
-              borderRadius: BorderRadius.circular(t.radiusMd),
-            ),
-            child: child,
-          );
-        },
-      ),
+      builder: (_, incoming, _) => framed(incoming.isNotEmpty),
     );
   }
 }

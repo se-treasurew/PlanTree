@@ -1,10 +1,4 @@
-import 'package:flutter/gestures.dart'
-    show
-        GestureBinding,
-        PointerDeviceKind,
-        kMiddleMouseButton,
-        kPrimaryMouseButton,
-        kSecondaryMouseButton;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -13,10 +7,9 @@ import '../../../domain/services/canvas_layout_service.dart';
 import 'preview_controller.dart';
 import 'preview_viewport.dart';
 import 'workspace_commands.dart';
+import 'workspace_edge_pan.dart';
 import 'workspace_links.dart';
 
-/// Pointer coordinates stay in the viewport until release. Hit tests use the
-/// inverse camera transform, including small zoom factors and negative pans.
 class WorkspaceCanvasInput extends StatefulWidget {
   const WorkspaceCanvasInput({
     super.key,
@@ -37,15 +30,45 @@ class WorkspaceCanvasInput extends StatefulWidget {
   State<WorkspaceCanvasInput> createState() => _WorkspaceCanvasInputState();
 }
 
-class _WorkspaceCanvasInputState extends State<WorkspaceCanvasInput> {
+class _WorkspaceCanvasInputState extends State<WorkspaceCanvasInput>
+    with WidgetsBindingObserver {
   int? _pointer;
-  int? _activeMouse;
   Offset? _start;
   Rect? _box;
   bool _panning = false;
   bool _extend = false;
   bool _toggle = false;
   final _pointers = <int>{};
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeMetrics() => _cancelGesture();
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _cancelGesture();
+  }
+
+  void _cancelGesture() {
+    final c = widget.controller;
+    if (_pointers.isEmpty || c is! WorkspaceTreeController) return;
+    if (c.editor.editing != null) return;
+    c.editor.dragCancelled = true;
+    c.layout.cancel();
+    _pointers.forEach(GestureBinding.instance.cancelPointer);
+    _clear();
+  }
 
   @override
   void didUpdateWidget(WorkspaceCanvasInput oldWidget) {
@@ -60,7 +83,6 @@ class _WorkspaceCanvasInputState extends State<WorkspaceCanvasInput> {
   }
 
   void _clear() {
-    _activeMouse = null;
     _pointer = null;
     _start = null;
     _panning = false;
@@ -73,11 +95,13 @@ class _WorkspaceCanvasInputState extends State<WorkspaceCanvasInput> {
     c.editor.focus.requestFocus();
     c.editor.dragCancelled = _pointers.length > 1;
     if (c.editor.dragCancelled) {
+      if (c.draggingTask.value != null) {
+        GestureBinding.instance.cancelPointer(_pointers.first);
+      }
       c.layout.cancel();
       return;
     }
     if (event.kind != PointerDeviceKind.mouse || _pointer != null) return;
-    _activeMouse = event.pointer;
     final secondary =
         event.buttons == kSecondaryMouseButton ||
         event.buttons == kMiddleMouseButton;
@@ -86,9 +110,7 @@ class _WorkspaceCanvasInputState extends State<WorkspaceCanvasInput> {
         return;
       }
       final origin = widget.camera.toScene(event.localPosition);
-      if (widget.index.hit(origin.dx, origin.dy) != null) {
-        return;
-      }
+      if (widget.index.hit(origin.dx, origin.dy) != null) return;
     }
     _pointer = event.pointer;
     _panning = secondary;
@@ -100,10 +122,7 @@ class _WorkspaceCanvasInputState extends State<WorkspaceCanvasInput> {
   void _move(PointerMoveEvent event) {
     if (event.pointer != _pointer) return;
     if (_panning) {
-      final next = widget.camera.value.clone();
-      next.setEntry(0, 3, next.entry(0, 3) + event.localDelta.dx);
-      next.setEntry(1, 3, next.entry(1, 3) + event.localDelta.dy);
-      widget.camera.value = next;
+      WorkspaceEdgePan.translate(widget.camera, event.localDelta);
     } else if ((event.localPosition - _start!).distance > 3 || _box != null) {
       setState(() => _box = Rect.fromPoints(_start!, event.localPosition));
     }
@@ -112,7 +131,6 @@ class _WorkspaceCanvasInputState extends State<WorkspaceCanvasInput> {
   void _up(PointerUpEvent event, WorkspaceTreeController c) {
     _pointers.remove(event.pointer);
     if (_pointers.isEmpty) c.editor.endCanvasGesture();
-    if (event.pointer == _activeMouse) _activeMouse = null;
     if (event.pointer != _pointer) return;
     final area = _box;
     if (area != null && c.editor.multi) {
@@ -148,21 +166,16 @@ class _WorkspaceCanvasInputState extends State<WorkspaceCanvasInput> {
         focusNode: editor.focus,
         onFocusChange: (focused) {
           if (!focused && mounted) {
-            _clear();
-            c.layout.cancel();
+            _cancelGesture();
             editor.setPan(false);
           }
         },
         onKeyEvent: (_, event) {
-          final pointer = _activeMouse;
-          if (pointer != null &&
+          if (_pointers.isNotEmpty &&
               editor.focus.hasPrimaryFocus &&
               event is KeyDownEvent &&
               event.logicalKey == LogicalKeyboardKey.escape) {
-            editor.dragCancelled = true;
-            c.layout.cancel();
-            GestureBinding.instance.cancelPointer(pointer);
-            _clear();
+            _cancelGesture();
             return KeyEventResult.handled;
           }
           return canvasKey(
@@ -186,14 +199,14 @@ class _WorkspaceCanvasInputState extends State<WorkspaceCanvasInput> {
             onPointerMove: _move,
             onPointerUp: (e) => _up(e, c),
             onPointerCancel: (e) {
+              editor.dragCancelled = true;
               _pointers.remove(e.pointer);
               if (_pointers.isEmpty) c.editor.endCanvasGesture();
               c.layout.cancel();
-              if (e.pointer == _pointer || e.pointer == _activeMouse) _clear();
+              if (e.pointer == _pointer) _clear();
             },
             child: Stack(
               fit: StackFit.expand,
-              clipBehavior: Clip.hardEdge,
               children: [
                 if (widget.grid case final grid?)
                   CustomPaint(

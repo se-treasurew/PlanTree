@@ -52,7 +52,7 @@ class WorkspaceTreeController extends PreviewController {
 
   final ValueChanged<TaskItem> openCalendar;
   final VoidCallback openSettings;
-  final draggingTime = ValueNotifier<TaskItem?>(null);
+  final draggingTask = ValueNotifier<TaskItem?>(null);
 
   // The calendar editor can close before or after the task stream updates.
   // Only reveal this user's creation. A background pull must leave focus alone.
@@ -78,10 +78,10 @@ class WorkspaceTreeController extends PreviewController {
     editor.reveal('task:$id');
   }
 
-  void endTimeDrag(TaskItem task) {
+  void endTaskDrag(TaskItem task) {
     // A sync can rebuild the source with a new object before pointer-up.
-    if (!_disposed && draggingTime.value?.id == task.id) {
-      draggingTime.value = null;
+    if (!_disposed && draggingTask.value?.id == task.id) {
+      draggingTask.value = null;
     }
   }
 
@@ -456,7 +456,7 @@ class WorkspaceTreeController extends PreviewController {
     unawaited(_visits?.cancel());
     layout.dispose();
     editor.dispose();
-    draggingTime.dispose();
+    draggingTask.dispose();
     super.dispose();
   }
 }

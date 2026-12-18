@@ -71,7 +71,7 @@ try {
     flutter test --no-pub --reporter expanded --dart-define=PLANTREE_WORKSPACE_PREVIEW=true test/core/platform/workspace_preview_network_test.dart
   } -Tests
   Invoke-Step preview {
-    & "$PSScriptRoot\build_v3_preview.ps1" -CanvasPerformance -Platform $Stage -Offline:$Offline -Fresh:$Fresh
+    & "$PSScriptRoot\build_v3_preview.ps1" -CanvasDrag -Platform $Stage -Offline:$Offline -Fresh:$Fresh
   }
   Get-Content -LiteralPath (Join-Path $logs 'preview.log') |
     Where-Object { $_ -match 'plantree\.exe$|^SHA256\s|^Build directory:' }

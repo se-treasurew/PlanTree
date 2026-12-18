@@ -23,9 +23,10 @@ class WorkspaceTimeDropBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!controller.byTime) return child;
     final t = context.tokens;
     return ValueListenableBuilder<TaskItem?>(
-      valueListenable: controller.draggingTime,
+      valueListenable: controller.draggingTask,
       child: child,
       builder: (_, task, toolbar) {
         return Stack(
@@ -79,14 +80,19 @@ class WorkspaceTimeDropBar extends StatelessWidget {
                                           child: _Shortcut(
                                             option: option,
                                             task: task,
-                                            onDrop: (source) => unawaited(
-                                              rescheduleByDrop(
-                                                context,
-                                                controller,
-                                                source,
-                                                shortcut: option,
-                                              ),
-                                            ),
+                                            onDrop: (data) {
+                                              if (!data.matches(controller)) {
+                                                return;
+                                              }
+                                              unawaited(
+                                                rescheduleByDrop(
+                                                  context,
+                                                  controller,
+                                                  task,
+                                                  shortcut: option,
+                                                ),
+                                              );
+                                            },
                                           ),
                                         ),
                                     ],
@@ -124,7 +130,7 @@ class _Shortcut extends StatelessWidget {
   });
   final TimeDropShortcut option;
   final TaskItem task;
-  final ValueChanged<TaskItem> onDrop;
+  final ValueChanged<WorkspaceDragData> onDrop;
 
   @override
   Widget build(BuildContext context) {
@@ -135,7 +141,7 @@ class _Shortcut extends StatelessWidget {
     return DragTarget<WorkspaceDragData>(
       key: ValueKey('time-drop-${period ?? 'picker'}'),
       onWillAcceptWithDetails: (details) => details.data.task == task,
-      onAcceptWithDetails: (_) => onDrop(task),
+      onAcceptWithDetails: (d) => onDrop(d.data),
       builder: (context, incoming, _) {
         final hover = incoming.isNotEmpty;
         final color = same

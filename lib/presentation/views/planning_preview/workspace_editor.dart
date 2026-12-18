@@ -20,7 +20,7 @@ class WorkspaceEditor {
   bool multi = false;
   bool panning = false;
   bool dragCancelled = false;
-  bool get suppressCardTap => _c.layout.active && dragCancelled;
+  bool get suppressCardTap => dragCancelled;
 
   void endCanvasGesture() {
     // Tap recognizers can resolve after the last pointer-up reaches the
