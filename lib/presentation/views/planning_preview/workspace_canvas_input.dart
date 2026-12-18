@@ -9,9 +9,9 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_tokens.dart';
-import '../../../domain/models/planning_snapshot.dart';
-import '../../../domain/services/tree_graph_layout_service.dart';
+import '../../../domain/services/canvas_layout_service.dart';
 import 'preview_controller.dart';
+import 'preview_viewport.dart';
 import 'workspace_commands.dart';
 import 'workspace_links.dart';
 
@@ -22,14 +22,14 @@ class WorkspaceCanvasInput extends StatefulWidget {
     super.key,
     required this.controller,
     required this.camera,
-    required this.layout,
+    required this.index,
     required this.frame,
     this.grid,
     required this.child,
   });
   final PreviewController controller;
   final TransformationController camera;
-  final ForestLayout<TreeDisplayNode> layout;
+  final CanvasSceneIndex index;
   final void Function(bool all) frame;
   final CustomPainter? grid;
   final Widget child;
@@ -51,7 +51,7 @@ class _WorkspaceCanvasInputState extends State<WorkspaceCanvasInput> {
   void didUpdateWidget(WorkspaceCanvasInput oldWidget) {
     super.didUpdateWidget(oldWidget);
     final c = widget.controller;
-    if (oldWidget.layout != widget.layout ||
+    if (oldWidget.index != widget.index ||
         c is! WorkspaceTreeController ||
         !c.editor.multi) {
       _box = null;
@@ -86,9 +86,7 @@ class _WorkspaceCanvasInputState extends State<WorkspaceCanvasInput> {
         return;
       }
       final origin = widget.camera.toScene(event.localPosition);
-      if (widget.layout.nodes.any(
-        (n) => Rect.fromLTWH(n.x, n.y, n.width, n.height).contains(origin),
-      )) {
+      if (widget.index.hit(origin.dx, origin.dy) != null) {
         return;
       }
     }
@@ -124,7 +122,7 @@ class _WorkspaceCanvasInputState extends State<WorkspaceCanvasInput> {
       );
       c.editor.box(
         [
-          for (final n in widget.layout.nodes)
+          for (final n in widget.index.cardsIn(rect.sceneBounds))
             if (c.editor.accepts(n.node) &&
                 rect.overlaps(Rect.fromLTWH(n.x, n.y, n.width, n.height)))
               n.node.nodeId,
@@ -211,7 +209,7 @@ class _WorkspaceCanvasInputState extends State<WorkspaceCanvasInput> {
                   WorkspaceLinks(
                     controller: c,
                     camera: widget.camera,
-                    layout: widget.layout,
+                    index: widget.index,
                   ),
                 if (_box case final rect?)
                   Positioned.fromRect(

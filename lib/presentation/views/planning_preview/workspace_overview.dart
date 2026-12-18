@@ -3,11 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/planning_snapshot.dart';
-import '../../../domain/services/tree_graph_layout_service.dart';
+import '../../../domain/services/canvas_layout_service.dart';
 import '../../widgets/linear_action_target.dart';
 import 'planning_dialog.dart';
 import 'preview_controller.dart';
 import 'preview_label.dart';
+import 'preview_viewport.dart';
 import 'workspace_gestures.dart';
 
 enum CanvasDetail {
@@ -27,7 +28,7 @@ enum CanvasDetail {
 Future<void> pickOverviewNode(
   BuildContext scene,
   WorkspaceTreeController c,
-  ForestLayout<TreeDisplayNode> layout,
+  CanvasSceneIndex index,
   Offset global,
   double zoom,
   ValueChanged<TreeDisplayNode> open,
@@ -38,7 +39,8 @@ Future<void> pickOverviewNode(
   final mobile = Theme.of(scene).platform == TargetPlatform.android;
   final radius = (mobile ? 20 : 5) / zoom;
   final hits = <({TreeDisplayNode node, double distance})>[];
-  for (final card in layout.nodes) {
+  final region = Rect.fromCircle(center: point, radius: radius);
+  for (final card in index.cardsIn(region.sceneBounds)) {
     final bounds = Rect.fromLTWH(card.x, card.y, card.width, card.height);
     if (!bounds.inflate(radius).contains(point)) continue;
     if (c.editor.multi && !c.editor.accepts(card.node)) continue;

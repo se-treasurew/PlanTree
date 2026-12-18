@@ -5,6 +5,10 @@ import '../models/planning_snapshot.dart';
 import 'compact_tree_layout.dart';
 import 'tree_graph_layout_service.dart';
 
+part 'canvas_scene_index.dart';
+part 'canvas_shared_branches.dart';
+part 'canvas_spatial_index.dart';
+
 typedef CanvasFrame = ({
   ForestLayout<TreeDisplayNode> layout,
   double originX,
@@ -215,8 +219,7 @@ class CanvasLayoutService {
       for (final n in frame.nodes)
         if (!move.ids.contains(n.node.nodeId)) n,
       for (final n in frame.nodes)
-        if (move.ids.contains(n.node.nodeId))
-          _place(n, n.x + move.dx * scale, n.y + move.dy * scale, scale),
+        if (move.ids.contains(n.node.nodeId)) _translate(n, move, scale),
     ];
     return ForestLayout(
       nodes: nodes,
@@ -226,6 +229,9 @@ class CanvasLayoutService {
       orientation: frame.orientation,
     );
   }
+
+  CanvasCard _translate(CanvasCard n, CanvasMove move, double scale) =>
+      _place(n, n.x + move.dx * scale, n.y + move.dy * scale, scale);
 
   ForestNodeLayout<TreeDisplayNode> _place(
     ForestNodeLayout<TreeDisplayNode> n,

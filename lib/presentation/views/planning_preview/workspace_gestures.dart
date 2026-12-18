@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/gestures.dart' show kPrecisePointerPanSlop;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -8,7 +7,6 @@ import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/planning_snapshot.dart';
 import '../../../domain/models/task_item.dart';
 import '../../../domain/services/planning_drop_service.dart';
-import '../../widgets/threshold_draggable.dart';
 import '../tree_review/tree_graph_canvas.dart';
 import 'planning_dialog.dart';
 import 'planning_editor.dart';
@@ -16,6 +14,7 @@ import 'preview_controller.dart';
 import 'workspace_commands.dart';
 import 'workspace_edit_workflow.dart';
 import 'workspace_reschedule.dart';
+import 'workspace_task_drag.dart';
 
 void openWorkspaceNode(
   BuildContext context,
@@ -70,6 +69,20 @@ class WorkspaceCanvasArea extends StatelessWidget {
   }
 }
 
+Future<void> dropWorkspaceTask(
+  BuildContext context,
+  WorkspaceTreeController c,
+  TaskItem source,
+  TreeDisplayNode node,
+) async {
+  if (c.saving || c.editor.dragCancelled) return;
+  if (c.byTime) {
+    await rescheduleByDrop(context, c, source, node: node);
+    return;
+  }
+  await confirmGoalDrop(context, c, source, node);
+}
+
 /// Drag in screen coordinates so targets and feedback work at any zoom.
 /// Touch reserves an ordinary swipe for panning the canvas or scrolling a list.
 class WorkspaceGestures extends StatelessWidget {
@@ -86,86 +99,6 @@ class WorkspaceGestures extends StatelessWidget {
   final VoidCallback onOpen;
   final Widget child;
   static const _drop = PlanningDropService();
-
-  Future<void> _move(BuildContext context, TaskItem source) async {
-    final c = controller;
-    if (c.saving || c.editor.dragCancelled) return;
-    if (c.byTime) {
-      await rescheduleByDrop(context, c, source, node: node);
-      return;
-    }
-    await confirmGoalDrop(context, c, source, node);
-  }
-
-  Widget _drag(BuildContext context, TaskItem task, Widget card) {
-    final t = context.tokens;
-    final time = controller.byTime;
-    void start() {
-      controller.editor.dragCancelled = false;
-      if (time) controller.draggingTime.value = task;
-    }
-
-    void finish() => controller.endTimeDrag(task);
-    void cancel(Velocity _, Offset _) {
-      finish();
-      if (time &&
-          context.mounted &&
-          controller.byTime &&
-          !controller.editor.dragCancelled) {
-        planningMessage(context, '未改期。请拖到顶部改期栏或高亮的时间节点。');
-      }
-    }
-
-    final feedback = FractionalTranslation(
-      translation: const Offset(-.5, -1.15),
-      child: Container(
-        constraints: const BoxConstraints(maxWidth: 212),
-        padding: EdgeInsets.symmetric(horizontal: t.space3, vertical: t.space2),
-        decoration: BoxDecoration(
-          color: t.bgSelected,
-          borderRadius: BorderRadius.circular(t.radiusMd),
-          border: Border.all(color: t.accentPrimary, width: t.borderWidth),
-        ),
-        child: Text(
-          '${controller.byTime ? '改期' : '改挂'} · ${task.title}',
-          style: Theme.of(context).textTheme.bodyMedium
-              ?.copyWith(color: t.accentPrimary),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-      ),
-    );
-    if (Theme.of(context).platform == TargetPlatform.android) {
-      return LongPressDraggable<TaskItem>(
-        key: ValueKey(task.id),
-        data: task,
-        maxSimultaneousDrags: 1,
-        rootOverlay: true,
-        delay: const Duration(milliseconds: 300),
-        onDragStarted: start,
-        onDragCompleted: finish,
-        onDraggableCanceled: cancel,
-        dragAnchorStrategy: pointerDragAnchorStrategy,
-        feedback: feedback,
-        child: card,
-      );
-    }
-    return ThresholdDraggable<TaskItem>(
-      key: ValueKey(task.id),
-      data: task,
-      maxSimultaneousDrags: 1,
-      rootOverlay: true,
-      // Match the enclosing canvas. With a larger threshold a slow mouse
-      // move starts panning before the node can claim this gesture.
-      dragSlop: kPrecisePointerPanSlop,
-      onDragStarted: start,
-      onDragCompleted: finish,
-      onDraggableCanceled: cancel,
-      dragAnchorStrategy: pointerDragAnchorStrategy,
-      feedback: feedback,
-      child: card,
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -188,15 +121,27 @@ class WorkspaceGestures extends StatelessWidget {
       return card;
     }
     final active = source != null && (!controller.byTime || source.isTodo)
-        ? _drag(context, source, card)
+        ? WorkspaceTaskDrag(
+            key: ValueKey(source.id),
+            controller: controller,
+            sourceAt: (_) => source,
+            child: card,
+          )
         : card;
-    return DragTarget<TaskItem>(
+    return DragTarget<WorkspaceDragData>(
       // Receive invalid time drops as well, to explain why nothing moved.
-      onWillAcceptWithDetails: (d) =>
-          !controller.saving &&
-          (controller.byTime ||
-              _drop.parentFor(controller.data, d.data, node) != null),
-      onAcceptWithDetails: (d) => unawaited(_move(context, d.data)),
+      onWillAcceptWithDetails: (d) {
+        final task = d.data.task;
+        return task != null &&
+            !controller.saving &&
+            (controller.byTime ||
+                _drop.parentFor(controller.data, task, node) != null);
+      },
+      onAcceptWithDetails: (d) {
+        if (d.data.task case final task?) {
+          unawaited(dropWorkspaceTask(context, controller, task, node));
+        }
+      },
       builder: (_, incoming, _) => ValueListenableBuilder<TaskItem?>(
         valueListenable: controller.draggingTime,
         child: active,

@@ -3,11 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/planning_snapshot.dart';
 import '../../../domain/services/canvas_layout_service.dart';
-import '../../../domain/services/tree_graph_layout_service.dart';
-import '../tree_review/tree_graph_edge_painter.dart';
 import 'preview_controller.dart';
 import 'preview_node.dart';
+import 'preview_scene_painter.dart';
 import 'preview_viewport.dart';
+import 'viewport_children.dart';
+import 'workspace_markers.dart';
 import 'workspace_node_drag.dart';
 import 'workspace_overview.dart';
 
@@ -15,14 +16,14 @@ class PreviewScene extends StatelessWidget {
   const PreviewScene({
     super.key,
     required this.controller,
-    required this.layout,
+    required this.index,
     required this.camera,
     required this.scale,
     required this.compact,
     required this.onOpen,
   });
   final PreviewController controller;
-  final ForestLayout<TreeDisplayNode> layout;
+  final CanvasSceneIndex index;
   final TransformationController camera;
   final double scale;
   final bool compact;
@@ -32,6 +33,9 @@ class PreviewScene extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = controller;
     final mobile = Theme.of(context).platform == TargetPlatform.android;
+    // The viewer rebuilds for every camera tick. Reuse only children of this
+    // particular controller build, and evict widgets leaving the padded view.
+    final cache = _ScenePool();
     return InteractiveViewer.builder(
       panEnabled:
           mobile || c is! WorkspaceTreeController || !c.editor.desktopSelecting,
@@ -42,27 +46,31 @@ class PreviewScene extends StatelessWidget {
       builder: (context, viewport) => Builder(
         builder: (context) => _visible(
           context,
+          cache,
           Rect.fromLTRB(
             viewport.point0.x,
             viewport.point0.y,
             viewport.point2.x,
             viewport.point2.y,
-          ).inflate(60),
+          ),
         ),
       ),
     );
   }
 
-  Widget _visible(BuildContext context, Rect window) {
+  Widget _visible(BuildContext context, _ScenePool cache, Rect window) {
     final c = controller;
-    if (c is! WorkspaceTreeController) return _scene(context, null, window);
+    if (c is! WorkspaceTreeController) {
+      return _scene(context, cache, null, window);
+    }
     return IgnorePointer(
       ignoring: c.editor.panning,
       child: !c.layout.active
-          ? _scene(context, null, window)
+          ? _scene(context, cache, null, window)
           : ValueListenableBuilder<CanvasMove?>(
               valueListenable: c.layout.motion,
-              builder: (context, move, _) => _scene(context, move, window),
+              builder: (context, move, _) =>
+                  _scene(context, cache, move, window),
             ),
     );
   }
@@ -94,34 +102,41 @@ class PreviewScene extends StatelessWidget {
     );
   }
 
-  Widget _scene(BuildContext context, CanvasMove? move, Rect window) {
+  Widget _scene(
+    BuildContext context,
+    _ScenePool cache,
+    CanvasMove? move,
+    Rect window,
+  ) {
     final t = context.tokens;
-    final shown = move == null
-        ? layout
-        : const CanvasLayoutService().preview(layout, move, scale);
     final c = controller;
-    final selected = c is WorkspaceTreeController && c.layout.active
-        ? c.layout.selection
-        : const <String>{};
-    final cards = <Widget>[];
-    final foreground = <Widget>[];
+    final live = c is WorkspaceTreeController ? c : null;
     final zoom = camera.value.getMaxScaleOnAxis();
-    final level = c is WorkspaceTreeController
-        ? CanvasDetail.at(zoom)
-        : CanvasDetail.standard;
+    final level = live == null ? CanvasDetail.standard : CanvasDetail.at(zoom);
+    final dense = live != null && index.useMarkers(window.sceneBounds, zoom);
+    final shown = index.visible(
+      window.inflate(60).sceneBounds,
+      move: move,
+      scale: scale,
+    );
+    final selected = live != null && live.layout.active
+        ? live.layout.selection
+        : const <String>{};
     final lineWidth = level == CanvasDetail.overview
         ? (t.borderWidth / zoom).clamp(1.25, 6.0)
         : compact
         ? t.borderWidth
         : 1.25;
+    final cards = <Widget>[];
+    final foreground = <Widget>[];
     GestureTapUpCallback? pick;
-    if (c is WorkspaceTreeController && level == CanvasDetail.overview) {
+    if (live != null && level == CanvasDetail.overview) {
       pick = (event) => pickOverviewNode(
         context,
-        c,
-        shown,
+        live,
+        index,
         event.globalPosition,
-        zoom,
+        camera.value.getMaxScaleOnAxis(),
         onOpen,
       );
       cards.add(
@@ -132,33 +147,58 @@ class PreviewScene extends StatelessWidget {
           ),
         ),
       );
+      if (dense) {
+        final markers = CustomPaint(
+          key: const ValueKey('canvas-markers'),
+          painter: SceneMarkers(
+            index,
+            shown.nodes,
+            live,
+            t,
+            zoom,
+            cache.colors,
+          ),
+        );
+        cards.add(
+          Positioned.fill(
+            key: const ValueKey('marker-surface'),
+            child: WorkspaceMarkers(
+              index: index,
+              controller: live,
+              camera: camera,
+              scale: scale,
+              pick: pick,
+              open: onOpen,
+              child: markers,
+            ),
+          ),
+        );
+      }
     }
+    cache.begin((level, move?.ids));
     for (final item in shown.nodes) {
-      final id = item.node.nodeId;
-      final bounds = Rect.fromLTWH(item.x, item.y, item.width, item.height);
-      if (!window.overlaps(bounds) && move?.ids.contains(id) != true) continue;
-      // Keep a selected card reachable when it overlaps another one.
+      final node = item.node;
+      final id = node.nodeId;
+      if (dense && live.editor.editing?.nodeId != id) {
+        continue;
+      }
       final layer = selected.contains(id) ? foreground : cards;
       layer.add(
-        Positioned.fromRect(
+        Positioned(
           key: ValueKey(id),
-          rect: bounds,
-          child: _card(item.node, level, pick),
+          left: item.x,
+          top: item.y,
+          width: item.width,
+          height: item.height,
+          child: cache.keep(id, () => _card(node, level, pick)),
         ),
       );
     }
     return SizedBox(
-      width: shown.canvasWidth,
-      height: shown.canvasHeight,
+      width: index.layout.canvasWidth,
+      height: index.layout.canvasHeight,
       child: CustomPaint(
-        painter: compact
-            ? CompactEdges(shown.edges, t.borderStrong, lineWidth)
-            : TreeGraphEdgePainter(
-                edges: shown.edges,
-                orientation: shown.orientation,
-                tokens: t,
-                strokeWidth: lineWidth,
-              ),
+        painter: SceneBranches(index, shown, compact, t, lineWidth),
         child: Stack(
           clipBehavior: Clip.none,
           children: cards..addAll(foreground),
@@ -166,4 +206,8 @@ class PreviewScene extends StatelessWidget {
       ),
     );
   }
+}
+
+class _ScenePool extends ViewportChildren {
+  final colors = <String, Color>{};
 }

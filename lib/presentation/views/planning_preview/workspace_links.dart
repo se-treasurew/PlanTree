@@ -7,13 +7,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/planning_edit.dart';
-import '../../../domain/models/planning_snapshot.dart';
-import '../../../domain/services/tree_graph_layout_service.dart';
+import '../../../domain/services/canvas_layout_service.dart';
 import 'preview_controller.dart';
+import 'preview_viewport.dart';
+import 'viewport_children.dart';
 import 'workspace_edit_workflow.dart';
 import 'workspace_link_preview.dart';
-
-typedef _Card = ForestNodeLayout<TreeDisplayNode>;
 
 /// Ports are siblings of the viewer, so a wire cannot become a card move or
 /// a pan. All pointer positions are local to this unscaled viewport.
@@ -22,12 +21,12 @@ class WorkspaceLinks extends StatefulWidget {
     super.key,
     required this.controller,
     required this.camera,
-    required this.layout,
+    required this.index,
   });
 
   final WorkspaceTreeController controller;
   final TransformationController camera;
-  final ForestLayout<TreeDisplayNode> layout;
+  final CanvasSceneIndex index;
 
   @override
   State<WorkspaceLinks> createState() => _WorkspaceLinksState();
@@ -37,7 +36,7 @@ class _WorkspaceLinksState extends State<WorkspaceLinks>
     with SingleTickerProviderStateMixin {
   late final Ticker _pan = createTicker(_scroll);
   Duration _last = Duration.zero;
-  _Card? get _source => c.layout.link.value;
+  CanvasCard? get _source => c.layout.link.value;
   Offset _point = Offset.zero;
   WorkspaceTreeController get c => widget.controller;
 
@@ -47,23 +46,16 @@ class _WorkspaceLinksState extends State<WorkspaceLinks>
     super.dispose();
   }
 
-  Rect _bounds(_Card item) =>
+  Rect _bounds(CanvasCard item) =>
       Rect.fromLTWH(item.x, item.y, item.width, item.height);
 
-  Offset _port(_Card item) =>
+  Offset _port(CanvasCard item) =>
       MatrixUtils.transformPoint(widget.camera.value, _bounds(item).centerLeft);
 
-  _Card? _hit(Size size) {
+  CanvasCard? _hit(Size size) {
     if (!size.contains(_point)) return null;
-    final scene = widget.camera.toScene(_point);
-    // Match PreviewScene's paint order, including the raised selection.
-    _Card? hit;
-    for (final card in widget.layout.nodes.reversed) {
-      if (!_bounds(card).contains(scene)) continue;
-      if (card.node.nodeId == c.selected?.nodeId) return card;
-      hit ??= card;
-    }
-    return hit;
+    final p = widget.camera.toScene(_point);
+    return widget.index.hit(p.dx, p.dy, raised: c.layout.selection);
   }
 
   void _stopPan() {
@@ -76,7 +68,7 @@ class _WorkspaceLinksState extends State<WorkspaceLinks>
     c.layout.link.value = null;
   }
 
-  void _track(_Card card, Offset global) {
+  void _track(CanvasCard card, Offset global) {
     if (c.editor.dragCancelled || !c.layout.ready) return _cancel();
     final box = context.findRenderObject()! as RenderBox;
     c.layout.link.value = card;
@@ -116,9 +108,16 @@ class _WorkspaceLinksState extends State<WorkspaceLinks>
     }
   }
 
-  Iterable<_Card> _ports(Rect visible, TreeDisplayNode? selected) sync* {
-    _Card? raised;
-    for (final card in widget.layout.nodes) {
+  Iterable<CanvasCard> _ports(Size size, double zoom) sync* {
+    final selected = c.selected;
+    final scene = widget.camera.sceneRect(size);
+    final dense = widget.index.useMarkers(scene.sceneBounds, zoom);
+    final visible = (Offset.zero & size).inflate(24);
+    CanvasCard? raised;
+    final candidates = dense
+        ? [if (selected != null) ?widget.index.card(selected.nodeId)]
+        : widget.index.cardsIn(scene.inflate(24 / zoom).sceneBounds);
+    for (final card in candidates) {
       if (card.node.task == null || !visible.contains(_port(card))) continue;
       if (card.node == selected) {
         raised = card;
@@ -129,13 +128,22 @@ class _WorkspaceLinksState extends State<WorkspaceLinks>
     if (raised != null) yield raised;
   }
 
-  Widget _handle(_Card card, double zoom) {
-    final t = context.tokens;
+  Widget _handle(CanvasCard card, double zoom, ViewportChildren pool) {
     final touch = Theme.of(context).platform == TargetPlatform.android;
-    final diameter = math.min(
-      touch ? t.touchTargetMin : 28.0,
+    final size = math.min(
+      touch ? context.tokens.touchTargetMin : 28.0,
       card.height * zoom * .9,
     );
+    final id = card.node.nodeId;
+    return Positioned.fromRect(
+      key: ValueKey('handle-$id'),
+      rect: Rect.fromCenter(center: _port(card), width: size, height: size),
+      child: pool.keep(id, () => _button(card, touch, size)),
+    );
+  }
+
+  Widget _button(CanvasCard card, bool touch, double diameter) {
+    final t = context.tokens;
     final icon = math.min(diameter, touch ? 20.0 : 16.0);
     final id = card.node.nodeId;
     const hint = '拖动更换上级，点击搜索上级';
@@ -179,21 +187,14 @@ class _WorkspaceLinksState extends State<WorkspaceLinks>
         ),
       ),
     );
-    return Positioned.fromRect(
-      key: ValueKey('handle-$id'),
-      rect: Rect.fromCenter(
-        center: _port(card),
-        width: diameter,
-        height: diameter,
-      ),
-      child: touch
-          ? Semantics(label: hint, button: true, child: button)
-          : Tooltip(message: hint, child: button),
-    );
+    return touch
+        ? Semantics(label: hint, button: true, child: button)
+        : Tooltip(message: hint, child: button);
   }
 
   @override
   Widget build(BuildContext context) {
+    final pool = ViewportChildren();
     return ListenableBuilder(
       listenable: Listenable.merge([
         widget.camera,
@@ -205,17 +206,17 @@ class _WorkspaceLinksState extends State<WorkspaceLinks>
         return LayoutBuilder(
           builder: (context, bounds) {
             final zoom = widget.camera.value.getMaxScaleOnAxis();
-            final visible = (Offset.zero & bounds.biggest).inflate(24);
+            pool.begin(zoom);
             final source = _source;
             final target = source == null ? null : _hit(bounds.biggest);
             return Stack(
               clipBehavior: Clip.hardEdge,
               children: [
                 if (source == null) ...[
-                  for (final card in _ports(visible, c.selected))
-                    _handle(card, zoom),
+                  for (final card in _ports(bounds.biggest, zoom))
+                    _handle(card, zoom, pool),
                 ] else ...[
-                  _handle(source, zoom),
+                  _handle(source, zoom, pool),
                   Positioned.fill(
                     child: IgnorePointer(
                       child: WorkspaceLinkPreview(

@@ -3,10 +3,22 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/planning_snapshot.dart';
+import '../../../domain/services/canvas_layout_service.dart';
 import '../../../domain/services/tree_graph_layout_service.dart';
 import '../tree_review/tree_graph_edge_painter.dart';
 import 'preview_controller.dart';
 import 'workspace_map_geometry.dart';
+
+extension SceneCamera on TransformationController {
+  Rect sceneRect(Size size) => Rect.fromPoints(
+    toScene(Offset.zero),
+    toScene(size.bottomRight(Offset.zero)),
+  );
+}
+
+extension SceneWindow on Rect {
+  CanvasBounds get sceneBounds => CanvasBounds(left, top, right, bottom);
+}
 
 /// Keep the context around a focused card on screen. Clamping avoids a large
 /// empty margin beside the first/last branch at a readable scale.

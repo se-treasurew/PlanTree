@@ -30,7 +30,8 @@ class PreviewCanvas extends StatefulWidget {
 }
 
 class _PreviewCanvasState extends State<PreviewCanvas> {
-  final _camera = TransformationController();
+  late final _camera = TransformationController()..addListener(_remember);
+  CanvasSceneIndex? _index;
   late ForestLayout<TreeDisplayNode> _layout;
   TreeProjection? _tree;
   TreePerspective? _view;
@@ -44,12 +45,6 @@ class _PreviewCanvasState extends State<PreviewCanvas> {
   PreviewController get controller => widget.controller;
   bool _compact = false;
   PreviewViewport get viewport => PreviewViewport(_size, _layout);
-
-  @override
-  void initState() {
-    super.initState();
-    _camera.addListener(_remember);
-  }
 
   void _remember() {
     if (_view case final key?) controller.cameras[key] = _camera.value.clone();
@@ -189,6 +184,7 @@ class _PreviewCanvasState extends State<PreviewCanvas> {
         final visible = active is WorkspaceTreeController
             ? active.layers.display(_layout)
             : _layout;
+        if (_index?.layout != visible) _index = CanvasSceneIndex(visible);
         final grid = free && active.layers.showGrid
             ? WorkspaceGrid(_camera, _frameLayout!, _scale, t.borderStrong)
             : null;
@@ -200,11 +196,11 @@ class _PreviewCanvasState extends State<PreviewCanvas> {
                 grid: grid,
                 controller: controller,
                 camera: _camera,
-                layout: _layout,
+                index: _index!,
                 frame: (all) => _frame(all: all),
                 child: PreviewScene(
                   controller: controller,
-                  layout: visible,
+                  index: _index!,
                   camera: _camera,
                   scale: _scale,
                   compact: _compact,

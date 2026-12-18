@@ -8,6 +8,7 @@ import '../../../domain/models/task_item.dart';
 import '../../../domain/services/planning_drop_service.dart';
 import 'preview_controller.dart';
 import 'workspace_reschedule.dart';
+import 'workspace_task_drag.dart';
 
 /// Cover the toolbar, never the canvas. Replacing the toolbar in the layout
 /// would reframe the graph and move the target out from under the pointer.
@@ -131,10 +132,10 @@ class _Shortcut extends StatelessWidget {
     final style = Theme.of(context).textTheme;
     final period = option.period;
     final same = task.periodKey == period;
-    return DragTarget<TaskItem>(
+    return DragTarget<WorkspaceDragData>(
       key: ValueKey('time-drop-${period ?? 'picker'}'),
-      onWillAcceptWithDetails: (details) => details.data == task,
-      onAcceptWithDetails: (details) => onDrop(details.data),
+      onWillAcceptWithDetails: (details) => details.data.task == task,
+      onAcceptWithDetails: (_) => onDrop(task),
       builder: (context, incoming, _) {
         final hover = incoming.isNotEmpty;
         final color = same
