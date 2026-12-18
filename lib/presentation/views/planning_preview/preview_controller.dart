@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/utils/period_key_utils.dart';
 import '../../../domain/models/canvas_board.dart';
+import '../../../domain/models/canvas_layer.dart';
 import '../../../domain/models/domain_exception.dart';
 import '../../../domain/models/granularity.dart';
 import '../../../domain/models/plan_batch.dart';
@@ -16,11 +17,13 @@ import '../../../domain/repositories/planning_repository.dart';
 import '../../../domain/services/canvas_layout_service.dart';
 import '../../../domain/services/planning_branch_service.dart';
 import '../../../domain/services/planning_filter_service.dart';
+import '../../../domain/services/planning_parent_service.dart';
 import '../../../domain/services/planning_projection_service.dart';
 import '../../../domain/services/planning_trial.dart';
 import '../../../domain/services/tree_graph_layout_service.dart';
 
 part 'workspace_editor.dart';
+part 'workspace_layers.dart';
 part 'workspace_layout.dart';
 part 'workspace_tree_controller.dart';
 

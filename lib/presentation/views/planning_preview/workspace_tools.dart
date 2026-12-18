@@ -9,6 +9,7 @@ import 'planning_workflow.dart';
 import 'preview_controller.dart';
 import 'workspace_edit_preview.dart';
 import 'workspace_edit_workflow.dart';
+import 'workspace_layer_menu.dart';
 import 'workspace_search.dart';
 
 class WorkspaceTools extends StatelessWidget {
@@ -41,6 +42,7 @@ class WorkspaceTools extends StatelessWidget {
       spacing: context.tokens.space1,
       children: [
         if (wide) ...[
+          if (c.graph) WorkspaceLayerButton(controller: c),
           if (c.graph)
             LinearSurfaceButton(
               tooltip: '画布快捷键',
@@ -93,6 +95,8 @@ class WorkspaceTools extends StatelessWidget {
           const Text('自由布局  拖动卡片调位置，多选可一起移动，锁定项留在原地。'),
           const Text('按目标  拖动任务左侧连接点改挂，点击连接点搜索上级。'),
           const Text('浮动工具条  拖动手柄移位，点击收起。可开启网格吸附，多选后按选区对齐。'),
+          const Text('小地图  点击跳转，拖动视口平移。图层设置只影响当前图的显示。'),
+          const Text('缩放  缩小看轮廓，放大查看备注和操作。密集处可从附近卡片中选择。'),
           const Text('N  新建，Tab  添加下级，Enter  添加同级\nL  更换上级，D  顺延'),
           const Text('Ctrl + F  搜索，F  定位选中，Home  全览'),
           const Text('Ctrl + Z  撤销，Ctrl + Y  重做，Esc  取消'),

@@ -20,6 +20,13 @@ import 'preview_node.dart';
 import 'preview_workspace.dart';
 import 'workspace_view_tabs.dart';
 
+// Keep display preferences when a calendar replaces the tree in the shell.
+// A repository change (including sign-out) starts a new workspace session.
+final _layerSessionProvider = Provider<WorkspaceLayerSession>((ref) {
+  ref.watch(planningRepositoryProvider);
+  return WorkspaceLayerSession();
+});
+
 class WorkspaceTree extends ConsumerWidget {
   const WorkspaceTree({super.key, required this.classic, this.mobile = false});
 
@@ -61,6 +68,7 @@ class WorkspaceTree extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final repo = ref.watch(planningRepositoryProvider);
     if (repo == null) return classic;
+    final session = ref.watch(_layerSessionProvider);
     final location = ref.watch(planningNavigationProvider);
     final nav = ref.read(planningNavigationProvider.notifier);
     final data = ref.watch(currentPlanningProvider);
@@ -84,6 +92,7 @@ class WorkspaceTree extends ConsumerWidget {
           createWorkspace: () => WorkspaceTreeController(
             current,
             workspace: repo,
+            layerSession: session,
             anchor: ref.read(selectedDateProvider),
             taskId: location.taskId,
             visit: location.visit,

@@ -228,7 +228,7 @@ class WorkspaceToolbar extends StatelessWidget {
           if (c.byTime && !wide && !splitTools && filtered) count,
           if (c.selectionHidden || c.temporarilyShown)
             LinearSurfaceButton(
-              label: c.temporarilyShown ? '临时显示中 · 恢复筛选' : '所选任务已隐藏 · 临时显示',
+              label: c.hiddenLabel,
               compact: true,
               touchTarget: touch,
               onTap: c.toggleTemporary,

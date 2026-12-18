@@ -9,7 +9,8 @@ param(
   [switch]$Workspace,
   [switch]$Editor,
   [switch]$Canvas,
-  [switch]$CanvasTools
+  [switch]$CanvasTools,
+  [switch]$CanvasNavigation
 )
 
 $ErrorActionPreference = 'Stop'
@@ -21,9 +22,9 @@ $win = $Platform -ne 'Android'
 $apk = $Platform -ne 'Windows'
 $utf8 = [Text.UTF8Encoding]::new($false)
 $oldPreview = $env:PLANTREE_ANDROID_PREVIEW_SIGNING
-if (@($Local,$History,$Sync,$Workspace,$Editor,$Canvas,$CanvasTools | Where-Object { $_.IsPresent }).Count -gt 1) { throw 'Choose only one preview' }
+if (@($Local,$History,$Sync,$Workspace,$Editor,$Canvas,$CanvasTools,$CanvasNavigation | Where-Object { $_.IsPresent }).Count -gt 1) { throw 'Choose only one preview' }
 # Same test profiles and Android package as P5, separate build and shortcuts.
-if ($Editor -or $Canvas -or $CanvasTools) { $Workspace = $true }
+if ($Editor -or $Canvas -or $CanvasTools -or $CanvasNavigation) { $Workspace = $true }
 if ($Sync -and $Platform -ne 'Windows') { throw 'Use -Sync -Platform Windows for the two-device lab' }
 $entrypoint = if ($Local -or $History) { 'lib/main_v3_local.dart' } else { 'lib/main_v3_preview.dart' }
 $appSuffix = if ($History) { '.preview.v3.history' } elseif ($Local) { '.preview.v3.local' } else { '.preview.v3' }
@@ -48,11 +49,12 @@ if ($Workspace) {
     $label = 'PlanTree V3 Canvas'
     $linkName = 'PlanTree-P7.1-Canvas.lnk'
     $apkName = 'PlanTree-v3-p7.1-preview.apk'
-  } elseif ($CanvasTools) {
-    $phase = 'P7.2'
+  } elseif ($CanvasTools -or $CanvasNavigation) {
+    # Keep the Android label stable for the combined tools acceptance.
+    $phase = if ($CanvasNavigation) { 'P7.3' } else { 'P7.2' }
     $label = 'PlanTree V3 Tools'
-    $linkName = 'PlanTree-P7.2-Tools.lnk'
-    $apkName = 'PlanTree-v3-p7.2-preview.apk'
+    $linkName = if ($CanvasNavigation) { 'PlanTree-P7.3-Navigation.lnk' } else { 'PlanTree-P7.2-Tools.lnk' }
+    $apkName = if ($CanvasNavigation) { 'PlanTree-v3-p7.3-preview.apk' } else { 'PlanTree-v3-p7.2-preview.apk' }
   }
 }
 
@@ -68,6 +70,14 @@ function Sync-WorkspaceCache {
   $hashes = @{}
   foreach ($file in ($inputs | Sort-Object FullName)) {
     $path = $file.FullName.Substring($snapshot.Length + 1)
+    # Git may check out CRLF, while Flutter regenerates LF. Normalize just
+    # the two generated copies so hashing and cache updates use identical bytes.
+    if ($path -in 'windows\flutter\generated_plugin_registrant.cc','windows\flutter\generated_plugins.cmake') {
+      $source = [IO.File]::ReadAllText($file.FullName)
+      if ($source.Contains("`r`n")) {
+        [IO.File]::WriteAllText($file.FullName,$source.Replace("`r`n","`n"),$utf8)
+      }
+    }
     $hashes[$path] = (Get-FileHash -LiteralPath $file.FullName).Hash
     if (!$path.StartsWith('lib\')) { $identity += "$path=$($hashes[$path])" }
   }

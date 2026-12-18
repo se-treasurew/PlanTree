@@ -1,10 +1,10 @@
 # Optional workspace test server. Run in a terminal, Ctrl+C to close. Never read .env.
 [CmdletBinding()]
-param([switch]$Editor, [switch]$Canvas, [switch]$CanvasTools)
+param([switch]$Editor, [switch]$Canvas, [switch]$CanvasTools, [switch]$CanvasNavigation)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
-if (@($Editor,$Canvas,$CanvasTools | Where-Object { $_.IsPresent }).Count -gt 1) { throw 'Choose only one preview' }
-$preview = if ($CanvasTools) { 'PlanTree-P7.2-Tools.lnk' } elseif ($Canvas) { 'PlanTree-P7.1-Canvas.lnk' } elseif ($Editor) { 'PlanTree-P6-Editor.lnk' } else { 'PlanTree-P5-Workspace.lnk' }
+if (@($Editor,$Canvas,$CanvasTools,$CanvasNavigation | Where-Object { $_.IsPresent }).Count -gt 1) { throw 'Choose only one preview' }
+$preview = if ($CanvasNavigation) { 'PlanTree-P7.3-Navigation.lnk' } elseif ($CanvasTools) { 'PlanTree-P7.2-Tools.lnk' } elseif ($Canvas) { 'PlanTree-P7.1-Canvas.lnk' } elseif ($Editor) { 'PlanTree-P6-Editor.lnk' } else { 'PlanTree-P5-Workspace.lnk' }
 $link = Join-Path $root $preview
 if (!(Test-Path -LiteralPath $link)) { throw "Build the Windows preview for $preview first." }
 $exe = (New-Object -ComObject WScript.Shell).CreateShortcut($link).TargetPath
@@ -29,7 +29,7 @@ try {
   $env:ALLOW_REGISTRATION = 'true'
   $env:REQUIRE_EMAIL_VERIFICATION = 'false'
   $env:DATA_DIR = $work
-  $phase = if ($CanvasTools) { 'P7.2' } elseif ($Canvas) { 'P7.1' } elseif ($Editor) { 'P6' } else { 'P5' }
+  $phase = if ($CanvasNavigation) { 'P7.3' } elseif ($CanvasTools) { 'P7.2' } elseif ($Canvas) { 'P7.1' } elseif ($Editor) { 'P6' } else { 'P5' }
   Write-Host "PlanTree $phase local test server at http://127.0.0.1:18105 (Ctrl+C to stop)"
   & $server
   if ($LASTEXITCODE) { throw "$phase server exited with code $LASTEXITCODE" }

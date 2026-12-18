@@ -9,7 +9,8 @@ class WorkspaceEditor {
   final focus = FocusNode(debugLabel: 'Planning canvas');
   final _ids = <String>{};
   Set<String> get nodeIds => Set.unmodifiable(_ids);
-  bool accepts(TreeDisplayNode node) => node.task != null || _c.layout.active;
+  bool accepts(TreeDisplayNode node) =>
+      (node.task != null || _c.layout.active) && !_c.layers.contextOnly(node);
   bool get layoutOnly => _ids.any((id) => _c.projection[id]?.task == null);
   Set<String> get taskIds => layoutOnly
       ? const {}
@@ -73,7 +74,9 @@ class WorkspaceEditor {
     bool visible(String id) =>
         _c.projection[id] != null &&
         !_c.projection.ancestors(id).any(_c.folded.contains);
-    _ids.removeWhere((id) => !visible(id));
+    _ids.removeWhere(
+      (id) => !visible(id) || _c.layers.contextOnly(_c.projection[id]!),
+    );
     if (!_c.layout.active && layoutOnly) _ids.clear();
     if (_c.layout.motion.value?.ids.any((id) => !visible(id)) == true) {
       _c.layout.cancel();
@@ -118,7 +121,8 @@ class WorkspaceEditor {
     if (!toggle && !extend) _ids.clear();
     for (final id in hit) {
       if (toggle && _ids.remove(id)) continue;
-      _ids.add(id);
+      final node = _c.projection[id];
+      if (node != null && accepts(node)) _ids.add(id);
     }
     _anchor = _ids.lastOrNull;
     _update();
@@ -157,7 +161,7 @@ class WorkspaceEditor {
 
   void reveal(String id) {
     resetTools();
-    _c._temporary = null;
+    _c._temporary = id.startsWith('task:') && _c.layers.hidesTasks ? id : null;
     _c.filter = PlanningFilter.all;
     _c._pinned = null;
     _c._returnRecord = null;

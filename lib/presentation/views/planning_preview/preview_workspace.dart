@@ -183,7 +183,11 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
                                         onSource: _source,
                                       )
                                     : c.graph
-                                    ? PreviewCanvas(controller: c, onOpen: open)
+                                    ? PreviewCanvas(
+                                        controller: c,
+                                        onOpen: open,
+                                        wide: wide,
+                                      )
                                     : PreviewList(controller: c, onOpen: open),
                               ),
                             ),

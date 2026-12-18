@@ -21,6 +21,14 @@ class PlanningEmpty extends StatelessWidget {
     final live = controller is WorkspaceTreeController
         ? controller as WorkspaceTreeController
         : null;
+    if (live != null && live.layers.hidesTasks && data.tasks.isNotEmpty) {
+      return Center(
+        child: LinearSurfaceButton(
+          label: '当前没有可见任务 · 恢复图层',
+          onTap: live.layers.reset,
+        ),
+      );
+    }
     if (live != null && live.filter != PlanningFilter.all) {
       return Center(
         child: LinearSurfaceButton(

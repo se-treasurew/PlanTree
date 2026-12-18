@@ -10,22 +10,29 @@ class WorkspaceTreeController extends PreviewController {
     required this.openCalendar,
     required this.openClassic,
     required this.openSettings,
+    WorkspaceLayerSession? layerSession,
     String? taskId,
     PlanRecord? visit,
-  }) : super(repository: workspace) {
+  }) : _session = layerSession ?? WorkspaceLayerSession(),
+       super(repository: workspace) {
+    showHistory = _session._history;
     month = DateTime(anchor.year, anchor.month);
     final task = data.tasks[taskId];
     if (task == null) {
       _id = null;
     } else if (visit != null && visit.taskId == task.id) {
       locate(task, record: visit);
+    } else if (projection['task:${task.id}'] == null) {
+      editor.reveal('task:${task.id}');
     } else {
       select(projection['task:${task.id}']!, focus: true);
     }
   }
 
+  final WorkspaceLayerSession _session;
   late final editor = WorkspaceEditor(this);
   late final layout = WorkspaceLayout(this);
+  late final layers = WorkspaceLayers(this);
   void _updateEditor() {
     if (!_disposed) notifyListeners();
   }
@@ -53,12 +60,16 @@ class WorkspaceTreeController extends PreviewController {
   bool loading = false;
   bool historyError = false;
   final _filteredFolds = <String>{};
+  // A temporary reveal is scoped to one display occurrence, never every
+  // historical visit of the same task.
   String? _temporary;
 
   @override
   TaskItem? get _focusedTask {
     final id = _id;
-    if (filter != PlanningFilter.all && id != null && id.startsWith('task:')) {
+    if ((filter != PlanningFilter.all || layers.hidesTasks) &&
+        id != null &&
+        id.startsWith('task:')) {
       return data.tasks[id.substring(5)];
     }
     return super._focusedTask;
@@ -66,13 +77,18 @@ class WorkspaceTreeController extends PreviewController {
 
   bool get selectionHidden => selected == null && _focusedTask != null;
   bool get temporarilyShown => _temporary != null;
+  String get hiddenLabel => !temporarilyShown
+      ? '所选任务已隐藏 · 临时显示'
+      : layers.hidesTasks && filter == PlanningFilter.all
+      ? '临时显示中 · 恢复图层'
+      : '临时显示中 · 恢复筛选';
 
   void toggleTemporary() {
     final task = _focusedTask;
     if (_temporary != null) {
       _temporary = null;
     } else if (task != null) {
-      _temporary = task.id;
+      _temporary = 'task:${task.id}';
       if (byTime) {
         month = PreviewController._project.monthFor(
           task.granularity,
@@ -82,6 +98,11 @@ class WorkspaceTreeController extends PreviewController {
       }
     }
     _build();
+    if (selected == null && _id?.startsWith('record:') == true) {
+      _id = null;
+      _returnRecord = null;
+      _pinned = null;
+    }
     _reveal();
     notifyListeners();
   }
@@ -131,6 +152,14 @@ class WorkspaceTreeController extends PreviewController {
   }
 
   @override
+  void switchPerspective(TreePerspective value) {
+    // Filters follow a selected task across perspectives. A layer-only peek
+    // belongs to the drawing where it was requested.
+    if (value != perspective && filter == PlanningFilter.all) _temporary = null;
+    super.switchPerspective(value);
+  }
+
+  @override
   void goToMonth(DateTime date) {
     if (filter == PlanningFilter.deferred) {
       anchor = DateTime(
@@ -145,7 +174,14 @@ class WorkspaceTreeController extends PreviewController {
 
   @override
   void locate(TaskItem task, {PlanRecord? record}) {
-    _temporary = null;
+    final hidden = graph ? _session._hidden[TreePerspective.time] : null;
+    _temporary =
+        hidden == null ||
+            const PlanningFilterService().visibleInLayers(task, data, hidden)
+        ? null
+        : record == null
+        ? 'task:${task.id}'
+        : 'record:${record.id}';
     filter = PlanningFilter.all;
     _pinned = record;
     super.locate(task, record: record);
@@ -182,21 +218,25 @@ class WorkspaceTreeController extends PreviewController {
             ],
           )
         : service.goals(data);
+    final reveal = source[_temporary];
     final result = const PlanningFilterService().apply(
       source,
       data,
       filter,
       date: anchor,
-      revealTaskId: _temporary,
+      revealTaskId: reveal?.task?.id,
+      revealRecordId: reveal?.record?.id,
+      hidden: layers.hidden,
     );
     projection = result.tree;
+    matches = result.taskIds;
+    layers.refresh();
     if (layout.link.value != null) layout.cancel();
     layout.attach();
     editor.reconcile();
-    matches = result.taskIds;
-    if (_temporary != null &&
-        (matches.contains(_temporary) ||
-            projection['task:$_temporary'] == null)) {
+    if (reveal == null ||
+        matches.contains(reveal.task?.id) ||
+        projection[_temporary] == null) {
       _temporary = null;
     }
   }
@@ -211,7 +251,10 @@ class WorkspaceTreeController extends PreviewController {
   void toggleMode() {
     layout.cancel();
     if (editor.layoutOnly) editor.resetTools();
-    super.toggleMode();
+    graph = !graph;
+    if (layers.hasTaskPreferences) _build();
+    _reveal();
+    notifyListeners();
   }
 
   void retryHistory() {

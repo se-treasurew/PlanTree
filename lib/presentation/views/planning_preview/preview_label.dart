@@ -16,8 +16,9 @@ class PreviewLabel {
   factory PreviewLabel.forNode(
     TreeDisplayNode node,
     DateTime today,
-    AppTokens t,
-  ) {
+    AppTokens t, {
+    bool colors = true,
+  }) {
     switch (node.kind) {
       case DisplayKind.goal:
         final goal = node.goal!;
@@ -36,7 +37,7 @@ class PreviewLabel {
               ? t.textMuted
               : goal.isDone
               ? t.semanticDone
-              : goal.color == null
+              : !colors || goal.color == null
               ? t.accentPrimary
               : t.taskColor(goal.color!),
           goal.isDone && node.pendingBelow > 0
@@ -121,7 +122,7 @@ class PreviewLabel {
               ? t.semanticOverdue
               : task.isCancelled
               ? t.textMuted
-              : task.color != null
+              : colors && task.color != null
               ? t.taskColor(task.color!)
               : t.textSecondary,
           !task.isTodo && node.pendingBelow > 0

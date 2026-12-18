@@ -1,3 +1,5 @@
+import '../models/canvas_layer.dart';
+import '../models/granularity.dart';
 import '../models/planning_snapshot.dart';
 import '../models/task_item.dart';
 import 'task_lifecycle_service.dart';
@@ -22,12 +24,36 @@ typedef PlanningMatches = ({TreeProjection tree, Set<String> taskIds});
 class PlanningFilterService {
   const PlanningFilterService();
 
+  bool visibleInLayers(
+    TaskItem task,
+    PlanningSnapshot data,
+    Set<CanvasLayer> hidden,
+  ) {
+    if (task.isDone && hidden.contains(CanvasLayer.completed)) return false;
+    if (task.isCancelled && hidden.contains(CanvasLayer.cancelled)) {
+      return false;
+    }
+    if (!hidden.contains(CanvasLayer.independent)) return true;
+    var root = task;
+    while (root.parentId != null) {
+      final parent = data.tasks[root.parentId];
+      if (parent == null ||
+          !parent.granularity.canBeParentOf(root.granularity)) {
+        break;
+      }
+      root = parent;
+    }
+    return data.goals.containsKey(root.goalId);
+  }
+
   PlanningMatches apply(
     TreeProjection source,
     PlanningSnapshot data,
     PlanningFilter filter, {
     required DateTime date,
     String? revealTaskId,
+    String? revealRecordId,
+    Set<CanvasLayer> hidden = const {},
   }) {
     const lifecycle = TaskLifecycleService();
     final ids = <String>{};
@@ -44,19 +70,33 @@ class PlanningFilterService {
       PlanningFilter.done => t.isDone,
       PlanningFilter.archived => data.archiveSource(t) != null,
     };
-    if (filter == PlanningFilter.all) {
+    final all = filter == PlanningFilter.all;
+    if (all && !hidden.any((layer) => layer.hidesTasks)) {
       for (final n in source.nodes) {
         if (n.task case final t?) ids.add(t.id);
       }
       return (tree: source, taskIds: Set.unmodifiable(ids));
     }
+    // Apply the two predicates together. Pruning in two passes could remove
+    // a required ancestor or accidentally count it as a matching task.
     TreeDisplayNode? keep(TreeDisplayNode node) {
       final children = node.children.map(keep).nonNulls.toList();
       final task = node.task;
-      if (task != null && matches(task)) {
+      final previous = data.tasks[node.record?.taskId];
+      if (task != null &&
+          matches(task) &&
+          visibleInLayers(task, data, hidden)) {
         ids.add(task.id);
       } else if (children.isEmpty &&
           !(task != null && task.id == revealTaskId) &&
+          !(all && node.goal != null) &&
+          !(all &&
+              node.kind == DisplayKind.period &&
+              node.scale == Granularity.month) &&
+          !(all &&
+              previous != null &&
+              (node.record!.id == revealRecordId ||
+                  visibleInLayers(previous, data, hidden))) &&
           !(filter == PlanningFilter.archived &&
               node.goal?.isArchived == true)) {
         return null;
@@ -66,6 +106,7 @@ class PlanningFilterService {
         kind: node.kind,
         title: node.title,
         task: node.task,
+        record: node.record,
         goal: node.goal,
         period: node.period,
         scale: node.scale,

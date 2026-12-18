@@ -12,13 +12,16 @@ import 'preview_viewport.dart';
 import 'workspace_canvas_input.dart';
 import 'workspace_floating_tools.dart';
 import 'workspace_grid.dart';
+import 'workspace_map.dart';
 
 class PreviewCanvas extends StatefulWidget {
   const PreviewCanvas({
     super.key,
     required this.controller,
     required this.onOpen,
+    this.wide = false,
   });
+  final bool wide;
   final PreviewController controller;
   final ValueChanged<TreeDisplayNode> onOpen;
 
@@ -68,7 +71,10 @@ class _PreviewCanvasState extends State<PreviewCanvas> {
   }
 
   void _frame({bool all = false, bool useSaved = false}) {
-    _camera.value = viewport.frame(
+    final view = controller is WorkspaceTreeController
+        ? viewport.clearOfMap
+        : viewport;
+    _camera.value = view.frame(
       selection: all ? null : controller,
       saved: useSaved ? controller.cameras[_view] : null,
       compact: _compact,
@@ -179,9 +185,11 @@ class _PreviewCanvasState extends State<PreviewCanvas> {
           MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.7),
         );
         final editor = active is WorkspaceTreeController ? active.editor : null;
-        final mobile = Theme.of(context).platform == TargetPlatform.android;
         final free = active is WorkspaceTreeController && active.layout.active;
-        final grid = free && active.layout.snapToGrid
+        final visible = active is WorkspaceTreeController
+            ? active.layers.display(_layout)
+            : _layout;
+        final grid = free && active.layers.showGrid
             ? WorkspaceGrid(_camera, _frameLayout!, _scale, t.borderStrong)
             : null;
         return Stack(
@@ -194,32 +202,26 @@ class _PreviewCanvasState extends State<PreviewCanvas> {
                 camera: _camera,
                 layout: _layout,
                 frame: (all) => _frame(all: all),
-                child: InteractiveViewer.builder(
-                  panEnabled: mobile || editor?.desktopSelecting != true,
-                  transformationController: _camera,
-                  minScale: PreviewViewport.minZoom,
-                  maxScale: PreviewViewport.maxZoom,
-                  boundaryMargin: const EdgeInsets.all(double.infinity),
-                  builder: (context, viewport) {
-                    final window = Rect.fromLTRB(
-                      viewport.point0.x,
-                      viewport.point0.y,
-                      viewport.point2.x,
-                      viewport.point2.y,
-                    ).inflate(60);
-                    return PreviewScene(
-                      controller: controller,
-                      layout: _layout,
-                      camera: _camera,
-                      window: window,
-                      scale: _scale,
-                      compact: _compact,
-                      onOpen: widget.onOpen,
-                    );
-                  },
+                child: PreviewScene(
+                  controller: controller,
+                  layout: visible,
+                  camera: _camera,
+                  scale: _scale,
+                  compact: _compact,
+                  onOpen: widget.onOpen,
                 ),
               ),
             ),
+            if (active is WorkspaceTreeController && editor?.editing == null)
+              Positioned.fill(
+                bottom: 58,
+                child: WorkspaceMap(
+                  controller: active,
+                  camera: _camera,
+                  layout: visible,
+                  compact: !widget.wide,
+                ),
+              ),
             if (free && editor?.editing == null)
               Positioned.fill(
                 bottom: 58,

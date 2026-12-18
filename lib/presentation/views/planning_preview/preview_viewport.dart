@@ -6,6 +6,7 @@ import '../../../domain/models/planning_snapshot.dart';
 import '../../../domain/services/tree_graph_layout_service.dart';
 import '../tree_review/tree_graph_edge_painter.dart';
 import 'preview_controller.dart';
+import 'workspace_map_geometry.dart';
 
 /// Keep the context around a focused card on screen. Clamping avoids a large
 /// empty margin beside the first/last branch at a readable scale.
@@ -16,6 +17,12 @@ class PreviewViewport {
 
   static const minZoom = .025;
   static const maxZoom = 2.5;
+
+  // Only auto-framing needs a clear strip for the collapsed map controls.
+  // Zoom, drag and map jumps still use the centre of the entire viewport.
+  PreviewViewport get clearOfMap => size.width < 600 && size.height >= 400
+      ? PreviewViewport(Size(size.width, size.height - 64), layout)
+      : this;
 
   double get fit => math
       .min(
@@ -44,14 +51,11 @@ class PreviewViewport {
     );
   }
 
-  Matrix4 move(Offset target, double zoom) {
-    final d = center - target * zoom;
-    // InteractiveViewer measures the largest of all three scale axes.
-    // Leaving Z at 1 would turn every sub-100% zoom into 100% on the next step.
-    return Matrix4.identity()
-      ..translateByDouble(d.dx, d.dy, 0, 1)
-      ..scaleByDouble(zoom, zoom, zoom, 1);
-  }
+  Matrix4 move(Offset target, double zoom) => WorkspaceMapGeometry.centerOn(
+    target,
+    zoom,
+    Size(size.width, size.height - 58),
+  );
 
   Matrix4 frame({
     required PreviewController? selection,

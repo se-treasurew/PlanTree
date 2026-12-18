@@ -3,12 +3,16 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/app_settings.dart';
+import '../../../domain/models/canvas_layer.dart';
 import '../../../domain/models/planning_snapshot.dart';
 import 'preview_controller.dart';
 import 'preview_label.dart';
+import 'workspace_commands.dart';
 import 'workspace_gestures.dart';
+import 'workspace_overview.dart';
 import 'workspace_title.dart';
 
+part 'preview_card_content.dart';
 part 'preview_list.dart';
 
 /// Calendar visibility is a per-workspace preference, never a filter on the tree.
@@ -38,17 +42,30 @@ class PreviewNode extends StatelessWidget {
     required this.controller,
     required this.onOpen,
     this.row = false,
+    this.level = CanvasDetail.standard,
+    this.overviewPick,
   });
   final TreeDisplayNode node;
   final PreviewController controller;
   final VoidCallback onOpen;
   final bool row;
+  final CanvasDetail level;
+  final GestureTapUpCallback? overviewPick;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final info = PreviewLabel.forNode(node, controller.data.today, t);
     final active = controller;
+    final layers = !row && active is WorkspaceTreeController
+        ? active.layers
+        : null;
+    final contextOnly = layers?.contextOnly(node) == true;
+    final info = PreviewLabel.forNode(
+      node,
+      controller.data.today,
+      t,
+      colors: layers?.shows(CanvasLayer.colors) ?? true,
+    );
     final editor = active is WorkspaceTreeController ? active.editor : null;
     final selected =
         editor?.selected(node) ?? (controller.selected?.nodeId == node.nodeId);
@@ -65,7 +82,12 @@ class PreviewNode extends StatelessWidget {
         task != null &&
         !PlanningCalendarViews.of(context)
             .isGranularityVisible(task.granularity);
-    final caption = hidden ? '视图已隐藏 · ${info.caption}' : info.caption;
+    final caption = [
+      if (contextOnly) '上级路径',
+      if (hidden) '视图已隐藏',
+      if (layers?.crossPeriod(node) == true) '跨期',
+      info.caption,
+    ].join(' · ');
     final timeNode = active is WorkspaceTreeController && active.byTime;
     final canMove =
         timeNode && node.task?.isTodo == true && !active.layout.active;
@@ -77,11 +99,24 @@ class PreviewNode extends StatelessWidget {
     final folded = controller.folded.contains(node.nodeId);
     final background = selected
         ? t.bgSelected
-        : historical || container
+        : historical || container || contextOnly
         ? t.bgCanvas
         : t.bgSurface;
     final heading = node.kind == DisplayKind.goal;
-    final style = Theme.of(context).textTheme.bodySmall!;
+    final fold = node.children.isEmpty || level == CanvasDetail.overview
+        ? null
+        : IconButton(
+            key: ValueKey('fold-${node.nodeId}'),
+            tooltip: folded ? '展开分支' : '折叠分支',
+            iconSize: 18,
+            padding: EdgeInsets.zero,
+            color: t.textSecondary,
+            onPressed: () {
+              if (editor?.suppressCardTap == true) return;
+              controller.toggleFold(node);
+            },
+            icon: Icon(folded ? Icons.chevron_right : Icons.expand_more),
+          );
     final card = DecoratedBox(
       decoration: BoxDecoration(
         color: background,
@@ -112,95 +147,65 @@ class PreviewNode extends StatelessWidget {
                 child: GestureDetector(
                   key: ValueKey('open-${node.nodeId}'),
                   behavior: HitTestBehavior.opaque,
-                  onTap: active is WorkspaceTreeController
+                  onTapUp: overviewPick,
+                  onTap: overviewPick != null
+                      ? null
+                      : active is WorkspaceTreeController
                       ? () => openWorkspaceNode(context, active, node, onOpen)
                       : onOpen,
-                  child: Padding(
-                    padding: EdgeInsets.only(
-                      left: t.space3,
-                      right: node.children.isEmpty ? t.space2 : 0,
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          picking
-                              ? (selected
-                                    ? Icons.check_box
-                                    : Icons.check_box_outline_blank)
-                              : info.icon,
-                          size: 17,
-                          color: hidden ? t.textMuted : info.color,
-                        ),
-                        SizedBox(width: t.space2),
-                        Expanded(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      node.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: AppTheme.tabular(
-                                        style.copyWith(
-                                          fontSize: 14,
-                                          color: selected
-                                              ? t.accentPrimary
-                                              : historical || hidden
-                                              ? t.textSecondary
-                                              : t.textPrimary,
-                                          fontWeight: heading || selected
-                                              ? FontWeight.w600
-                                              : FontWeight.w500,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  if (!picking &&
-                                      timeNode &&
-                                      (historical || canMove))
-                                    _TimeMarker(readOnly: historical),
-                                ],
-                              ),
-                              SizedBox(height: t.space1),
-                              Text(
-                                caption,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppTheme.tabular(
-                                  style.copyWith(
-                                    fontSize: 11,
-                                    color: hidden
-                                        ? t.textSecondary
-                                        : info.color,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
+                  child: _CardContent(
+                    node: node,
+                    selected: selected,
+                    picking: picking,
+                    hidden: hidden || contextOnly,
+                    label: info,
+                    caption: caption,
+                    level: level,
+                    layers: layers,
+                    marker: !picking && timeNode && (historical || canMove)
+                        ? _TimeMarker(readOnly: historical)
+                        : null,
                   ),
                 ),
               ),
             ),
           ),
-          if (node.children.isNotEmpty)
-            IconButton(
-              key: ValueKey('fold-${node.nodeId}'),
-              tooltip: folded ? '展开分支' : '折叠分支',
-              iconSize: 18,
-              color: t.textSecondary,
-              onPressed: () {
-                if (editor?.suppressCardTap == true) return;
-                controller.toggleFold(node);
-              },
-              icon: Icon(folded ? Icons.chevron_right : Icons.expand_more),
-            ),
+          if (level == CanvasDetail.close &&
+              !picking &&
+              active is WorkspaceTreeController &&
+              !editor!.multi &&
+              (node.task != null || node.goal != null))
+            SizedBox(
+              width: 36,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (fold != null) Expanded(child: fold),
+                  Expanded(
+                    child: Tooltip(
+                      message: '卡片操作',
+                      child: GestureDetector(
+                        key: ValueKey('quick-${node.nodeId}'),
+                        behavior: HitTestBehavior.opaque,
+                        onTapUp: (d) {
+                          if (editor.suppressCardTap) return;
+                          nodeMenu(
+                            context,
+                            active,
+                            node,
+                            d.globalPosition,
+                            onOpen,
+                          );
+                        },
+                        child: const Icon(Icons.more_horiz, size: 18),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
+            ?fold,
         ],
       ),
     );
@@ -212,38 +217,5 @@ class PreviewNode extends StatelessWidget {
             child: card,
           )
         : card;
-  }
-}
-
-class _TimeMarker extends StatelessWidget {
-  const _TimeMarker({required this.readOnly});
-  final bool readOnly;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    final mobile = Theme.of(context).platform == TargetPlatform.android;
-    final hint = readOnly
-        ? '历史安排只读，打开详情可定位当前安排'
-        : mobile
-        ? '长按拖动到顶部改期栏或其他周期'
-        : '按住左键拖到顶部改期栏或其他周期';
-    final marker = readOnly
-        ? Text(
-            '只读',
-            style: Theme.of(context).textTheme.bodySmall
-                ?.copyWith(fontSize: 11, color: t.textSecondary),
-          )
-        : MouseRegion(
-            cursor: SystemMouseCursors.grab,
-            child: Icon(Icons.drag_indicator, size: 16, color: t.textSecondary),
-          );
-    return Padding(
-      padding: EdgeInsets.only(left: t.space1),
-      // Mobile long-press belongs to the task, never to a tooltip.
-      child: mobile
-          ? Semantics(hint: hint, child: marker)
-          : Tooltip(message: hint, child: marker),
-    );
   }
 }
