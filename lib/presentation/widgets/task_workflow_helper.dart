@@ -191,7 +191,7 @@ class TaskWorkflowHelper {
     );
   }
 
-  Future<void> openCreateDialog({
+  Future<TaskItem?> openCreateDialog({
     Granularity initialGranularity = Granularity.day,
     String? initialPeriodKey,
     String? initialParentId,
@@ -200,6 +200,7 @@ class TaskWorkflowHelper {
   }) async {
     final List<TaskItem> allLive =
         ref.read(allLiveTasksProvider).value ?? const <TaskItem>[];
+    TaskItem? created;
     await showTaskEditorDialog(
       context,
       anchorDate: anchorDate,
@@ -224,14 +225,14 @@ class TaskWorkflowHelper {
           remindOffsetMinutes: result.remindOffsetMinutes,
           color: result.color,
         );
-        return await _commitScheduleAction(
-              (approval) =>
-                  _actions.createTask(input, overlapApproval: approval),
-              confirmContext: editorContext,
-            ) !=
-            null;
+        created = await _commitScheduleAction(
+          (approval) => _actions.createTask(input, overlapApproval: approval),
+          confirmContext: editorContext,
+        );
+        return created != null;
       },
     );
+    return created;
   }
 
   Future<void> openEditDialog(TaskItem task) async {

@@ -17,8 +17,8 @@ import 'mobile_day_controls.dart';
 import 'mobile_day_list.dart';
 import 'mobile_day_schedule_actions.dart';
 import 'mobile_day_timeline.dart';
-import 'mobile_goal_tree.dart';
 import 'mobile_quick_day_entry.dart';
+import 'mobile_task_relations_dialog.dart';
 import 'mobile_task_row.dart';
 
 class MobileDayView extends ConsumerStatefulWidget {

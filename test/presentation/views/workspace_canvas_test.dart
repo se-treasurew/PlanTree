@@ -15,6 +15,7 @@ import 'package:plantree/domain/models/canvas_board.dart';
 import 'package:plantree/domain/models/granularity.dart';
 import 'package:plantree/domain/models/task_item.dart';
 import 'package:plantree/domain/repositories/task_repository.dart';
+import 'package:plantree/domain/services/planning_filter_service.dart';
 import 'package:plantree/presentation/providers/planning_providers.dart';
 import 'package:plantree/presentation/providers/repository_providers.dart';
 import 'package:plantree/presentation/views/planning_preview/preview_canvas.dart';
@@ -82,7 +83,7 @@ void main() {
           theme: AppTheme.crispLight().copyWith(
             platform: phone ? TargetPlatform.android : TargetPlatform.windows,
           ),
-          home: WorkspaceTree(classic: const SizedBox.shrink(), mobile: phone),
+          home: WorkspaceTree(mobile: phone),
         ),
       ),
     );
@@ -813,7 +814,7 @@ void main() {
   );
 
   testWidgets(
-    'rapid paging, list and classic retain the intended month and zoom',
+    'rapid paging, list and goal retain the intended month and zoom',
     (t) async {
       await mount(t);
       try {
@@ -838,12 +839,192 @@ void main() {
         expect(c.layout.active, isFalse);
         await tap(t, find.byTooltip('切换到树形图'));
         expect(c.layout.active, isTrue);
-        await tap(t, key('workspace-more'));
-        await tap(t, key('workspace-tab-classic'));
+        await tap(t, key('workspace-tab-goal'));
+        expect(c.byTime, isFalse);
         await tap(t, key('workspace-tab-time'));
+        expect(camera(t).value, dec);
         await tap(t, find.byTooltip('下个月'));
         expect(camera(t).value, jan);
         expect((await load('time:2027-02')).revision, 0);
+      } finally {
+        await close(t);
+      }
+    },
+    variant: windows,
+  );
+
+  for (final phone in [false, true]) {
+    testWidgets(
+      'folding a whole projection keeps the two perspectives and filters independent, phone=$phone',
+      (t) async {
+        await mount(t, phone: phone);
+        final c = controller(t);
+        Future<void> choose(String action) async {
+          if (phone) await tap(t, key('workspace-branches'));
+          await tap(t, find.text(action));
+        }
+
+        try {
+          expect(c.canExpandAll, isFalse);
+          c.select(c.projection[id(a)]!);
+          await t.pumpAndSettle();
+          await choose('全部折叠');
+          expect(c.folded, {'independent', id(week)});
+          expect(c.selected?.nodeId, 'independent');
+          expect(c.canCollapseAll, isFalse);
+          expect(card(week), findsNothing);
+          await tap(t, key('fold-independent'));
+          expect(card(week), findsOneWidget);
+          expect(card(a), findsNothing);
+          expect(c.canExpandAll && c.canCollapseAll, isTrue);
+
+          await tap(t, key('workspace-tab-time'));
+          expect(card(a), findsOneWidget);
+          await choose('全部折叠');
+          expect(c.folded, {id(week)});
+          expect(card(a), findsNothing);
+          c.setFilter(PlanningFilter.todo);
+          await t.pumpAndSettle();
+          expect(card(a), findsOneWidget);
+          await choose('全部折叠');
+          await tap(t, key('workspace-tab-goal'));
+          expect(card(a), findsOneWidget);
+          await tap(t, key('workspace-tab-time'));
+          expect(card(a), findsNothing);
+          await choose('全部展开');
+          expect(card(a), findsOneWidget);
+          c.setFilter(PlanningFilter.all);
+          await t.pumpAndSettle();
+          expect(card(a), findsNothing);
+          await choose('全部展开');
+
+          await tap(t, key('workspace-tab-goal'));
+          expect(c.folded, {id(week)});
+          await tap(t, find.byTooltip('切换到列表'));
+          await choose('全部展开');
+          expect(card(a), findsOneWidget);
+          await choose('全部折叠');
+          expect(card(week), findsNothing);
+          expect(t.takeException(), isNull);
+        } finally {
+          await close(t);
+        }
+      },
+      variant: phone ? android : windows,
+    );
+  }
+
+  testWidgets(
+    'collapse all frames independent roots on a short landscape phone',
+    (t) async {
+      final previous = await plans.createTask(
+        const CreateTaskInput(
+          title: '上周实验',
+          granularity: Granularity.week,
+          periodKey: '2026-W52',
+        ),
+      );
+      final independent = await plans.createTask(
+        const CreateTaskInput(
+          title: '取快递',
+          granularity: Granularity.day,
+          periodKey: '2026-12-31',
+        ),
+      );
+      await mount(t, phone: true);
+      try {
+        await tap(t, key('workspace-tab-time'));
+        t.view.physicalSize = const Size(740, 336);
+        await t.pumpAndSettle();
+        await tap(t, key('workspace-branches'));
+        await tap(t, find.text('全部折叠'));
+        final visible = t.getRect(key('workspace-canvas'));
+        for (final root in [week, previous, independent]) {
+          final bounds = t.getRect(card(root));
+          expect(visible.contains(bounds.topLeft), isTrue, reason: root.title);
+          expect(
+            visible.contains(bounds.bottomRight),
+            isTrue,
+            reason: root.title,
+          );
+        }
+        expect(card(a), findsNothing);
+        await tap(t, find.byTooltip('放大'));
+        final zoomed = camera(t).value.clone();
+        await tap(t, key('workspace-tab-goal'));
+        await tap(t, key('workspace-tab-time'));
+        expect(camera(t).value, zoomed);
+      } finally {
+        await close(t);
+      }
+    },
+    variant: android,
+  );
+
+  testWidgets(
+    'time graph folds a historical selection to its parent and ignores list-only groups',
+    (t) async {
+      final tasks = LocalTaskRepository(db, clockUtc: () => today.toUtc());
+      await tasks.deferTask(taskId: a.id, targetPeriodKey: '2027-01-01');
+      final visit = (await plans.loadHistory(a.id)).history.single;
+      final history = key('open-record:${visit.id}');
+      await mount(t);
+      try {
+        final c = controller(t);
+        await tap(t, key('workspace-tab-time'));
+        await tap(t, find.byTooltip('显示历史安排'));
+        await tap(t, history);
+        expect(c.selected?.record?.id, visit.id);
+        await tap(t, find.text('全部折叠'));
+        expect(c.selected?.taskId, week.id);
+        expect(history, findsNothing);
+        await tap(t, find.byTooltip('切换到列表'));
+        expect(c.canExpandAll, isFalse);
+        await tap(t, find.text('全部折叠'));
+        await tap(t, find.text('全部展开'));
+        expect(history, findsOneWidget);
+        await tap(t, find.byTooltip('切换到树形图'));
+        expect(history, findsNothing);
+        expect(c.canExpandAll, isTrue);
+        await tap(t, find.text('全部展开'));
+        await tap(t, history);
+        await tap(t, key('time-visit'));
+        expect(c.monthKey, '2027-01');
+        expect(c.selected?.taskId, a.id);
+        expect(c.selected?.record, isNull);
+      } finally {
+        await close(t);
+      }
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'folding removes hidden picks without editing tasks, locked positions or undo',
+    (t) async {
+      await mount(t);
+      try {
+        final c = controller(t);
+        await tap(t, key('layout-free'));
+        await tap(t, card(a));
+        await tap(t, key('layout-lock'));
+        final board = await load();
+        final backup = await plans.exportBackup();
+        await tap(t, key('workspace-multi'));
+        await tap(t, card(b));
+        await tap(t, card(week));
+        expect(c.editor.count, 2);
+        await tap(t, find.text('全部折叠'));
+        expect(c.editor.nodeIds, isEmpty);
+        expect(c.selected?.nodeId, 'independent');
+        expect(c.layout.canReverse, isTrue);
+        await tap(t, find.text('全部展开'));
+        expect(c.editor.nodeIds, isEmpty);
+        expect(c.layout.locked(id(a)), isTrue);
+        expect(card(a), findsOneWidget);
+        expect((await load()).revision, board.revision);
+        expect((await load()).positions, board.positions);
+        expect(await plans.exportBackup(), backup);
       } finally {
         await close(t);
       }

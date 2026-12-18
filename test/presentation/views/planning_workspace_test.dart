@@ -22,7 +22,6 @@ import 'package:plantree/presentation/providers/shell_navigation_provider.dart';
 import 'package:plantree/presentation/views/planning_preview/calendar_history.dart';
 import 'package:plantree/presentation/views/planning_preview/preview_inspector.dart';
 import 'package:plantree/presentation/views/planning_preview/preview_workspace.dart';
-import 'package:plantree/presentation/views/tree_review/tree_review_view.dart';
 
 void main() {
   late AppDatabase db;
@@ -340,7 +339,33 @@ void main() {
       mobile ? TargetPlatform.android : TargetPlatform.windows,
     );
     testWidgets(
-      'More opens classic, both primary tabs return directly and keep time zoom, mobile=$mobile',
+      'planning accounts open the dual planning workspace, mobile=$mobile',
+      (t) async {
+        await tasks.createTask(
+          const CreateTaskInput(
+            title: '旧版任务',
+            granularity: Granularity.day,
+            periodKey: '2026-12-31',
+          ),
+        );
+        await openTree(t, phone: mobile);
+        try {
+          expect(find.byType(PreviewWorkspace), findsOneWidget);
+          expect(key('workspace-tab-goal'), findsOneWidget);
+          expect(key('workspace-tab-time'), findsOneWidget);
+          expect(find.text('经典树图'), findsNothing);
+          await tap(t, find.byTooltip('切换到列表'));
+          expect(find.text('旧版任务'), findsOneWidget);
+          expect(t.takeException(), isNull);
+        } finally {
+          await t.pumpWidget(const SizedBox.shrink());
+        }
+      },
+      variant: platform,
+    );
+
+    testWidgets(
+      'V3 only exposes goal and time and preserves time zoom, mobile=$mobile',
       (t) async {
         final item = await tasks.createTask(
           const CreateTaskInput(
@@ -351,19 +376,17 @@ void main() {
         );
         await openTree(t, phone: mobile);
         try {
-          void tabs({bool classic = false}) {
-            final labels = ['按目标', '按时间', if (classic) '经典树图'];
-            expect(
-              key('workspace-more'),
-              classic ? findsNothing : findsOneWidget,
-            );
-            if (!classic) expect(find.text('经典树图'), findsNothing);
+          void tabs() {
+            final labels = ['按目标', '按时间'];
+            expect(key('workspace-more'), findsNothing);
+            expect(key('workspace-tab-classic'), findsNothing);
+            expect(find.text('经典树图'), findsNothing);
+            expect(key('mobile_tree_mode'), findsNothing);
             final y = t.getCenter(find.text(labels.first)).dy;
             for (final label in labels) {
               expect(find.text(label), findsOneWidget);
               expect(t.getCenter(find.text(label)).dy, closeTo(y, 2));
             }
-            expect(find.text('返回双树'), findsNothing);
           }
 
           if (mobile) {
@@ -377,10 +400,8 @@ void main() {
             find.byType(InteractiveViewer),
           );
           final before = viewer.transformationController!.value.clone();
-          await tap(t, key('workspace-more'));
-          await tap(t, find.text('经典树图'));
-          tabs(classic: true);
-          expect(find.byType(PreviewWorkspace), findsNothing);
+          await tap(t, find.text('按目标'));
+          tabs();
           await tap(t, find.text('按时间'));
           tabs();
           expect(find.text('2026-12'), findsWidgets);
@@ -389,11 +410,6 @@ void main() {
             find.byType(InteractiveViewer),
           );
           expect(restored.transformationController!.value, before);
-          await tap(t, find.text('按目标'));
-          await tap(t, find.text('按时间'));
-          expect(restored.transformationController!.value, before);
-          await tap(t, key('workspace-more'));
-          await tap(t, find.text('经典树图'));
           await tap(t, find.text('按目标'));
           expect(find.text('2026-12'), findsNothing);
           expect(t.takeException(), isNull);
@@ -639,7 +655,7 @@ void main() {
   );
 
   testWidgets(
-    'lists remember their separate reading locations across classic and both tabs',
+    'lists remember separate reading locations across the two perspectives',
     (t) async {
       for (var i = 0; i < 24; i++) {
         await tasks.createTask(
@@ -674,8 +690,6 @@ void main() {
         await wheel(160);
         final time = position();
         expect(time, greaterThan(0));
-        await tap(t, key('workspace-more'));
-        await tap(t, find.text('经典树图'));
         await tap(t, find.text('按目标'));
         expect(position(), goal);
         await tap(t, find.text('按时间'));
@@ -792,12 +806,8 @@ void main() {
       await tap(t, find.text('临时显示中 · 恢复筛选'));
       expect(key('open-task:$id'), findsNothing);
       await tap(t, find.text('未找到匹配任务 · 清除筛选'));
-      await tap(t, key('workspace-more'));
-      await tap(t, find.text('经典树图'));
-      expect(find.byType(TreeReviewView), findsOneWidget);
       await tap(t, find.text('按目标'));
       expect(find.byType(PreviewWorkspace), findsOneWidget);
-      expect(ref.read(planningNavigationProvider).classic, isFalse);
       await tasks.createTask(
         const CreateTaskInput(
           title: '另一端的修改',
@@ -806,7 +816,6 @@ void main() {
         ),
       );
       await t.pumpAndSettle();
-      // Classic keeps the prior dual-tree list mode.
       expect(find.byTooltip('切换到树形图'), findsOneWidget);
       expect(find.text('另一端的修改'), findsWidgets);
       expect(t.takeException(), isNull);

@@ -8,7 +8,7 @@ import '../../domain/models/task_item.dart';
 import '../widgets/period_formatters.dart';
 import '../widgets/task_workflow_helper.dart';
 import 'mobile_day_schedule_actions.dart';
-import 'mobile_goal_tree.dart';
+import 'mobile_task_relations_dialog.dart';
 import 'mobile_task_row.dart';
 
 /// Shared by the inline week agenda and the date / month detail sheet.

@@ -9,8 +9,8 @@ import '../../domain/models/granularity.dart';
 import '../providers/day_view_providers.dart';
 import '../widgets/linear_surface_button.dart';
 import '../widgets/task_workflow_helper.dart';
-import 'mobile_goal_tree.dart';
 import 'mobile_segment.dart';
+import 'mobile_task_relations_dialog.dart';
 import 'mobile_task_row.dart';
 
 part 'mobile_day_upper_goals.dart';

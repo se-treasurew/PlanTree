@@ -11,12 +11,9 @@ import '../../domain/models/task_tree_node.dart';
 import '../providers/day_view_providers.dart';
 import '../providers/planning_providers.dart';
 import '../providers/repository_providers.dart';
-import '../providers/shell_navigation_provider.dart';
-import '../providers/workspace_providers.dart';
 import '../widgets/linear_surface_button.dart';
 import '../widgets/task_workflow_helper.dart';
 import 'mobile_goal_tree_branch.dart';
-import 'mobile_goal_tree_orientation.dart';
 import 'mobile_task_actions.dart' show childGranularityFor;
 import 'mobile_tree_reparent_actions.dart';
 
@@ -79,17 +76,7 @@ class _RelationSheet extends ConsumerWidget {
 
     void openInGoalTree() {
       Navigator.of(context).pop();
-      if (ref.read(planningRepositoryProvider) != null) {
-        ref.read(planningNavigationProvider.notifier).locate(focusId);
-        return;
-      }
-      ref
-          .read(treeOverviewModeProvider.notifier)
-          .select(TreeOverviewMode.graph);
-      ref
-          .read(mobileTreeFocusProvider.notifier)
-          .select(focusId, bumpRequest: true);
-      ref.read(shellNavigationProvider.notifier).select(AppSection.treeReview);
+      ref.read(planningNavigationProvider.notifier).locate(focusId);
     }
 
     return Column(

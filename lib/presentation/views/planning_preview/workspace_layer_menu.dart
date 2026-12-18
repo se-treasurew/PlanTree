@@ -153,7 +153,7 @@ class _Layers extends StatelessWidget {
                   option(CanvasLayer.independent, '独立任务及其分支'),
                   option(CanvasLayer.completed, '已完成任务'),
                   option(CanvasLayer.cancelled, '已取消任务'),
-                  if (c.byTime)
+                  if (c.byTime && !c.tasksOnly)
                     option(
                       CanvasLayer.history,
                       filtered ? '历史安排 · 清除筛选后可用' : '历史安排',
@@ -162,7 +162,7 @@ class _Layers extends StatelessWidget {
                   section('关系'),
                   option(CanvasLayer.links, '分支连线'),
                   option(CanvasLayer.crossPeriod, '跨期标识与连线'),
-                  if (c.byTime)
+                  if (c.byTime && !c.tasksOnly)
                     option(
                       CanvasLayer.historyLinks,
                       '历史安排连线',
@@ -172,12 +172,13 @@ class _Layers extends StatelessWidget {
                           layers.shows(CanvasLayer.links),
                     ),
                   section('卡片与画布'),
-                  option(CanvasLayer.colors, '任务与目标色标'),
+                  option(CanvasLayer.colors, c.tasksOnly ? '任务色标' : '任务与目标色标'),
                   option(CanvasLayer.notes, '放大时显示备注'),
-                  option(
-                    CanvasLayer.guides,
-                    c.timeLanes && !c.layout.active ? '分栏辅助线' : '吸附网格辅助点',
-                  ),
+                  if (c.timeLanes || !c.tasksOnly)
+                    option(
+                      CanvasLayer.guides,
+                      c.timeLanes && !c.layout.active ? '分栏辅助线' : '吸附网格辅助点',
+                    ),
                 ],
               ),
             ),

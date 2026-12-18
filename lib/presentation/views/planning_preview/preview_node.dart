@@ -106,6 +106,7 @@ class PreviewNode extends StatelessWidget {
     final timeNode = active is WorkspaceTreeController && active.byTime;
     final canMove =
         timeNode &&
+        !active.tasksOnly &&
         !contextOnly &&
         node.task?.isTodo == true &&
         !active.layout.active;

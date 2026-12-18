@@ -7,11 +7,13 @@ import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/granularity.dart';
 import '../../../domain/models/planning_edit.dart';
 import '../../../domain/models/planning_snapshot.dart';
+import '../../widgets/task_context_menu.dart';
 import 'planning_actions.dart';
 import 'planning_dialog.dart';
 import 'planning_editor.dart';
 import 'planning_workflow.dart';
 import 'preview_controller.dart';
+import 'workspace_create_menu.dart';
 import 'workspace_edit_workflow.dart';
 import 'workspace_search.dart';
 
@@ -49,7 +51,7 @@ void _run(
       c.editor.rename(node);
     case _Command.child:
       if (_canAdd(node)) {
-        unawaited(openPlanningEditor(context, c, parent: node));
+        unawaited(createWorkspaceTask(context, c, parent: node));
       } else {
         planningMessage(context, '请选择未归档的长期目标、年、月或周任务，再添加下级。');
       }
@@ -57,7 +59,7 @@ void _run(
       if (node.goal != null) {
         unawaited(openPlanningEditor(context, c, goal: true));
       } else if (task != null && node.archivedBy == null) {
-        unawaited(openPlanningEditor(context, c, sibling: task));
+        unawaited(createWorkspaceTask(context, c, sibling: task));
       }
     case _Command.link:
       if (task != null) {
@@ -95,6 +97,23 @@ Future<void> nodeMenu(
     return;
   }
   c.select(node);
+  if (c.calendarTasks case final workflow?) {
+    final task = node.task;
+    if (task == null) return details();
+    await showTaskContextMenu(
+      context: context,
+      globalPosition: position,
+      task: task,
+      callbacks: workflow.buildMenuCallbacks(
+        task,
+        isSubtreeCollapsed: c.folded.contains(node.nodeId),
+        onToggleSubtree: node.children.isEmpty
+            ? null
+            : () => c.toggleFold(node),
+      ),
+    );
+    return;
+  }
   final box = Overlay.of(context).context.findRenderObject()! as RenderBox;
   final t = context.tokens;
   final menu = await showMenu<_Command>(
@@ -181,7 +200,8 @@ KeyEventResult canvasKey(
       unawaited(searchWorkspace(context, c));
     } else if (key == LogicalKeyboardKey.keyZ ||
         key == LogicalKeyboardKey.keyY) {
-      if (editor.willRedo == (key == LogicalKeyboardKey.keyY)) {
+      if (editor.canReverse &&
+          editor.willRedo == (key == LogicalKeyboardKey.keyY)) {
         unawaited(reverseWorkspace(context, c));
       }
     } else {
@@ -193,6 +213,7 @@ KeyEventResult canvasKey(
   final node = c.selected;
   switch (key) {
     case LogicalKeyboardKey.keyV:
+      if (c.tasksOnly) return skip;
       cancelDrag();
       editor.toggle();
     case LogicalKeyboardKey.escape:
@@ -206,7 +227,7 @@ KeyEventResult canvasKey(
       cancelDrag();
       editor.setPan(true);
     case LogicalKeyboardKey.keyN:
-      unawaited(openPlanningEditor(context, c));
+      unawaited(createWorkspaceTask(context, c));
     case LogicalKeyboardKey.home:
       frame(true);
     case LogicalKeyboardKey.keyF:
@@ -214,7 +235,14 @@ KeyEventResult canvasKey(
     case LogicalKeyboardKey.keyL:
     case LogicalKeyboardKey.keyD:
       final move = key == LogicalKeyboardKey.keyL;
-      if (editor.multi) {
+      final workflow = c.calendarTasks;
+      if (workflow != null) {
+        final task = node?.task;
+        if (task == null || (!move && !task.isTodo)) return skip;
+        unawaited(
+          move ? workflow.openEditDialog(task) : workflow.handleDeferPick(task),
+        );
+      } else if (editor.multi) {
         unawaited(
           runWorkspaceEdit(
             context,

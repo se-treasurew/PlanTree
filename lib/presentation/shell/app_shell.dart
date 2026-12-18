@@ -18,7 +18,6 @@ import '../views/month/month_view.dart';
 import '../views/planning_preview/calendar_history.dart';
 import '../views/planning_preview/workspace_tree.dart';
 import '../views/settings/settings_view.dart';
-import '../views/tree_review/tree_review_view.dart';
 import '../views/week/week_view.dart';
 import '../views/year/year_view.dart';
 import '../widgets/relation_tree_drawer.dart';
@@ -86,7 +85,7 @@ class AppShell extends ConsumerWidget {
       AppSection.week => const WeekView(),
       AppSection.month => const MonthView(),
       AppSection.year => const YearView(),
-      AppSection.treeReview => const WorkspaceTree(classic: TreeReviewView()),
+      AppSection.treeReview => const WorkspaceTree(),
       AppSection.settings => const SettingsView(),
     };
     return section.granularity == null

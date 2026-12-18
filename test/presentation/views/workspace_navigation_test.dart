@@ -120,10 +120,7 @@ void main() {
             valueListenable: visible ?? const AlwaysStoppedAnimation(true),
             builder: (_, show, child) =>
                 show ? child! : const SizedBox.shrink(),
-            child: WorkspaceTree(
-              classic: const SizedBox.shrink(),
-              mobile: mobile,
-            ),
+            child: WorkspaceTree(mobile: mobile),
           ),
         ),
       ),

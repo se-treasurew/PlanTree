@@ -23,7 +23,9 @@ Future<void> chooseTreeFilter(
           Text('筛选当前任务', style: Theme.of(context).textTheme.titleMedium),
           SizedBox(height: t.space2),
           Text(
-            c.timeLanes
+            c.tasksOnly
+                ? '筛选时保留上级路径，数量只统计匹配的任务。'
+                : c.timeLanes
                 ? '在当前时间范围内筛选。仅统计匹配任务，隐藏历史安排。'
                 : '筛选时保留上级路径，隐藏历史安排。数量只统计匹配的任务。',
             style: Theme.of(context).textTheme.bodySmall

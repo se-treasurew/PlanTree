@@ -77,7 +77,9 @@ class CanvasControls extends StatelessWidget {
     final canFocus = c is WorkspaceTreeController && c.editor.multi
         ? c.editor.count > 0
         : c.selected != null;
-    final layout = c is WorkspaceTreeController ? c.layout : null;
+    final layout = c is WorkspaceTreeController && !c.tasksOnly
+        ? c.layout
+        : null;
     if (layout != null && layout.error != null) {
       return Center(
         child: LinearSurfaceButton(
@@ -141,7 +143,10 @@ class CanvasControls extends StatelessWidget {
           SizedBox(width: t.space1),
           mode(true),
         ],
-      if (c is WorkspaceTreeController && c.timeLanes && !c.editor.multi)
+      if (c is WorkspaceTreeController &&
+          !c.tasksOnly &&
+          c.timeLanes &&
+          !c.editor.multi)
         TimeLaneVisit(controller: c, touch: touch, showLabel: stacked),
     ];
     if (stacked) {
@@ -161,13 +166,14 @@ class CanvasControls extends StatelessWidget {
               ),
             ),
           ),
-          SizedBox(
-            height: t.touchTargetMin,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Row(mainAxisSize: MainAxisSize.min, children: modes),
+          if (modes.isNotEmpty)
+            SizedBox(
+              height: t.touchTargetMin,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(mainAxisSize: MainAxisSize.min, children: modes),
+              ),
             ),
-          ),
         ],
       );
     }

@@ -5,6 +5,7 @@ import '../../../domain/services/planning_filter_service.dart';
 import '../../widgets/linear_surface_button.dart';
 import 'planning_editor.dart';
 import 'preview_controller.dart';
+import 'workspace_create_menu.dart';
 
 class PlanningEmpty extends StatelessWidget {
   const PlanningEmpty({
@@ -45,6 +46,17 @@ class PlanningEmpty extends StatelessWidget {
         child: LinearSurfaceButton(
           label: '该月暂无安排 · 查看全部任务',
           onTap: () => live.setTimeScope(onlyMonth: false),
+        ),
+      );
+    }
+    if (live != null && live.tasksOnly) {
+      return Center(
+        child: LinearSurfaceButton(
+          label: '新建任务',
+          icon: Icons.add,
+          isPrimary: true,
+          touchTarget: true,
+          onTap: () => createWorkspaceTask(context, live),
         ),
       );
     }

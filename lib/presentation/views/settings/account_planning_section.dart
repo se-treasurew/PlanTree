@@ -146,7 +146,7 @@ class _AccountPlanningState extends ConsumerState<AccountPlanningSection> {
             label: active ? '已启用双树同步' : '当前使用旧版同步',
             description: active
                 ? '长期目标、任务与历史一起同步。遇到服务器恢复时，请先核对同步状态。'
-                : '保留原树图。可检查服务器是否支持双树，检查不会自动升级账号。',
+                : '可按目标和时间查看、编辑普通任务。同步长期目标和计划历史需手动升级，检查服务器不会自动升级账号。',
             trailing: Wrap(
               spacing: t.space2,
               runSpacing: t.space2,

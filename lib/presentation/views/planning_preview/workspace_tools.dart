@@ -41,8 +41,8 @@ class WorkspaceTools extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       spacing: context.tokens.space1,
       children: [
-        if (wide) ...[
-          if (c.graph) WorkspaceLayerButton(controller: c),
+        if (wide && c.graph) WorkspaceLayerButton(controller: c),
+        if (wide && !c.tasksOnly) ...[
           if (c.graph)
             LinearSurfaceButton(
               tooltip: '画布快捷键',
@@ -63,19 +63,20 @@ class WorkspaceTools extends StatelessWidget {
           touchTarget: touch,
           onTap: () => searchWorkspace(context, c),
         ),
-        SizedBox(
-          width: !wide && touch ? context.tokens.touchTargetMin : null,
-          child: LinearSurfaceButton(
-            key: const ValueKey('workspace-multi'),
-            tooltip: editor.multi ? '退出多选' : '多选',
-            icon: wide ? Icons.checklist : null,
-            label: editor.multi ? '退出' : '多选',
-            compact: true,
-            touchTarget: touch,
-            isActive: editor.multi,
-            onTap: editor.toggle,
+        if (!c.tasksOnly)
+          MediaQuery.withClampedTextScaling(
+            maxScaleFactor: !wide && touch ? 1.2 : double.infinity,
+            child: LinearSurfaceButton(
+              key: const ValueKey('workspace-multi'),
+              tooltip: editor.multi ? '退出多选' : '多选',
+              icon: wide ? Icons.checklist : null,
+              label: editor.multi ? '退出' : '多选',
+              compact: true,
+              touchTarget: touch,
+              isActive: editor.multi,
+              onTap: editor.toggle,
+            ),
           ),
-        ),
       ],
     );
   }
@@ -89,7 +90,7 @@ class WorkspaceTools extends StatelessWidget {
         spacing: context.tokens.space2,
         children: [
           Text('画布快捷键', style: Theme.of(context).textTheme.titleMedium),
-          const Text('先点击树形图。输入文字、列表和经典树图保留各自操作。'),
+          const Text('先点击树形图即可使用画布快捷键。'),
           const Text('V  多选或退出，拖空白框选\nCtrl + 单击  增减选择，Shift + 单击  连选'),
           const Text('双击  改标题，右键  打开菜单\n空格 + 拖动、中键或右键拖动  平移'),
           const Text('自由布局  拖动卡片调位置，多选可一起移动，锁定项留在原地。'),

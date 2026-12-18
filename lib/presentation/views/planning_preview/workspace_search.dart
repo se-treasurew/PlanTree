@@ -107,7 +107,9 @@ Future<void> searchWorkspace(
                       }
                       return Text(
                         results.isEmpty
-                            ? '没有匹配的任务或长期目标'
+                            ? c.tasksOnly
+                                  ? '没有匹配的任务'
+                                  : '没有匹配的任务或长期目标'
                             : '全部周期 · ${results.length} 项 · 定位时展开路径并清除筛选',
                         style: AppTheme.tabular(style.bodySmall!),
                       );

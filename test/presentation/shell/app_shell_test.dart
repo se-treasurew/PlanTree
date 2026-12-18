@@ -11,12 +11,15 @@ import 'package:plantree/app.dart';
 import 'package:plantree/core/platform/desktop_lifecycle_service.dart';
 import 'package:plantree/core/platform/noop_desktop_lifecycle_service.dart';
 import 'package:plantree/data/local/app_database.dart';
+import 'package:plantree/data/repositories/local_planning_repository.dart';
 import 'package:plantree/data/repositories/local_settings_repository.dart';
 import 'package:plantree/data/repositories/local_task_repository.dart';
 import 'package:plantree/domain/models/app_settings.dart';
+import 'package:plantree/presentation/providers/planning_providers.dart';
 import 'package:plantree/presentation/providers/repository_providers.dart';
 import 'package:plantree/presentation/providers/shell_navigation_provider.dart';
 import 'package:plantree/presentation/shell/nav_rail_bar.dart';
+import 'package:plantree/presentation/views/planning_preview/preview_workspace.dart';
 
 class _TestDesktopLifecycle extends NoopDesktopLifecycleService {
   _TestDesktopLifecycle({super.isTrayActive = true})
@@ -105,6 +108,10 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await db.close();
     });
+    final planning = LocalPlanningRepository(
+      db,
+      clock: () => DateTime(2026, 11, 30, 9, 0),
+    );
 
     await tester.pumpWidget(
       ProviderScope(
@@ -113,6 +120,7 @@ void main() {
             lifecycle ?? NoopDesktopLifecycleService(),
           ),
           taskRepositoryProvider.overrideWithValue(LocalTaskRepository(db)),
+          planningRepositoryProvider.overrideWithValue(planning),
           settingsRepositoryProvider.overrideWithValue(
             settingsFactory?.call(db) ?? LocalSettingsRepository(db),
           ),
@@ -162,7 +170,9 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey<String>('nav_tree')));
     await tester.pumpAndSettle();
-    expect(workspaceTitle(tester), '目标树总览');
+    expect(find.byType(PreviewWorkspace), findsOneWidget);
+    expect(find.text('按目标'), findsOneWidget);
+    expect(find.text('按时间'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey<String>('nav_settings')));
     await tester.pumpAndSettle();

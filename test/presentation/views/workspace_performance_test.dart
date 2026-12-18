@@ -110,7 +110,6 @@ class _Fixture {
       workspace: repo,
       anchor: _today,
       openCalendar: (_) {},
-      openClassic: () {},
       openSettings: () {},
     );
     if (time) c.switchPerspective(TreePerspective.time);

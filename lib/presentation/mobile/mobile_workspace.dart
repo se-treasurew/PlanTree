@@ -16,7 +16,6 @@ import '../views/planning_preview/workspace_tree.dart';
 import '../views/settings/settings_view.dart';
 import 'mobile_bottom_navigation.dart';
 import 'mobile_exit_dialog.dart';
-import 'mobile_goal_tree.dart';
 import 'mobile_goal_tree_orientation.dart';
 import 'mobile_period_view.dart';
 
@@ -111,10 +110,7 @@ class _MobileWorkspaceState extends ConsumerState<MobileWorkspace> {
         showDesktopSections: false,
         platformSettings: widget.platformSettings,
       ),
-      AppSection.treeReview => const WorkspaceTree(
-        classic: MobileGoalTree(),
-        mobile: true,
-      ),
+      AppSection.treeReview => const WorkspaceTree(mobile: true),
       _ => PlanningCalendar(
         granularity: section.granularity!,
         child: MobilePeriodView(

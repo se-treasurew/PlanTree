@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/app_settings.dart';
 import '../../../domain/models/planning_snapshot.dart';
 import '../../../domain/models/task_item.dart';
@@ -15,10 +14,10 @@ import '../../providers/shell_navigation_provider.dart';
 import '../../providers/workspace_providers.dart';
 import '../../widgets/linear_surface_button.dart';
 import '../../widgets/period_detail_dialog.dart';
+import '../../widgets/task_workflow_helper.dart';
 import 'preview_controller.dart';
 import 'preview_node.dart';
 import 'preview_workspace.dart';
-import 'workspace_view_tabs.dart';
 
 // Keep display preferences when a calendar replaces the tree in the shell.
 // A repository change (including sign-out) starts a new workspace session.
@@ -28,9 +27,7 @@ final _layerSessionProvider = Provider<WorkspaceLayerSession>((ref) {
 });
 
 class WorkspaceTree extends ConsumerWidget {
-  const WorkspaceTree({super.key, required this.classic, this.mobile = false});
-
-  final Widget classic;
+  const WorkspaceTree({super.key, this.mobile = false});
   final bool mobile;
 
   void _openCalendar(BuildContext context, WidgetRef ref, TaskItem task) {
@@ -67,11 +64,11 @@ class WorkspaceTree extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final repo = ref.watch(planningRepositoryProvider);
-    if (repo == null) return classic;
     final session = ref.watch(_layerSessionProvider);
     final location = ref.watch(planningNavigationProvider);
-    final nav = ref.read(planningNavigationProvider.notifier);
-    final data = ref.watch(currentPlanningProvider);
+    final data = repo == null
+        ? ref.watch(currentTaskTreeProvider)
+        : ref.watch(currentPlanningProvider(repo));
     return PlanningCalendarViews(
       settings:
           ref.watch(appSettingsStreamProvider).value ?? AppSettings.defaults,
@@ -81,22 +78,34 @@ class WorkspaceTree extends ConsumerWidget {
         error: (_, _) => Center(
           child: LinearSurfaceButton(
             label: '无法读取规划，点击重试',
-            onTap: () => ref.invalidate(currentPlanningProvider),
+            onTap: () {
+              if (repo == null) {
+                ref.invalidate(allLiveTasksProvider);
+              } else {
+                ref.invalidate(currentPlanningProvider(repo));
+              }
+            },
           ),
         ),
-        data: (current) => _TreePanes(
-          key: ValueKey((repo, location.taskId, location.visit)),
-          classic: classic,
-          showClassic: location.classic,
+        data: (current) => _PlanningPane(
+          key: ValueKey((repo, location)),
           snapshot: current,
           createWorkspace: () => WorkspaceTreeController(
             current,
             workspace: repo,
+            taskWorkflow: repo == null
+                ? (anchor) => TaskWorkflowHelper(
+                    context: context,
+                    ref: ref,
+                    anchorDate: anchor,
+                    today: ref.read(localCalendarDayProvider),
+                    fullScreenEditor: mobile,
+                  )
+                : null,
             layerSession: session,
             anchor: ref.read(selectedDateProvider),
             taskId: location.taskId,
             visit: location.visit,
-            openClassic: () => nav.showClassic(true),
             openCalendar: (task) => _openCalendar(context, ref, task),
             openSettings: () => ref
                 .read(shellNavigationProvider.notifier)
@@ -108,35 +117,27 @@ class WorkspaceTree extends ConsumerWidget {
   }
 }
 
-class _TreePanes extends ConsumerStatefulWidget {
-  const _TreePanes({
+class _PlanningPane extends ConsumerStatefulWidget {
+  const _PlanningPane({
     super.key,
-    required this.classic,
-    required this.showClassic,
     required this.snapshot,
     required this.createWorkspace,
   });
-  final Widget classic;
-  final bool showClassic;
   final PlanningSnapshot snapshot;
   final WorkspaceTreeController Function() createWorkspace;
 
   @override
-  ConsumerState<_TreePanes> createState() => _TreePanesState();
+  ConsumerState<_PlanningPane> createState() => _PlanningPaneState();
 }
 
-/// Mount classic only on first use. Keep the live cameras, list offsets and
-/// fold state when switching, without watching month history in the background.
-class _TreePanesState extends ConsumerState<_TreePanes> {
+/// Keep the cameras and selection across live updates to the same workspace.
+class _PlanningPaneState extends ConsumerState<_PlanningPane> {
   late final _controller = widget.createWorkspace();
-  bool _visitedClassic = false;
 
   @override
-  void didUpdateWidget(_TreePanes oldWidget) {
+  void didUpdateWidget(_PlanningPane oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.showClassic) {
-      if (!oldWidget.showClassic) _controller.pauseHistory();
-    } else if (oldWidget.showClassic || widget.snapshot != oldWidget.snapshot) {
+    if (widget.snapshot != oldWidget.snapshot) {
       _controller.refresh(widget.snapshot);
     }
   }
@@ -147,65 +148,9 @@ class _TreePanesState extends ConsumerState<_TreePanes> {
     super.dispose();
   }
 
-  void _switch(TreePerspective? next) {
-    if (next == null) return;
-    // An edit made in classic may have moved the selected task to a new month.
-    if (_controller.data != widget.snapshot) {
-      _controller.refresh(widget.snapshot);
-    }
-    _controller.switchPerspective(next);
-    ref.read(planningNavigationProvider.notifier).showClassic(false);
-  }
-
   @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    _visitedClassic |= widget.showClassic;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        Visibility(
-          visible: !widget.showClassic,
-          maintainState: true,
-          child: PreviewWorkspace(
-            workspaceController: _controller,
-            files: ref.watch(backupFileServiceProvider),
-          ),
-        ),
-        if (_visitedClassic)
-          Visibility(
-            visible: widget.showClassic,
-            maintainState: true,
-            child: Column(
-              children: [
-                LayoutBuilder(
-                  builder: (context, bounds) {
-                    final mobile =
-                        Theme.of(context).platform == TargetPlatform.android;
-                    final compact = mobile || bounds.maxWidth < 640;
-                    return ColoredBox(
-                      color: t.bgSurface,
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(
-                          vertical: t.space1,
-                          horizontal: compact ? t.space1 : t.space3,
-                        ),
-                        child: WorkspaceViewTabs(
-                          selected: null,
-                          onSelect: _switch,
-                          touch: compact,
-                          compact: compact,
-                        ),
-                      ),
-                    );
-                  },
-                ),
-                Divider(height: t.borderWidth, color: t.borderSubtle),
-                Expanded(child: widget.classic),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => PreviewWorkspace(
+    workspaceController: _controller,
+    files: ref.watch(backupFileServiceProvider),
+  );
 }

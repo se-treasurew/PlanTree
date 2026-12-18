@@ -128,7 +128,9 @@ class _PreviewHistoryState extends State<PreviewHistory> {
             style: small,
           ),
           SizedBox(height: t.space2),
-          if (!data.isTrial &&
+          if (controller is WorkspaceTreeController && controller.tasksOnly)
+            Text('旧版同步只记录首次周期、当前周期和顺延次数。', style: small)
+          else if (!data.isTrial &&
               incomplete &&
               (data.readOnly || task.deferCount > 0))
             Text('早期备份仅保留首次周期、当前周期和顺延次数，无法还原中间经过。', style: small),

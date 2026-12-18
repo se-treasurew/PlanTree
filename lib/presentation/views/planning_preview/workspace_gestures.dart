@@ -7,11 +7,10 @@ import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/planning_snapshot.dart';
 import '../../../domain/models/task_item.dart';
 import '../../../domain/services/planning_drop_service.dart';
-import '../tree_review/tree_graph_canvas.dart';
 import 'planning_dialog.dart';
-import 'planning_editor.dart';
 import 'preview_controller.dart';
 import 'workspace_commands.dart';
+import 'workspace_create_menu.dart';
 import 'workspace_edit_workflow.dart';
 import 'workspace_reschedule.dart';
 import 'workspace_task_drag.dart';
@@ -25,7 +24,8 @@ void openWorkspaceNode(
   final keys = HardwareKeyboard.instance;
   final editor = c.editor;
   if (editor.suppressCardTap) return;
-  if (editor.multi || keys.isControlPressed || keys.isShiftPressed) {
+  if (!c.tasksOnly &&
+      (editor.multi || keys.isControlPressed || keys.isShiftPressed)) {
     if (editor.accepts(node)) {
       editor.pick(node, range: keys.isShiftPressed);
     } else {
@@ -36,7 +36,11 @@ void openWorkspaceNode(
   if (Theme.of(context).platform != TargetPlatform.android &&
       (node.task != null || node.goal != null) &&
       editor.doubleClick(node.nodeId)) {
-    editor.rename(node);
+    if (c.calendarTasks case final workflow?) {
+      if (node.task case final task?) unawaited(workflow.openEditDialog(task));
+    } else {
+      editor.rename(node);
+    }
     return;
   }
   open();
@@ -61,7 +65,7 @@ class WorkspaceCanvasArea extends StatelessWidget {
         if (c.editor.multi) return;
         final scale = await showTreeCreateMenu(context, details.globalPosition);
         if (scale != null && context.mounted) {
-          await openPlanningEditor(context, c, initialScale: scale);
+          await createWorkspaceTask(context, c, initialScale: scale);
         }
       },
       child: child,
@@ -115,7 +119,8 @@ class WorkspaceGestures extends StatelessWidget {
       child: child,
     );
     if (controller.editor.multi) return child;
-    if (node.kind == DisplayKind.archive ||
+    if (controller.tasksOnly ||
+        node.kind == DisplayKind.archive ||
         controller.layout.active ||
         (controller.graph && !controller.layout.ready)) {
       return card;

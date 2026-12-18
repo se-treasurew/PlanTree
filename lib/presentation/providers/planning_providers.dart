@@ -7,29 +7,35 @@ import '../../domain/services/planning_projection_service.dart';
 import 'day_view_providers.dart';
 import 'shell_navigation_provider.dart';
 
-/// Null keeps an unupgraded account on its original, fully editable tree.
+/// Null means this account still syncs ordinary tasks only. The two views
+/// remain available without opting into planning storage or history.
 final planningRepositoryProvider = Provider<PlanningWorkspaceRepository?>(
   (_) => null,
 );
 
-final currentPlanningProvider = StreamProvider.autoDispose<PlanningSnapshot>((
-  ref,
-) {
-  ref.watch(localCalendarDayProvider);
-  return ref.watch(planningRepositoryProvider)!.watchCurrent();
+final currentPlanningProvider = StreamProvider.autoDispose
+    .family<PlanningSnapshot, PlanningWorkspaceRepository>((ref, repository) {
+      ref.watch(localCalendarDayProvider);
+      return repository.watchCurrent();
+    });
+
+// Share the calendar stream with the editor, including parent candidates.
+// The projection itself has no planning write or backup capabilities.
+final currentTaskTreeProvider = Provider.autoDispose((ref) {
+  final today = ref.watch(localCalendarDayProvider);
+  return ref
+      .watch(allLiveTasksProvider)
+      .whenData((tasks) => PlanningSnapshot(tasks: tasks, today: today));
 });
 
-typedef PlanningLocation = ({bool classic, String? taskId, PlanRecord? visit});
+typedef PlanningLocation = ({String? taskId, PlanRecord? visit});
 
 class PlanningNavigation extends Notifier<PlanningLocation> {
   @override
-  PlanningLocation build() => (classic: false, taskId: null, visit: null);
-
-  void showClassic(bool value) =>
-      state = (classic: value, taskId: state.taskId, visit: state.visit);
+  PlanningLocation build() => (taskId: null, visit: null);
 
   void locate(String taskId, {PlanRecord? visit}) {
-    state = (classic: false, taskId: taskId, visit: visit);
+    state = (taskId: taskId, visit: visit);
     ref.read(shellNavigationProvider.notifier).select(AppSection.treeReview);
   }
 }

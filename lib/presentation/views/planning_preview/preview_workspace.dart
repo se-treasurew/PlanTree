@@ -10,7 +10,6 @@ import '../../../domain/repositories/planning_repository.dart';
 import '../../../domain/services/planning_trial.dart';
 import 'planning_actions.dart';
 import 'planning_dialog.dart';
-import 'planning_editor.dart';
 import 'planning_empty.dart';
 import 'preview_canvas.dart';
 import 'preview_controller.dart';
@@ -19,6 +18,7 @@ import 'preview_inspector.dart';
 import 'preview_node.dart';
 import 'preview_source.dart';
 import 'preview_toolbar.dart';
+import 'workspace_create_menu.dart';
 import 'workspace_gestures.dart';
 import 'workspace_selection_panel.dart';
 import 'workspace_toolbar.dart';
@@ -91,9 +91,9 @@ class _PreviewWorkspaceState extends State<PreviewWorkspace> {
   }
 
   void _create(TreeDisplayNode? parent) => unawaited(
-    _controller.data.isLocal
-        ? openPlanningEditor(context, _controller, parent: parent)
-        : showTrialComposer(context, _controller, parent: parent),
+    _controller.data.isTrial
+        ? showTrialComposer(context, _controller, parent: parent)
+        : createWorkspaceTask(context, _controller, parent: parent),
   );
 
   Widget _details({required bool sheet}) => PreviewInspector(

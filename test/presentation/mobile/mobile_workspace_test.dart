@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:plantree/core/theme/app_theme.dart';
 import 'package:plantree/data/local/app_database.dart';
+import 'package:plantree/data/repositories/local_planning_repository.dart';
 import 'package:plantree/data/repositories/local_settings_repository.dart';
 import 'package:plantree/data/repositories/local_task_repository.dart';
 import 'package:plantree/domain/models/granularity.dart';
@@ -17,6 +18,7 @@ import 'package:plantree/domain/services/sync_engine.dart';
 import 'package:plantree/presentation/mobile/mobile_workspace.dart';
 import 'package:plantree/presentation/providers/account_sync_providers.dart';
 import 'package:plantree/presentation/providers/day_view_providers.dart';
+import 'package:plantree/presentation/providers/planning_providers.dart';
 import 'package:plantree/presentation/providers/repository_providers.dart';
 import 'package:plantree/presentation/providers/shell_navigation_provider.dart';
 
@@ -44,11 +46,16 @@ void main() {
       await db.close();
     });
     final LocalTaskRepository tasks = LocalTaskRepository(db);
+    final LocalPlanningRepository planning = LocalPlanningRepository(
+      db,
+      clock: clock ?? () => DateTime(2026, 12, 2),
+    );
     final LocalSettingsRepository settings = LocalSettingsRepository(db);
     await seed?.call(tasks, settings);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          planningRepositoryProvider.overrideWithValue(planning),
           taskRepositoryProvider.overrideWithValue(tasks),
           settingsRepositoryProvider.overrideWithValue(settings),
           localClockProvider.overrideWithValue(

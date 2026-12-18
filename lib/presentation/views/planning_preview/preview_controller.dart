@@ -22,6 +22,7 @@ import '../../../domain/services/planning_projection_service.dart';
 import '../../../domain/services/planning_trial.dart';
 import '../../../domain/services/time_lane_service.dart';
 import '../../../domain/services/tree_graph_layout_service.dart';
+import '../../widgets/task_workflow_helper.dart';
 
 part 'workspace_editor.dart';
 part 'workspace_layers.dart';

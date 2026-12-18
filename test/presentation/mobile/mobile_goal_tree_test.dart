@@ -12,10 +12,13 @@ import 'package:plantree/domain/models/task_item.dart';
 import 'package:plantree/domain/models/task_status.dart';
 import 'package:plantree/domain/repositories/task_repository.dart';
 import 'package:plantree/domain/services/tree_graph_layout_service.dart';
+import 'package:plantree/presentation/mobile/mobile_goal_tree.dart';
 import 'package:plantree/presentation/mobile/mobile_goal_tree_graph.dart';
 import 'package:plantree/presentation/mobile/mobile_goal_tree_graph_scene.dart';
 import 'package:plantree/presentation/mobile/mobile_workspace.dart';
 import 'package:plantree/presentation/providers/repository_providers.dart';
+
+import '../tree_component_host.dart';
 
 void main() {
   Finder key(String value) => find.byKey(ValueKey<String>(value));
@@ -120,8 +123,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(key('mobile_nav_tree'));
-    await tester.pumpAndSettle();
+    await showTreeComponent(tester, const MobileGoalTree());
     return tasks;
   }
 
@@ -495,7 +497,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('automatic layout rotates and a manual direction survives tabs', (
+  testWidgets('automatic layout rotates and a manual direction survives remounting', (
     WidgetTester tester,
   ) async {
     late TaskItem month;
@@ -525,10 +527,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(key('mobile_tree_edit_${month.id}').hitTestable(), findsOneWidget);
 
-    await tester.tap(key('mobile_nav_calendar'));
+    Navigator.of(tester.element(find.byType(MobileGoalTree))).pop();
     await tester.pumpAndSettle();
-    await tester.tap(key('mobile_nav_tree'));
-    await tester.pumpAndSettle();
+    await showTreeComponent(tester, const MobileGoalTree());
     tester.view.physicalSize = const Size(640, 360);
     await tester.pumpAndSettle();
     expect(scene(tester).layout.orientation, TreeGraphOrientation.vertical);

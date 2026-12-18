@@ -29,7 +29,7 @@ class WorkspaceLayout {
   bool snapToGrid = false;
 
   bool get active => _c.graph && _board?.free == true;
-  bool get loading => _board == null && error == null;
+  bool get loading => !_c.tasksOnly && _board == null && error == null;
   bool get ready => _board != null && !_saving && !_c.saving && error == null;
   bool get canReverse => active && ready && _undo != null;
   bool get redo => _undo?.redo ?? false;
@@ -99,7 +99,7 @@ class WorkspaceLayout {
       _c.cameras[TreePerspective.time] = camera;
     }
     _key = key;
-    unawaited(_load(key));
+    if (!_c.tasksOnly) unawaited(_load(key));
   }
 
   Future<void> _load(String key) async {

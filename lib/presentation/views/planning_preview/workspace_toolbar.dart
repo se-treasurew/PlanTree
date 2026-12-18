@@ -100,8 +100,7 @@ class WorkspaceToolbar extends StatelessWidget {
     final editing = c.editor.multi;
     final tools = WorkspaceTools(controller: c, wide: wide, touch: touch);
     if (singleRow && editing) return WorkspaceMultiBar(controller: c);
-    // Reserve the same space for tabs before and after the first undoable
-    // change. Shrinking all three inside a FittedBox can make taps unreliable.
+    // Leave enough room for both tabs when the first undo action appears.
     final splitTools =
         mobile &&
         (bounds.maxWidth < 480 ||
@@ -129,7 +128,7 @@ class WorkspaceToolbar extends StatelessWidget {
           compact: !wide,
           showLabel: splitTools && !singleRow,
         ),
-      if (!filtered)
+      if (!filtered && !c.tasksOnly)
         button(
           Icons.history,
           c.showHistory ? '隐藏历史安排' : '显示历史安排',
@@ -166,19 +165,18 @@ class WorkspaceToolbar extends StatelessWidget {
               flex: singleRow && !c.byTime ? 4 : 1,
               child: WorkspaceViewTabs(
                 selected: c.perspective,
-                compact: small || mobile,
-                touch: touch,
-                onSelect: (view) =>
-                    view == null ? c.openClassic() : c.switchPerspective(view),
+                compact: touch,
+                onSelect: c.switchPerspective,
               ),
             ),
             if (singleRow) ...(splitTools ? month : controls),
+            WorkspaceBranchControls(controller: c, wide: wide, touch: touch),
             if (!splitTools) tools,
             if (mobile)
               const MobileGoalTreeOrientationButton(showGraphOptions: false),
             button(
               Icons.add,
-              '新建任务或长期目标',
+              c.tasksOnly ? '新建任务' : '新建任务或长期目标',
               onAdd,
               text: small ? null : '新建',
               primary: true,

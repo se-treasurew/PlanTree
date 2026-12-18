@@ -93,13 +93,20 @@ extension _PrepareCanvas on _PreviewCanvasState {
     if (changed ||
         _request != controller.focusRequest ||
         (shorter && !viewport.hasVisibleNode(_camera.value))) {
-      // Searching explicitly asks to read a single result, even on a phone
-      // where the default four-column overview is zoomed much farther out.
+      final requested = _request != active.focusRequest;
+      _request = active.focusRequest;
+      // Collapse all is a one-time overview, even on a short landscape phone.
+      // Subsequent pans and zooms must survive updates and view switches.
+      if (requested &&
+          active is WorkspaceTreeController &&
+          active.overviewRequested &&
+          free == null) {
+        _frame(all: true);
+        return;
+      }
+      // Search prioritizes reading a single result over the overview.
       final search =
-          lanes &&
-          _request != active.focusRequest &&
-          active.editor.searchRequest == active.focusRequest;
-      _request = controller.focusRequest;
+          lanes && requested && active.editor.searchRequest == _request;
       final saved = switching && controller.selected == null
           ? controller.cameras[_view]
           : null;

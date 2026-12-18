@@ -9,13 +9,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:plantree/core/platform/screen_orientation_service.dart';
 import 'package:plantree/core/theme/app_theme.dart';
 import 'package:plantree/data/local/app_database.dart';
+import 'package:plantree/data/repositories/local_planning_repository.dart';
 import 'package:plantree/data/repositories/local_settings_repository.dart';
 import 'package:plantree/data/repositories/local_task_repository.dart';
 import 'package:plantree/domain/models/granularity.dart';
 import 'package:plantree/domain/repositories/task_repository.dart';
-import 'package:plantree/domain/services/tree_graph_layout_service.dart';
-import 'package:plantree/presentation/mobile/mobile_goal_tree_graph_scene.dart';
 import 'package:plantree/presentation/mobile/mobile_workspace.dart';
+import 'package:plantree/presentation/providers/planning_providers.dart';
 import 'package:plantree/presentation/providers/repository_providers.dart';
 
 void main() {
@@ -78,6 +78,9 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            planningRepositoryProvider.overrideWithValue(
+              LocalPlanningRepository(database),
+            ),
             taskRepositoryProvider.overrideWithValue(tasks),
             settingsRepositoryProvider.overrideWithValue(
               LocalSettingsRepository(database),
@@ -92,7 +95,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tap(tester, 'mobile_nav_tree');
-      await choose(tester, 'mobile_tree_orientation_vertical');
+      expect(key('workspace-tab-goal'), findsOneWidget);
+      await tap(tester, 'workspace-tab-time');
       expect(requests, isEmpty);
 
       await choose(tester, 'mobile_tree_screen_orientation_landscape');
@@ -104,11 +108,10 @@ void main() {
       ]);
       tester.view.physicalSize = const Size(640, 360);
       await tester.pumpAndSettle();
-      final MobileGoalTreeScene scene = tester.widget(
-        find.byType(MobileGoalTreeScene),
-      );
-      expect(scene.layout.orientation, TreeGraphOrientation.vertical);
-      await tap(tester, 'mobile_tree_mode');
+      expect(key('workspace-tab-time'), findsOneWidget);
+      expect(key('workspace-tab-classic'), findsNothing);
+      await tester.tap(find.byTooltip('切换到列表'));
+      await tester.pumpAndSettle();
       await tap(tester, 'mobile_tree_orientation');
       expect(key('mobile_tree_orientation_vertical'), findsNothing);
       await tap(tester, 'mobile_tree_screen_orientation_portrait');

@@ -13,6 +13,7 @@ import 'preview_controller.dart';
 import 'preview_controls.dart';
 import 'preview_history.dart';
 import 'preview_label.dart';
+import 'workspace_task_buttons.dart';
 
 class PreviewInspector extends StatelessWidget {
   const PreviewInspector({
@@ -38,8 +39,7 @@ class PreviewInspector extends StatelessWidget {
     final data = controller.data;
     final task = data.tasks[node?.taskId];
     final record = node?.record;
-    final path =
-        record?.path ?? (task == null ? <String>[] : data.pathFor(task));
+    final path = record?.path ?? (task == null ? [] : data.pathFor(task));
     final style = Theme.of(context).textTheme;
     final small = AppTheme.tabular(
       style.bodySmall!.copyWith(color: t.textSecondary),
@@ -177,6 +177,9 @@ class PreviewInspector extends StatelessWidget {
                       runSpacing: t.space2,
                       children: [
                         ...navigation,
+                        if (controller case final WorkspaceTreeController c
+                            when c.tasksOnly)
+                          ...taskButtons(c, node, sheet, go, onCreate),
                         if (data.isLocal)
                           for (final action in planningActions(
                             node,

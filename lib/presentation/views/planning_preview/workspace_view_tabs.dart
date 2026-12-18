@@ -3,33 +3,31 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../domain/models/planning_snapshot.dart';
 import '../../widgets/linear_surface_button.dart';
+import 'preview_controller.dart';
 
-/// The original graph remains available from More and keeps its own state.
 class WorkspaceViewTabs extends StatelessWidget {
   const WorkspaceViewTabs({
     super.key,
     required this.selected,
     required this.onSelect,
     required this.compact,
-    required this.touch,
   });
 
-  final TreePerspective? selected;
-  final ValueChanged<TreePerspective?> onSelect;
+  final TreePerspective selected;
+  final ValueChanged<TreePerspective> onSelect;
   final bool compact;
-  final bool touch;
 
   @override
   Widget build(BuildContext context) {
-    Widget tab(TreePerspective? view, String label, IconData icon) => Semantics(
+    Widget tab(TreePerspective view, String label, IconData icon) => Semantics(
       selected: selected == view,
       child: LinearSurfaceButton(
-        key: ValueKey('workspace-tab-${view?.name ?? 'classic'}'),
+        key: ValueKey('workspace-tab-${view.name}'),
         label: label,
         icon: compact ? null : icon,
         isActive: selected == view,
         compact: true,
-        touchTarget: touch,
+        touchTarget: compact,
         onTap: () {
           if (selected != view) onSelect(view);
         },
@@ -41,28 +39,17 @@ class WorkspaceViewTabs extends StatelessWidget {
       '按时间',
       Icons.calendar_today_outlined,
     );
-    final classic = selected == null
-        ? tab(null, '经典树图', Icons.schema_outlined)
-        : Builder(
-            builder: (anchor) => LinearSurfaceButton(
-              key: const ValueKey('workspace-more'),
-              tooltip: '更多',
-              label: compact ? null : '更多',
-              icon: Icons.more_horiz,
-              compact: true,
-              touchTarget: touch,
-              onTap: () => _more(anchor),
-            ),
-          );
-    if (compact && touch) {
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: context.tokens.space1,
-        children: [
-          Flexible(flex: 3, child: goal),
-          Flexible(flex: 3, child: time),
-          Flexible(flex: selected == null ? 4 : 3, child: classic),
-        ],
+    if (compact) {
+      return MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.5,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: context.tokens.space1,
+          children: [
+            Flexible(child: goal),
+            Flexible(child: time),
+          ],
+        ),
       );
     }
     return Align(
@@ -72,22 +59,82 @@ class WorkspaceViewTabs extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           spacing: context.tokens.space1,
-          children: [goal, time, classic],
+          children: [goal, time],
         ),
       ),
     );
   }
+}
 
-  Future<void> _more(BuildContext anchor) async {
-    final t = anchor.tokens;
-    final box = anchor.findRenderObject()! as RenderBox;
-    final overlay = Overlay.of(anchor).context.findRenderObject()! as RenderBox;
+class WorkspaceBranchControls extends StatelessWidget {
+  const WorkspaceBranchControls({
+    super.key,
+    required this.controller,
+    required this.wide,
+    required this.touch,
+  });
+
+  final WorkspaceTreeController controller;
+  final bool wide;
+  final bool touch;
+
+  @override
+  Widget build(BuildContext context) {
+    final expand = controller.canExpandAll;
+    final collapse = controller.canCollapseAll;
+    final largeText = MediaQuery.textScalerOf(context).scale(12) > 15;
+    if (!wide || largeText) {
+      // Leave room for both perspective labels on a 320 dp phone. The
+      // menu itself still uses the full system text size.
+      return MediaQuery.withClampedTextScaling(
+        maxScaleFactor: touch ? 1.2 : double.infinity,
+        child: LinearSurfaceButton(
+          key: const ValueKey('workspace-branches'),
+          tooltip: '展开与折叠',
+          label: '分支',
+          icon: touch && largeText ? null : Icons.arrow_drop_down,
+          compact: true,
+          touchTarget: touch,
+          isActive: expand,
+          onTap: expand || collapse ? () => _menu(context) : null,
+        ),
+      );
+    }
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: context.tokens.space1,
+      children: [
+        LinearSurfaceButton(
+          label: '全部展开',
+          icon: Icons.unfold_more,
+          compact: true,
+          touchTarget: touch,
+          onTap: expand ? () => controller.setAllFolded(collapse: false) : null,
+        ),
+        LinearSurfaceButton(
+          label: '全部折叠',
+          icon: Icons.unfold_less,
+          compact: true,
+          touchTarget: touch,
+          onTap: collapse
+              ? () => controller.setAllFolded(collapse: true)
+              : null,
+        ),
+      ],
+    );
+  }
+
+  Future<void> _menu(BuildContext context) async {
+    final t = context.tokens;
+    final box = context.findRenderObject()! as RenderBox;
+    final overlay =
+        Overlay.of(context).context.findRenderObject()! as RenderBox;
     final point = box.localToGlobal(
       box.size.bottomLeft(Offset.zero),
       ancestor: overlay,
     );
-    final open = await showMenu<bool>(
-      context: anchor,
+    final collapse = await showMenu<bool>(
+      context: context,
       position: RelativeRect.fromRect(
         point & Size(box.size.width, 0),
         Offset.zero & overlay.size,
@@ -100,19 +147,19 @@ class WorkspaceViewTabs extends StatelessWidget {
       ),
       items: [
         PopupMenuItem(
-          key: const ValueKey('workspace-tab-classic'),
+          value: false,
+          enabled: controller.canExpandAll,
+          child: const Text('全部展开'),
+        ),
+        PopupMenuItem(
           value: true,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: t.space2,
-            children: const [
-              Icon(Icons.schema_outlined, size: 16),
-              Text('经典树图'),
-            ],
-          ),
+          enabled: controller.canCollapseAll,
+          child: const Text('全部折叠'),
         ),
       ],
     );
-    if (open == true && anchor.mounted) onSelect(null);
+    if (collapse != null && context.mounted) {
+      controller.setAllFolded(collapse: collapse);
+    }
   }
 }

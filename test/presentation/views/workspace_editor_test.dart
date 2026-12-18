@@ -615,7 +615,7 @@ void main() {
             for (final tab in ['goal', 'time']) {
               checkTarget(key('workspace-tab-$tab'));
             }
-            checkTarget(key('workspace-more'));
+            checkTarget(key('workspace-branches'));
             checkTarget(key('workspace-multi'));
             checkTarget(find.byTooltip('撤销'));
             checkTarget(find.byTooltip('搜索定位'));
@@ -624,6 +624,13 @@ void main() {
         await tap(t, find.byTooltip('撤销'));
         await resize(const Size(320, 568), scale: 1.6);
         checkTarget(find.byTooltip('重做'));
+        for (final label in ['按目标', '按时间', '分支', '多选']) {
+          expect(
+            t.getSize(find.text(label)).height,
+            lessThan(40),
+            reason: label,
+          );
+        }
         await tap(t, find.byTooltip('重做'));
         expect((await tasks.getById(a.id))!.periodKey, '2027-01-01');
         expect((await tasks.getById(b.id))!.periodKey, '2027-01-01');

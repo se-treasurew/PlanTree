@@ -11,10 +11,14 @@ import 'package:plantree/domain/models/granularity.dart';
 import 'package:plantree/domain/models/task_item.dart';
 import 'package:plantree/domain/repositories/task_repository.dart';
 import 'package:plantree/domain/services/tree_graph_layout_service.dart';
+import 'package:plantree/presentation/mobile/mobile_goal_tree.dart';
 import 'package:plantree/presentation/mobile/mobile_goal_tree_graph.dart';
 import 'package:plantree/presentation/mobile/mobile_goal_tree_graph_scene.dart';
 import 'package:plantree/presentation/mobile/mobile_workspace.dart';
 import 'package:plantree/presentation/providers/repository_providers.dart';
+import 'package:plantree/presentation/views/planning_preview/preview_workspace.dart';
+
+import '../tree_component_host.dart';
 
 void main() {
   Finder key(String value) => find.byKey(ValueKey<String>(value));
@@ -80,8 +84,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     if (openTree) {
-      await tester.tap(key('mobile_nav_tree'));
-      await tester.pumpAndSettle();
+      await showTreeComponent(tester, const MobileGoalTree());
     }
     return tasks;
   }
@@ -224,7 +227,7 @@ void main() {
   });
 
   testWidgets(
-    'tree mode, collapse state survive tab switches and landscape uses left rail',
+    'tree mode and collapse state survive a component remount and rotation',
     (WidgetTester tester) async {
       late TaskItem year;
       await pump(
@@ -257,10 +260,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(key('mobile_tree_list'), findsOneWidget);
 
-      await tester.tap(key('mobile_nav_calendar'));
+      Navigator.of(tester.element(find.byType(MobileGoalTree))).pop();
       await tester.pumpAndSettle();
-      await tester.tap(key('mobile_nav_tree'));
-      await tester.pumpAndSettle();
+      await showTreeComponent(tester, const MobileGoalTree());
       expect(key('mobile_tree_list'), findsOneWidget);
       expect(find.text('+1 子任务'), findsOneWidget);
 
@@ -268,9 +270,8 @@ void main() {
       await tester.pumpAndSettle();
       tester.view.physicalSize = const Size(640, 360);
       await tester.pumpAndSettle();
-      final Rect navRect = tester.getRect(key('mobile_nav_tree'));
-      final Rect canvasRect = tester.getRect(key('mobile_tree_canvas'));
-      expect(navRect.right, lessThanOrEqualTo(canvasRect.left + 1));
+      expect(graph(tester).collapsedIds, contains(year.id));
+      expect(key('mobile_tree_canvas'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -312,8 +313,9 @@ void main() {
 
       await tester.tap(key('mobile_relations_open_tree'));
       await tester.pumpAndSettle();
-      expect(key('mobile_tree_graph'), findsOneWidget);
-      expect(scene(tester).focusedTaskId, day.id);
+      final workspace = tester.widget<PreviewWorkspace>(find.byType(PreviewWorkspace));
+      expect(workspace.workspaceController!.selected?.taskId, day.id);
+      expect(find.byType(MobileGoalTree), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

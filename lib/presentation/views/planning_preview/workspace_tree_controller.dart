@@ -5,15 +5,17 @@ part of 'preview_controller.dart';
 class WorkspaceTreeController extends PreviewController {
   WorkspaceTreeController(
     super.initial, {
-    required this.workspace,
+    required PlanningWorkspaceRepository? workspace,
+    TaskWorkflowHelper Function(DateTime)? taskWorkflow,
     required this.anchor,
     required this.openCalendar,
-    required this.openClassic,
     required this.openSettings,
     WorkspaceLayerSession? layerSession,
     String? taskId,
     PlanRecord? visit,
-  }) : _session = layerSession ?? WorkspaceLayerSession(),
+  }) : assert((workspace == null) == (taskWorkflow != null)),
+       _taskWorkflow = taskWorkflow,
+       _session = layerSession ?? WorkspaceLayerSession(),
        super(repository: workspace) {
     showHistory = _session._history;
     month = DateTime(anchor.year, anchor.month);
@@ -37,11 +39,44 @@ class WorkspaceTreeController extends PreviewController {
     if (!_disposed) notifyListeners();
   }
 
-  final PlanningWorkspaceRepository workspace;
+  // Only one write path is active. A task-only account keeps the calendar
+  // workflow, which writes to its existing task repository and sync queue.
+  final TaskWorkflowHelper Function(DateTime)? _taskWorkflow;
+  bool get tasksOnly => repository == null;
+  TaskWorkflowHelper? get calendarTasks => _taskWorkflow?.call(anchor);
+  PlanningWorkspaceRepository get workspace {
+    final store = repository;
+    if (store is PlanningWorkspaceRepository) return store;
+    throw const DomainValidationException('此操作需要先启用双树同步。');
+  }
+
   final ValueChanged<TaskItem> openCalendar;
-  final VoidCallback openClassic;
   final VoidCallback openSettings;
   final draggingTime = ValueNotifier<TaskItem?>(null);
+
+  // The calendar editor can close before or after the task stream updates.
+  // Only reveal this user's creation. A background pull must leave focus alone.
+  String? _pendingCreation;
+  void revealCreatedTask(String id) {
+    if (_disposed || !tasksOnly) return;
+    if (data.tasks.containsKey(id)) {
+      editor.reveal('task:$id');
+    } else {
+      _pendingCreation = id;
+    }
+  }
+
+  @override
+  void refresh(PlanningSnapshot snapshot) {
+    final id = _pendingCreation;
+    if (id == null || !snapshot.tasks.containsKey(id)) {
+      super.refresh(snapshot);
+      return;
+    }
+    _pendingCreation = null;
+    data = snapshot;
+    editor.reveal('task:$id');
+  }
 
   void endTimeDrag(TaskItem task) {
     // A sync can rebuild the source with a new object before pointer-up.
@@ -75,6 +110,7 @@ class WorkspaceTreeController extends PreviewController {
     TaskItem task, {
     bool retry = false,
   }) {
+    if (tasksOnly) return Future.value(data);
     final key = (task.id, task.planRevisionId);
     if (_historyKey != key || retry) {
       _historyKey = key;
@@ -108,7 +144,10 @@ class WorkspaceTreeController extends PreviewController {
     }
   }
 
-  final _filteredFolds = <String>{};
+  final _filteredFolds = {
+    for (final p in TreePerspective.values) p: <String>{},
+  };
+  late Set<String> _branches;
   // A temporary reveal is scoped to one display occurrence, never every
   // historical visit of the same task.
   String? _temporary;
@@ -157,7 +196,9 @@ class WorkspaceTreeController extends PreviewController {
   }
 
   @override
-  String get sourceHint => layout.active
+  String get sourceHint => tasksOnly
+      ? '使用旧版同步。可直接编辑任务的周期、时段和上级。'
+      : layout.active
       ? byTime
             ? '拖动只调整位置，连线表示任务上下级。可在任务菜单中搜索上级。'
             : '拖动卡片调位置，拖动左侧连接点更换上级，点击连接点搜索上级。'
@@ -166,8 +207,37 @@ class WorkspaceTreeController extends PreviewController {
       : '拖动任务可更换上级，任务和下级的时间保持不变。';
 
   @override
-  Set<String> get folded =>
-      filter == PlanningFilter.all ? super.folded : _filteredFolds;
+  Set<String> get folded => filter == PlanningFilter.all
+      ? super.folded
+      : _filteredFolds[perspective]!;
+
+  bool get canExpandAll => folded.any(_branches.contains);
+  bool get canCollapseAll => !folded.containsAll(_branches);
+  int? _overviewRequest;
+  bool get overviewRequested => _overviewRequest == focusRequest;
+
+  /// Only touch branches in this projection. Other months, hidden layers
+  /// and the other perspective may have their own collapsed branches.
+  void setAllFolded({required bool collapse}) {
+    if (saving || layout.dragging || editor.editing != null) return;
+    if (collapse) {
+      if (!canCollapseAll) return;
+      folded.addAll(_branches);
+      final root = projection.ancestors(_id).lastOrNull;
+      if (root != null) {
+        _id = root;
+        _returnRecord = null;
+        _pinned = null;
+      }
+    } else {
+      if (!canExpandAll) return;
+      folded.removeAll(_branches);
+    }
+    editor.reconcile();
+    _reveal();
+    if (collapse && graph && !layout.active) _overviewRequest = focusRequest;
+    notifyListeners();
+  }
 
   @override
   Future<PlanningSnapshot> _afterWrite() {
@@ -193,7 +263,9 @@ class WorkspaceTreeController extends PreviewController {
     }
     _temporary = null;
     filter = next;
-    _filteredFolds.clear();
+    for (final folds in _filteredFolds.values) {
+      folds.clear();
+    }
     _build();
     if (selected == null && _focusedTask == null) _id = null;
     _reveal();
@@ -252,7 +324,8 @@ class WorkspaceTreeController extends PreviewController {
   @override
   void _build() {
     const service = PlanningProjectionService();
-    final include = byTime && showHistory && filter == PlanningFilter.all;
+    final include =
+        !tasksOnly && byTime && showHistory && filter == PlanningFilter.all;
     final allPeriods = timeLanes && !onlyMonth;
     _subscribe(
       !include
@@ -291,6 +364,8 @@ class WorkspaceTreeController extends PreviewController {
       references: lanes?.references ?? const {},
     );
     projection = result.tree;
+    _branches = const ForestLayoutService<TreeDisplayNode>()
+        .collectExpandableIds(projection.roots);
     matches = result.taskIds;
     references = closedArrangements = 0;
     if (lanes != null) {
@@ -315,12 +390,6 @@ class WorkspaceTreeController extends PreviewController {
         projection[_temporary] == null) {
       _temporary = null;
     }
-  }
-
-  void pauseHistory() {
-    editor.resetTools();
-    layout.cancel();
-    _subscribe(null);
   }
 
   @override

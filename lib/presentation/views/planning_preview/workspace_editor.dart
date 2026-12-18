@@ -128,11 +128,12 @@ class WorkspaceEditor {
     _update();
   }
 
-  String? _lastTap;
+  (TreePerspective, bool, String)? _lastTap;
   final _interval = Stopwatch();
   bool doubleClick(String id) {
-    final double = _lastTap == id && _interval.elapsedMilliseconds <= 320;
-    _lastTap = double ? null : id;
+    final target = (_c.perspective, _c.graph, id);
+    final double = _lastTap == target && _interval.elapsedMilliseconds <= 320;
+    _lastTap = double ? null : target;
     _interval
       ..reset()
       ..start();

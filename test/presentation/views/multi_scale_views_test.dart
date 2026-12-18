@@ -23,6 +23,9 @@ import 'package:plantree/presentation/providers/repository_providers.dart';
 import 'package:plantree/presentation/providers/shell_navigation_provider.dart';
 import 'package:plantree/presentation/providers/workspace_providers.dart';
 import 'package:plantree/presentation/views/tree_review/tree_graph_parts.dart';
+import 'package:plantree/presentation/views/tree_review/tree_review_view.dart';
+
+import '../tree_component_host.dart';
 
 class _FakeBackupFileService implements BackupFileService {
   String? nextSavePath;
@@ -565,7 +568,7 @@ void main() {
   });
 
   testWidgets(
-      'RelationTreeDrawer shows hidden-view nodes, supports reparenting, and Tree Overview renders zero progress bars',
+      'Relations support reparenting and the goal tree keeps hidden calendar tasks',
       (WidgetTester tester) async {
     late TaskItem yearTask;
     late TaskItem monthTask;
@@ -646,13 +649,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(drawerFinder, findsNothing);
 
-    // Tree Overview displays full forest without any progress bars
+    // Show the same family in the current goal view, without progress bars.
     await tester.tap(find.byKey(const ValueKey<String>('nav_tree')));
     await tester.pumpAndSettle();
 
+    expect(find.byKey(const ValueKey('workspace-tab-goal')), findsOneWidget);
+    await tester.tap(find.byTooltip('切换到列表'));
+    await tester.pumpAndSettle();
     expect(find.text('年度研发路线'), findsOneWidget);
     expect(find.text('十一月架构升级'), findsOneWidget);
-    expect(find.text('视图已隐藏'), findsOneWidget);
+    expect(find.textContaining('视图已隐藏'), findsOneWidget);
     expect(find.byType(LinearProgressIndicator), findsNothing);
     expect(find.byType(CircularProgressIndicator), findsNothing);
   });
@@ -847,8 +853,7 @@ void main() {
       workspaceContainer(tester)
           .read(selectedDateProvider.notifier)
           .selectDate(DateTime(2027, 1, 1));
-      await tester.tap(find.byKey(const ValueKey('nav_tree')));
-      await tester.pumpAndSettle();
+      await showTreeComponent(tester, const TreeReviewView());
       expect(find.text('暂无符合条件的任务节点'), findsOneWidget);
 
       // The first click is on the empty tree. Subsequent clicks are on the
@@ -904,8 +909,7 @@ void main() {
         periodKey: '2027-01-01',
         parentId: week.id,
       ));
-      await tester.tap(find.byKey(const ValueKey('nav_tree')));
-      await tester.pumpAndSettle();
+      await showTreeComponent(tester, const TreeReviewView());
       tester.view.physicalSize = const Size(900, 620);
       tester.platformDispatcher.textScaleFactorTestValue = 1.5;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
@@ -932,8 +936,7 @@ void main() {
       final root = await env.taskRepo.createTask(const CreateTaskInput(
         title: '年度计划', granularity: Granularity.year, periodKey: '2026',
       ));
-      await tester.tap(find.byKey(const ValueKey('nav_tree')));
-      await tester.pumpAndSettle();
+      await showTreeComponent(tester, const TreeReviewView());
       final menu = find.byKey(const ValueKey('instant_context_menu'));
       final node = find.byKey(ValueKey('graph_node_${root.id}'));
       final blank = tester.getCenter(find.byKey(const ValueKey('tree_graph_pan_surface')));
@@ -1029,8 +1032,7 @@ void main() {
     );
 
     // Open Tree Overview -> defaults to visual Tree Graph mode
-    await tester.tap(find.byKey(const ValueKey<String>('nav_tree')));
-    await tester.pumpAndSettle();
+    await showTreeComponent(tester, const TreeReviewView());
 
     expect(find.byKey(const ValueKey<String>('tree_graph_canvas')), findsOneWidget);
     expect(find.byKey(ValueKey<String>('graph_node_${yearTask.id}')), findsOneWidget);
@@ -1172,8 +1174,7 @@ void main() {
         },
       );
 
-      await tester.tap(find.byKey(const ValueKey<String>('nav_tree')));
-      await tester.pumpAndSettle();
+      await showTreeComponent(tester, const TreeReviewView());
 
       // Week node badge exposes Monday–Sunday date tooltip.
       final Tooltip weekTip = tester.widget<Tooltip>(

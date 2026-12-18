@@ -6,7 +6,6 @@ import '../../domain/models/task_item.dart';
 import '../../domain/models/task_tree_node.dart';
 import '../providers/day_view_providers.dart';
 import '../providers/planning_providers.dart';
-import '../providers/shell_navigation_provider.dart';
 import '../providers/workspace_providers.dart';
 import 'linear_surface_button.dart';
 import 'reparent_task_dialog.dart';
@@ -159,18 +158,9 @@ class _RelationTreeDrawerState extends ConsumerState<RelationTreeDrawer> {
                   tooltip: '在目标树总览的树形图中查看',
                   onTap: () {
                     ref.read(relationDrawerTaskIdProvider.notifier).close();
-                    if (ref.read(planningRepositoryProvider) != null) {
-                      ref
-                          .read(planningNavigationProvider.notifier)
-                          .locate(tree.focusTaskId);
-                      return;
-                    }
                     ref
-                        .read(treeOverviewModeProvider.notifier)
-                        .select(TreeOverviewMode.graph);
-                    ref
-                        .read(shellNavigationProvider.notifier)
-                        .select(AppSection.treeReview);
+                        .read(planningNavigationProvider.notifier)
+                        .locate(tree.focusTaskId);
                   },
                 ),
                 SizedBox(width: tokens.space1),
